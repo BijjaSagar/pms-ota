@@ -1,9 +1,10 @@
 // One property (/list-property/properties/:propertyId), opened from the booking summary.
-// ?view= picks the section. Sections are placeholders for now; build each one in place of "Coming soon".
+// ?view= picks the section. Home opens the performance overview; other sections are built in place.
 import { useEffect, useState } from 'react';
 import { Link, Navigate, useParams, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, Hammer, Info } from 'lucide-react';
 import { PartnerShell } from '../components/partner/PartnerShell.jsx';
+import { PropertyOverview } from '../components/partner/PropertyOverview.jsx';
 import { PropertyBookings } from '../components/partner/PropertyBookings.jsx';
 import { PropertyRatesInventory } from '../components/partner/PropertyRatesInventory.jsx';
 import { PropertyRatingsReviews } from '../components/partner/PropertyRatingsReviews.jsx';
@@ -69,7 +70,9 @@ function PropertyDetails() {
   const view = VIEWS.find((v) => v.key === params.get('view')) ?? VIEWS[0];
   return (
     <>
-      {view.key === 'bookings' ? (
+      {view.key === 'overview' ? (
+        <PropertyOverview property={property} />
+      ) : view.key === 'bookings' ? (
         <PropertyBookings property={property} />
       ) : view.key === 'rates-inventory' ? (
         <PropertyRatesInventory property={property} />
