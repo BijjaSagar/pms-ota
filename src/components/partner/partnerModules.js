@@ -39,7 +39,11 @@ export const PARTNER_MODULES = [
     hrefFor: ({ propertyId }) => propertyDetailsPath(currentPropertyId(propertyId), 'rates-inventory'),
     view: 'rates-inventory',
   },
-  { id: 'payments', label: 'Payments', Icon: CreditCard, to: PARTNER_PATHS.payments },
+  {
+    id: 'payments', label: 'Payments', Icon: CreditCard, to: PARTNER_PATHS.properties,
+    hrefFor: ({ propertyId }) => propertyDetailsPath(currentPropertyId(propertyId), 'earnings'),
+    view: 'earnings', also: [PARTNER_PATHS.payments],
+  },
   {
     id: 'property-information', label: 'Property Information', Icon: ClipboardList, to: PARTNER_PATHS.properties,
     hrefFor: ({ propertyId }) => propertyDetailsPath(currentPropertyId(propertyId), 'property-information'),

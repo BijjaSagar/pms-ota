@@ -1,20 +1,44 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
-  CheckCircle2, ChevronLeft, ChevronRight, Clock3, CreditCard, Download,
-  FileText, Landmark, Receipt, Search, SlidersHorizontal, Users, Wallet,
+  AlertCircle, CheckCircle2, ChevronLeft, ChevronRight, Clock3, CreditCard, Download,
+  FileText, Landmark, Receipt, RefreshCw, Search, SlidersHorizontal, Users, Wallet,
 } from 'lucide-react';
 import {
-  BOOKING_PAYMENTS, BOOKING_STATUSES, BOOKING_TYPES, BRANDS, DATE_RANGES,
-  EARNINGS_SUMMARY, INITIAL_EARNINGS_FILTERS, INITIAL_PAYOUT_FILTERS,
-  PAYMENT_STATUSES, PAYMENT_TABS, PAYMENT_VIEWS, PAYOUTS, PAYOUTS_SUMMARY,
-  PAGE_SIZE, filterBookingPayments, filterPayouts,
+  exportPartnerEarnings,
+  getPartnerPayoutReport,
+  getPartnerPayoutsStatement,
+  listPartnerEarnings,
+  listPartnerPayouts,
+} from '../../lib/api/payments.js';
+import {
+  BOOKING_STATUSES, BOOKING_TYPES, BRANDS, DATE_RANGES,
+  EMPTY_EARNINGS_SUMMARY, EMPTY_PAYOUTS_SUMMARY,
+  INITIAL_EARNINGS_FILTERS, INITIAL_PAYOUT_FILTERS,
+  PAYMENT_STATUSES, PAYMENT_TABS, PAYMENT_VIEWS,
+  PAGE_SIZE, toEarningsApiParams, toPayoutsApiParams,
 } from '../../lib/data/paymentsData.js';
 import { formatStayDate, inr } from '../../lib/data/sampleBookings.js';
 import {
   downloadDetailedStatementPdf, downloadPaymentsPdf, downloadPayoutReportPdf, pdfMoney,
 } from '../../lib/utils/paymentPdf.js';
 import '../../styles/partner-payments.css';
+
+function safeStayDate(iso) {
+  if (!iso) return '—';
+  const parsed = new Date(`${iso}T12:00:00`);
+  if (Number.isNaN(parsed.getTime())) return String(iso);
+  return formatStayDate(iso);
+}
+
+function useDebouncedValue(value, delayMs = 300) {
+  const [debounced, setDebounced] = useState(value);
+  useEffect(() => {
+    const handle = setTimeout(() => setDebounced(value), delayMs);
+    return () => clearTimeout(handle);
+  }, [value, delayMs]);
+  return debounced;
+}
 
 function StatusChip({ status }) {
   const tone = status === 'Settled' ? 'settled' : status === 'Pending' ? 'pending' : 'neutral';
@@ -72,25 +96,79 @@ function SettlementSplit({ summary, open, onToggle }) {
   );
 }
 
+const MAX_API_PAGE = 500;
+
+function formatApiError(err, fallback) {
+  if (err?.status === 429) {
+    const wait = err.retryAfterSeconds ? ` Try again in ${err.retryAfterSeconds}s.` : ' Please wait a moment and try again.';
+    return `Too many requests.${wait}`;
+  }
+  return err?.message || fallback;
+}
+
+function visiblePages(current, total) {
+  const capped = Math.min(total, MAX_API_PAGE);
+  if (capped <= 7) {
+    return Array.from({ length: capped }, (_, index) => index + 1);
+  }
+  const items = [1];
+  const start = Math.max(2, current - 1);
+  const end = Math.min(capped - 1, current + 1);
+  if (start > 2) items.push('…');
+  for (let p = start; p <= end; p += 1) items.push(p);
+  if (end < capped - 1) items.push('…');
+  items.push(capped);
+  return items;
+}
+
 function Pagination({ page, totalPages, onChange }) {
+  const cappedPages = Math.min(totalPages, MAX_API_PAGE);
+  const pages = visiblePages(page, cappedPages);
   return (
     <nav className="pm-pagination" aria-label="Report pages">
       <button type="button" disabled={page <= 1} onClick={() => onChange(page - 1)}>
         <ChevronLeft size={14} aria-hidden="true" /> Previous
       </button>
       <div className="pm-page-numbers">
-        {Array.from({ length: totalPages }, (_, index) => index + 1).map((number) => (
-          <button type="button" key={number} aria-current={number === page ? 'page' : undefined}
-            className={number === page ? 'is-current' : ''} onClick={() => onChange(number)}>
-            {number}
+        {pages.map((entry, idx) => (entry === '…' ? (
+          <span key={`gap-${idx}`} className="pm-page-gap" aria-hidden="true">…</span>
+        ) : (
+          <button
+            type="button"
+            key={entry}
+            aria-current={entry === page ? 'page' : undefined}
+            className={entry === page ? 'is-current' : ''}
+            onClick={() => onChange(entry)}
+          >
+            {entry}
           </button>
-        ))}
+        )))}
       </div>
-      <button type="button" disabled={page >= totalPages} onClick={() => onChange(page + 1)}>
+      <button type="button" disabled={page >= cappedPages} onClick={() => onChange(page + 1)}>
         Next <ChevronRight size={14} aria-hidden="true" />
       </button>
     </nav>
   );
+}
+
+function TableState({ loading, error, emptyMessage, onRetry }) {
+  if (error) {
+    return (
+      <div className="pm-state pm-state-error" role="alert">
+        <AlertCircle size={18} aria-hidden="true" />
+        <span>{error}</span>
+        {onRetry ? (
+          <button type="button" className="pm-link" onClick={onRetry}>
+            <RefreshCw size={13} aria-hidden="true" /> Retry
+          </button>
+        ) : null}
+      </div>
+    );
+  }
+  if (loading) {
+    return <div className="pm-state">Loading payment records…</div>;
+  }
+  return <div className="pm-state">{emptyMessage}</div>;
 }
 
 function EarningsFilters({ filters, setFilters, query, setQuery, hasActive, onClear }) {
@@ -107,8 +185,12 @@ function EarningsFilters({ filters, setFilters, query, setQuery, hasActive, onCl
         <FilterSelect label="Booking Type" value={filters.bookingType} options={BOOKING_TYPES} onChange={set('bookingType')} />
         <FilterSelect label="Payment Status" value={filters.paymentStatus} options={PAYMENT_STATUSES} onChange={set('paymentStatus')} />
         <FilterSelect label="Brand" value={filters.brand} options={BRANDS} onChange={set('brand')} />
-        <SearchField label="Search bookings" value={query} onChange={setQuery}
-          placeholder="Search PNR / Booking ID / Guest Name" />
+        <SearchField
+          label="Search bookings"
+          value={query}
+          onChange={setQuery}
+          placeholder="Search PNR / Booking ID / Guest Name"
+        />
       </div>
     </section>
   );
@@ -124,32 +206,36 @@ function PayoutFilters({ filters, setFilters, query, setQuery, hasActive, onClea
       </div>
       <div className="pm-filter-grid pm-filter-grid-two">
         <FilterSelect label="Payment Date Range" value={filters.range} options={DATE_RANGES} onChange={set('range')} />
-        <SearchField label="Search payment reference" value={query} onChange={setQuery}
-          placeholder="Search by Payment Reference Number" />
+        <SearchField
+          label="Search payment reference"
+          value={query}
+          onChange={setQuery}
+          placeholder="Search by Payment Reference Number"
+        />
       </div>
     </section>
   );
 }
 
-function EarningsSummary({ open, onToggle }) {
+function EarningsSummary({ summary, open, onToggle }) {
   return (
     <section className="pm-summary" aria-label="Earnings summary">
-      <MetricCard icon={Users} label="Net Bookings" value={EARNINGS_SUMMARY.netBookings} note="Eligible bookings" />
-      <MetricCard icon={Wallet} label="Payable to Property" value={inr(EARNINGS_SUMMARY.payable)} note="After deductions" />
-      <MetricCard icon={CheckCircle2} label="Payment Settled" value={inr(EARNINGS_SUMMARY.settled)} note="Completed transfers" />
-      <MetricCard icon={Clock3} label="Payment Pending" value={inr(EARNINGS_SUMMARY.pending)} note="Awaiting transfer" />
-      <SettlementSplit summary={EARNINGS_SUMMARY} open={open} onToggle={onToggle} />
+      <MetricCard icon={Users} label="Net Bookings" value={summary.netBookings} note="Eligible bookings" />
+      <MetricCard icon={Wallet} label="Payable to Property" value={inr(summary.payable)} note="After deductions" />
+      <MetricCard icon={CheckCircle2} label="Payment Settled" value={inr(summary.settled)} note="Completed transfers" />
+      <MetricCard icon={Clock3} label="Payment Pending" value={inr(summary.pending)} note="Awaiting transfer" />
+      <SettlementSplit summary={summary} open={open} onToggle={onToggle} />
     </section>
   );
 }
 
-function PayoutSummary({ open, onToggle }) {
+function PayoutSummary({ summary, open, onToggle }) {
   return (
     <section className="pm-summary pm-summary-three" aria-label="Payout summary">
-      <MetricCard icon={Receipt} label="Payments Made" value={PAYOUTS_SUMMARY.paymentsMade} note="Settlement records" />
-      <MetricCard icon={Users} label="Bookings Count" value={PAYOUTS_SUMMARY.bookingsCount} note="Bookings covered" />
-      <MetricCard icon={Landmark} label="Payment Settled" value={inr(PAYOUTS_SUMMARY.settled)} note="Total settled" />
-      <SettlementSplit summary={PAYOUTS_SUMMARY} open={open} onToggle={onToggle} />
+      <MetricCard icon={Receipt} label="Payments Made" value={summary.paymentsMade} note="Settlement records" />
+      <MetricCard icon={Users} label="Bookings Count" value={summary.bookingsCount} note="Bookings covered" />
+      <MetricCard icon={Landmark} label="Payment Settled" value={inr(summary.settled)} note="Total settled" />
+      <SettlementSplit summary={summary} open={open} onToggle={onToggle} />
     </section>
   );
 }
@@ -177,7 +263,7 @@ function BookingTable({ rows }) {
                 <StatusChip status={row.paymentStatus} />
                 <span className="pm-cell-sub">
                   {row.paymentStatus === 'Pending'
-                    ? `Due ${formatStayDate(row.dueDate)}`
+                    ? (row.dueDate ? `Due ${safeStayDate(row.dueDate)}` : 'Pending settlement')
                     : `${inr(row.transferred)} transferred · ${inr(row.adjusted)} adjusted`}
                 </span>
               </td>
@@ -202,8 +288,11 @@ function PayoutTable({ rows, onReport, pdfBusy }) {
         <tbody>
           {rows.map((payout) => (
             <tr key={payout.reference}>
-              <td data-label="Payment Reference Number"><strong>{payout.reference}</strong></td>
-              <td data-label="Payment Date">{formatStayDate(payout.date)}</td>
+              <td data-label="Payment Reference Number">
+                <strong>{payout.reference}</strong>
+                {payout.utrReference ? <span className="pm-cell-sub">UTR {payout.utrReference}</span> : null}
+              </td>
+              <td data-label="Payment Date">{safeStayDate(payout.date)}</td>
               <td data-label="Number of Bookings">{payout.bookings}</td>
               <td data-label="Payments Settled">{inr(payout.settled)}</td>
               <td data-label="Amount Transferred">{inr(payout.transferred)}</td>
@@ -233,7 +322,7 @@ function OldBookingTable({ rows }) {
             <tr key={row.id}>
               <td data-label="Booking ID">{row.id}</td>
               <td data-label="Guest">{row.guest}</td>
-              <td data-label="Check-in">{formatStayDate(row.checkIn)}</td>
+              <td data-label="Check-in">{safeStayDate(row.checkIn)}</td>
               <td data-label="Amount">{inr(row.payable)}</td>
               <td data-label="Status"><StatusChip status={row.paymentStatus} /></td>
             </tr>
@@ -255,10 +344,10 @@ function OldPayoutTable({ rows }) {
           {rows.map((payout) => (
             <tr key={payout.reference}>
               <td data-label="Payment Reference">{payout.reference}</td>
-              <td data-label="Payment Date">{formatStayDate(payout.date)}</td>
+              <td data-label="Payment Date">{safeStayDate(payout.date)}</td>
               <td data-label="Bookings">{payout.bookings}</td>
               <td data-label="Settled">{inr(payout.settled)}</td>
-              <td data-label="Status"><StatusChip status="Settled" /></td>
+              <td data-label="Status"><StatusChip status={payout.status || 'Settled'} /></td>
             </tr>
           ))}
         </tbody>
@@ -267,20 +356,48 @@ function OldPayoutTable({ rows }) {
   );
 }
 
-export function PartnerPaymentsDashboard() {
+export function PartnerPaymentsDashboard({ propertyId, propertyName } = {}) {
   const [params, setParams] = useSearchParams();
   const requestedTab = params.get('tab');
-  const requestedView = params.get('view');
+  const requestedLayout = params.get('layout')
+    ?? (params.get('view') === 'old' || params.get('view') === 'new' ? params.get('view') : null);
   const tab = PAYMENT_TABS.some((item) => item.id === requestedTab) ? requestedTab : 'earnings';
-  const view = PAYMENT_VIEWS.some((item) => item.id === requestedView) ? requestedView : 'new';
+  const view = PAYMENT_VIEWS.some((item) => item.id === requestedLayout) ? requestedLayout : 'new';
+
   const [earningsFilters, setEarningsFilters] = useState(INITIAL_EARNINGS_FILTERS);
   const [payoutFilters, setPayoutFilters] = useState(INITIAL_PAYOUT_FILTERS);
   const [earningsQuery, setEarningsQuery] = useState('');
   const [payoutQuery, setPayoutQuery] = useState('');
+  const debouncedEarningsQuery = useDebouncedValue(earningsQuery, 300);
+  const debouncedPayoutQuery = useDebouncedValue(payoutQuery, 300);
+
   const [earningsPage, setEarningsPage] = useState(1);
   const [payoutPage, setPayoutPage] = useState(1);
   const [settlementOpen, setSettlementOpen] = useState(false);
   const [pdfBusy, setPdfBusy] = useState(false);
+  const [pdfError, setPdfError] = useState('');
+
+  const [earningsState, setEarningsState] = useState({
+    loading: true,
+    error: '',
+    summary: EMPTY_EARNINGS_SUMMARY,
+    items: [],
+    total: 0,
+    totalPages: 1,
+    currency: 'INR',
+  });
+
+  const [payoutsState, setPayoutsState] = useState({
+    loading: true,
+    error: '',
+    summary: EMPTY_PAYOUTS_SUMMARY,
+    items: [],
+    total: 0,
+    totalPages: 1,
+    currency: 'INR',
+  });
+
+  const [reloadTick, setReloadTick] = useState(0);
 
   const updateParam = (key, value) => {
     const next = new URLSearchParams(params);
@@ -288,76 +405,207 @@ export function PartnerPaymentsDashboard() {
     setParams(next);
   };
 
-  useEffect(() => { setEarningsPage(1); }, [earningsFilters, earningsQuery, tab]);
-  useEffect(() => { setPayoutPage(1); }, [payoutFilters, payoutQuery, tab]);
+  useEffect(() => { setPdfError(''); }, [tab, propertyId]);
 
-  const filteredBookings = useMemo(
-    () => filterBookingPayments(BOOKING_PAYMENTS, earningsFilters, earningsQuery),
-    [earningsFilters, earningsQuery],
-  );
-  const filteredPayouts = useMemo(
-    () => filterPayouts(PAYOUTS, payoutFilters, payoutQuery),
-    [payoutFilters, payoutQuery],
-  );
-  const bookingPages = Math.max(1, Math.ceil(filteredBookings.length / PAGE_SIZE));
-  const payoutPages = Math.max(1, Math.ceil(filteredPayouts.length / PAGE_SIZE));
-  const safeEarningsPage = Math.min(earningsPage, bookingPages);
-  const safePayoutPage = Math.min(payoutPage, payoutPages);
-  const bookingRows = filteredBookings.slice((safeEarningsPage - 1) * PAGE_SIZE, safeEarningsPage * PAGE_SIZE);
-  const payoutRows = filteredPayouts.slice((safePayoutPage - 1) * PAGE_SIZE, safePayoutPage * PAGE_SIZE);
+  const handleEarningsFilters = useCallback((updater) => {
+    setEarningsPage(1);
+    setEarningsFilters(updater);
+  }, []);
+  const handlePayoutFilters = useCallback((updater) => {
+    setPayoutPage(1);
+    setPayoutFilters(updater);
+  }, []);
+  const handleEarningsQuery = useCallback((value) => {
+    setEarningsPage(1);
+    setEarningsQuery(value);
+  }, []);
+  const handlePayoutQuery = useCallback((value) => {
+    setPayoutPage(1);
+    setPayoutQuery(value);
+  }, []);
+
+  useEffect(() => {
+    if (tab !== 'earnings') return undefined;
+    const controller = new AbortController();
+    setEarningsState((prev) => ({ ...prev, loading: true, error: '' }));
+
+    listPartnerEarnings(
+      toEarningsApiParams(earningsFilters, {
+        search: debouncedEarningsQuery,
+        page: earningsPage,
+        pageSize: PAGE_SIZE,
+        propertyId,
+      }),
+      { signal: controller.signal },
+    )
+      .then((res) => {
+        if (controller.signal.aborted) return;
+        setEarningsState({
+          loading: false,
+          error: '',
+          summary: res.summary ?? EMPTY_EARNINGS_SUMMARY,
+          items: Array.isArray(res.items) ? res.items : [],
+          total: res.pagination?.total ?? 0,
+          totalPages: res.pagination?.totalPages ?? 1,
+          currency: res.currency ?? 'INR',
+        });
+      })
+      .catch((err) => {
+        if (controller.signal.aborted || err?.name === 'AbortError') return;
+        setEarningsState((prev) => ({
+          ...prev,
+          loading: false,
+          error: formatApiError(err, 'Unable to load net earnings right now.'),
+        }));
+      });
+
+    return () => { controller.abort(); };
+  }, [tab, earningsFilters, debouncedEarningsQuery, earningsPage, propertyId, reloadTick]);
+
+  useEffect(() => {
+    if (tab !== 'payouts') return undefined;
+    const controller = new AbortController();
+    setPayoutsState((prev) => ({ ...prev, loading: true, error: '' }));
+
+    listPartnerPayouts(
+      toPayoutsApiParams(payoutFilters, {
+        search: debouncedPayoutQuery,
+        page: payoutPage,
+        pageSize: PAGE_SIZE,
+        propertyId,
+      }),
+      { signal: controller.signal },
+    )
+      .then((res) => {
+        if (controller.signal.aborted) return;
+        setPayoutsState({
+          loading: false,
+          error: '',
+          summary: res.summary ?? EMPTY_PAYOUTS_SUMMARY,
+          items: Array.isArray(res.items) ? res.items : [],
+          total: res.pagination?.total ?? 0,
+          totalPages: res.pagination?.totalPages ?? 1,
+          currency: res.currency ?? 'INR',
+        });
+      })
+      .catch((err) => {
+        if (controller.signal.aborted || err?.name === 'AbortError') return;
+        setPayoutsState((prev) => ({
+          ...prev,
+          loading: false,
+          error: formatApiError(err, 'Unable to load payout history right now.'),
+        }));
+      });
+
+    return () => { controller.abort(); };
+  }, [tab, payoutFilters, debouncedPayoutQuery, payoutPage, propertyId, reloadTick]);
+
   const earningsActive = earningsQuery !== ''
     || Object.keys(INITIAL_EARNINGS_FILTERS).some((key) => earningsFilters[key] !== INITIAL_EARNINGS_FILTERS[key]);
   const payoutActive = payoutQuery !== '' || payoutFilters.range !== INITIAL_PAYOUT_FILTERS.range;
 
+  const retryLoad = useCallback(() => setReloadTick((n) => n + 1), []);
+
   const runPdf = async (task) => {
     setPdfBusy(true);
-    try { await task(); } finally { setPdfBusy(false); }
+    setPdfError('');
+    try {
+      await task();
+    } catch (err) {
+      if (err?.name !== 'AbortError') {
+        setPdfError(formatApiError(err, 'Could not generate PDF report. Please try again.'));
+      }
+    } finally {
+      setPdfBusy(false);
+    }
   };
 
-  const downloadCurrent = () => runPdf(() => (tab === 'earnings'
-    ? downloadPaymentsPdf({
-      title: 'Net Earnings Report',
-      subtitle: 'Booking-wise earnings and payable amounts · Month Till Date',
-      summary: [
-        { label: 'Net bookings', value: EARNINGS_SUMMARY.netBookings },
-        { label: 'Payable to property', value: pdfMoney(EARNINGS_SUMMARY.payable) },
-        { label: 'Payment settled', value: pdfMoney(EARNINGS_SUMMARY.settled) },
-        { label: 'Payment pending', value: pdfMoney(EARNINGS_SUMMARY.pending) },
-      ],
-      columns: [
-        { key: 'id', label: 'Booking ID', width: 1.5 },
-        { key: 'guest', label: 'Guest', width: 1.5 },
-        { key: 'stay', label: 'Stay', width: 1.6 },
-        { key: 'bookingAmount', label: 'Booking amount', width: 1.3 },
-        { key: 'payable', label: 'Payable', width: 1.3 },
-        { key: 'paymentStatus', label: 'Payment status', width: 1.2 },
-      ],
-      rows: filteredBookings.map((row) => ({
-        ...row,
-        bookingAmount: pdfMoney(row.bookingAmount),
-        payable: pdfMoney(row.payable),
-      })),
-      filename: 'net-earnings-report.pdf',
-    })
-    : downloadDetailedStatementPdf({ summary: PAYOUTS_SUMMARY, payouts: filteredPayouts })));
+  const downloadCurrent = () => runPdf(async () => {
+    if (tab === 'earnings') {
+      const res = await exportPartnerEarnings(
+        toEarningsApiParams(earningsFilters, { search: earningsQuery, propertyId }),
+      );
+      const summary = res.summary ?? EMPTY_EARNINGS_SUMMARY;
+      const items = Array.isArray(res.items) ? res.items : [];
+      const currency = res.currency ?? 'INR';
+      const propLabel = propertyName ? `${propertyName} · ` : '';
+      const truncNote = res.truncated ? ' · First 500 records shown' : '';
+      await downloadPaymentsPdf({
+        title: 'Net Earnings Report',
+        subtitle: `${propLabel}Booking-wise earnings and payable amounts · ${earningsFilters.range}${truncNote}`,
+        summary: [
+          { label: 'Net bookings', value: summary.netBookings },
+          { label: 'Payable to property', value: pdfMoney(summary.payable, currency) },
+          { label: 'Payment settled', value: pdfMoney(summary.settled, currency) },
+          { label: 'Payment pending', value: pdfMoney(summary.pending, currency) },
+        ],
+        columns: [
+          { key: 'id', label: 'Booking ID', width: 1.5 },
+          { key: 'guest', label: 'Guest', width: 1.5 },
+          { key: 'stay', label: 'Stay', width: 1.6 },
+          { key: 'bookingAmount', label: 'Booking amount', width: 1.3 },
+          { key: 'payable', label: 'Payable', width: 1.3 },
+          { key: 'paymentStatus', label: 'Payment status', width: 1.2 },
+        ],
+        rows: items.map((row) => ({
+          ...row,
+          bookingAmount: pdfMoney(row.bookingAmount, row.currency || currency),
+          payable: pdfMoney(row.payable, row.currency || currency),
+        })),
+        filename: 'net-earnings-report.pdf',
+      });
+    } else {
+      const res = await getPartnerPayoutsStatement(
+        toPayoutsApiParams(payoutFilters, { search: payoutQuery, propertyId }),
+      );
+      await downloadDetailedStatementPdf({
+        summary: res.summary ?? EMPTY_PAYOUTS_SUMMARY,
+        payouts: Array.isArray(res.items) ? res.items : [],
+        rangeLabel: propertyName ? `${propertyName} · ${payoutFilters.range}` : payoutFilters.range,
+        currency: res.currency ?? 'INR',
+        truncated: Boolean(res.truncated),
+      });
+    }
+  });
 
-  const downloadReport = (payout) => runPdf(() => downloadPayoutReportPdf(payout));
-  const downloadStatement = () => runPdf(() => downloadDetailedStatementPdf({ summary: PAYOUTS_SUMMARY, payouts: PAYOUTS }));
+  const downloadReport = (payout) => runPdf(async () => {
+    const res = await getPartnerPayoutReport(payout.reference);
+    await downloadPayoutReportPdf(res.payout ?? payout, res.bookings ?? [], {
+      truncated: Boolean(res.truncated),
+    });
+  });
+
+  const downloadStatement = () => runPdf(async () => {
+    const res = await getPartnerPayoutsStatement(
+      toPayoutsApiParams(payoutFilters, { search: payoutQuery, propertyId }),
+    );
+    await downloadDetailedStatementPdf({
+      summary: res.summary ?? EMPTY_PAYOUTS_SUMMARY,
+      payouts: Array.isArray(res.items) ? res.items : [],
+      rangeLabel: propertyName ? `${propertyName} · ${payoutFilters.range}` : payoutFilters.range,
+      currency: res.currency ?? 'INR',
+      truncated: Boolean(res.truncated),
+    });
+  });
 
   return (
     <div className="pm-page">
       <header className="pm-head">
         <div>
           <span className="pm-eyebrow">Payments management</span>
-          <h2 className="pm-title">Payments</h2>
+          <h2 className="pm-title">{propertyName ? `Payments · ${propertyName}` : 'Payments'}</h2>
           <p className="pm-sub">Track booking revenue, settlements, pending payments and payout history in one place.</p>
         </div>
         <div className="pm-head-actions">
           <div className="pm-view-switch" role="group" aria-label="Dashboard view">
             {PAYMENT_VIEWS.map((item) => (
-              <button type="button" key={item.id} aria-pressed={view === item.id}
+              <button
+                type="button"
+                key={item.id}
+                aria-pressed={view === item.id}
                 className={view === item.id ? 'is-current' : ''}
-                onClick={() => updateParam('view', item.id)}>
+                onClick={() => updateParam('layout', item.id)}
+              >
                 {item.label}
               </button>
             ))}
@@ -368,10 +616,23 @@ export function PartnerPaymentsDashboard() {
         </div>
       </header>
 
+      {pdfError ? (
+        <div className="pm-state pm-state-error" role="alert">
+          <AlertCircle size={16} aria-hidden="true" />
+          <span>{pdfError}</span>
+        </div>
+      ) : null}
+
       <div className="pm-tabs" role="tablist" aria-label="Payments sections">
         {PAYMENT_TABS.map((item) => (
-          <button type="button" role="tab" key={item.id} aria-selected={tab === item.id}
-            className={tab === item.id ? 'is-current' : ''} onClick={() => updateParam('tab', item.id)}>
+          <button
+            type="button"
+            role="tab"
+            key={item.id}
+            aria-selected={tab === item.id}
+            className={tab === item.id ? 'is-current' : ''}
+            onClick={() => updateParam('tab', item.id)}
+          >
             {item.label}
           </button>
         ))}
@@ -379,31 +640,56 @@ export function PartnerPaymentsDashboard() {
 
       {tab === 'earnings' ? (
         <>
-          <EarningsFilters filters={earningsFilters} setFilters={setEarningsFilters} query={earningsQuery}
-            setQuery={setEarningsQuery} hasActive={earningsActive}
-            onClear={() => { setEarningsFilters(INITIAL_EARNINGS_FILTERS); setEarningsQuery(''); }} />
+          <EarningsFilters
+            filters={earningsFilters}
+            setFilters={handleEarningsFilters}
+            query={earningsQuery}
+            setQuery={handleEarningsQuery}
+            hasActive={earningsActive}
+            onClear={() => { handleEarningsFilters(INITIAL_EARNINGS_FILTERS); handleEarningsQuery(''); }}
+          />
           {view === 'new' ? (
-            <EarningsSummary open={settlementOpen} onToggle={() => setSettlementOpen((open) => !open)} />
+            <EarningsSummary
+              summary={earningsState.summary}
+              open={settlementOpen}
+              onToggle={() => setSettlementOpen((open) => !open)}
+            />
           ) : null}
           <section className="pm-card">
             <div className="pm-results-head">
               <div>
                 <h3>{view === 'new' ? 'Booking-wise earnings' : 'Net earnings (compact view)'}</h3>
-                <p>{filteredBookings.length} booking payment records</p>
+                <p>{earningsState.total} booking payment records</p>
               </div>
-              <span className="pm-badge"><CreditCard size={13} aria-hidden="true" /> INR</span>
+              <span className="pm-badge"><CreditCard size={13} aria-hidden="true" /> {earningsState.currency}</span>
             </div>
-            {view === 'new'
-              ? <BookingTable rows={bookingRows} />
-              : <OldBookingTable rows={bookingRows} />}
-            <Pagination page={safeEarningsPage} totalPages={bookingPages} onChange={setEarningsPage} />
+            {earningsState.loading || earningsState.error || earningsState.items.length === 0 ? (
+              <TableState
+                loading={earningsState.loading}
+                error={earningsState.error}
+                emptyMessage="No booking payment records match the selected filters."
+                onRetry={retryLoad}
+              />
+            ) : (
+              view === 'new'
+                ? <BookingTable rows={earningsState.items} />
+                : <OldBookingTable rows={earningsState.items} />
+            )}
+            {!earningsState.loading && !earningsState.error && earningsState.items.length > 0 ? (
+              <Pagination page={earningsPage} totalPages={earningsState.totalPages} onChange={setEarningsPage} />
+            ) : null}
           </section>
         </>
       ) : (
         <>
-          <PayoutFilters filters={payoutFilters} setFilters={setPayoutFilters} query={payoutQuery}
-            setQuery={setPayoutQuery} hasActive={payoutActive}
-            onClear={() => { setPayoutFilters(INITIAL_PAYOUT_FILTERS); setPayoutQuery(''); }} />
+          <PayoutFilters
+            filters={payoutFilters}
+            setFilters={handlePayoutFilters}
+            query={payoutQuery}
+            setQuery={handlePayoutQuery}
+            hasActive={payoutActive}
+            onClear={() => { handlePayoutFilters(INITIAL_PAYOUT_FILTERS); handlePayoutQuery(''); }}
+          />
           {view === 'new' ? (
             <>
               <div className="pm-statement-action">
@@ -411,21 +697,36 @@ export function PartnerPaymentsDashboard() {
                   <Download size={14} aria-hidden="true" /> Download Detailed Statement
                 </button>
               </div>
-              <PayoutSummary open={settlementOpen} onToggle={() => setSettlementOpen((open) => !open)} />
+              <PayoutSummary
+                summary={payoutsState.summary}
+                open={settlementOpen}
+                onToggle={() => setSettlementOpen((open) => !open)}
+              />
             </>
           ) : null}
           <section className="pm-card">
             <div className="pm-results-head">
               <div>
                 <h3>{view === 'new' ? 'Payment settlement details' : 'Payout history (compact view)'}</h3>
-                <p>{filteredPayouts.length} settlement records</p>
+                <p>{payoutsState.total} settlement records</p>
               </div>
               <span className="pm-badge"><Receipt size={13} aria-hidden="true" /> Payouts</span>
             </div>
-            {view === 'new'
-              ? <PayoutTable rows={payoutRows} onReport={downloadReport} pdfBusy={pdfBusy} />
-              : <OldPayoutTable rows={payoutRows} />}
-            <Pagination page={safePayoutPage} totalPages={payoutPages} onChange={setPayoutPage} />
+            {payoutsState.loading || payoutsState.error || payoutsState.items.length === 0 ? (
+              <TableState
+                loading={payoutsState.loading}
+                error={payoutsState.error}
+                emptyMessage="No payout settlement records found for the selected range."
+                onRetry={retryLoad}
+              />
+            ) : (
+              view === 'new'
+                ? <PayoutTable rows={payoutsState.items} onReport={downloadReport} pdfBusy={pdfBusy} />
+                : <OldPayoutTable rows={payoutsState.items} />
+            )}
+            {!payoutsState.loading && !payoutsState.error && payoutsState.items.length > 0 ? (
+              <Pagination page={payoutPage} totalPages={payoutsState.totalPages} onChange={setPayoutPage} />
+            ) : null}
           </section>
         </>
       )}
