@@ -125,3 +125,20 @@
   .pm-title { font-size: 18px; line-height: 1.25; }
   .pm-head > div:first-child { flex-basis: 100%; }
 }
+.pm-state {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 28px 16px;
+  color: var(--muted);
+  font-size: 14px;
+  text-align: center;
+}
+.pm-state-error {
+  color: #991b1b;
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  border-radius: 12px;
+  padding: 12px 16px;
+}

@@ -10,6 +10,7 @@ import { PropertyRatesInventory } from '../components/partner/PropertyRatesInven
 import { PropertyRatingsReviews } from '../components/partner/PropertyRatingsReviews.jsx';
 import { PropertyAnalytics } from '../components/partner/PropertyAnalytics.jsx';
 import { PropertyInformation } from '../components/partner/PropertyInformation.jsx';
+import { PartnerPaymentsDashboard } from '../components/partner/PartnerPaymentsDashboard.jsx';
 import { CURRENT_PROPERTY, PARTNER_PATHS, currentPropertyId, rememberProperty } from '../components/partner/paths.js';
 import { AuthLoading } from '../components/auth/RequireAuth.jsx';
 import { cachedProperties, listProperties } from '../lib/api/properties.js';
@@ -71,17 +72,19 @@ function PropertyDetails() {
   return (
     <>
       {view.key === 'overview' ? (
-        <PropertyOverview property={property} />
+        <PropertyOverview key={property.id} property={property} />
       ) : view.key === 'bookings' ? (
-        <PropertyBookings property={property} />
+        <PropertyBookings key={property.id} property={property} />
       ) : view.key === 'rates-inventory' ? (
-        <PropertyRatesInventory property={property} />
+        <PropertyRatesInventory key={property.id} property={property} />
       ) : view.key === 'property-information' ? (
-        <PropertyInformation property={property} />
+        <PropertyInformation key={property.id} property={property} />
+      ) : view.key === 'earnings' ? (
+        <PartnerPaymentsDashboard key={property.id} propertyId={property.id} propertyName={property.propertyName} />
       ) : view.key === 'reviews' ? (
-        <PropertyRatingsReviews property={property} />
+        <PropertyRatingsReviews key={property.id} property={property} />
       ) : view.key === 'analytics' ? (
-        <PropertyAnalytics property={property} />
+        <PropertyAnalytics key={property.id} property={property} />
       ) : (
         <section className="pp-soon" aria-labelledby="pd-soon-title">
           <span className="pp-soon-icon"><Hammer size={28} aria-hidden="true" /></span>
