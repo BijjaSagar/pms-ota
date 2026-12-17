@@ -45,6 +45,7 @@
 
 .rr-overview { display: grid; min-width: 0; }
 .rr-ota-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.rr-ota-grid.is-single { grid-template-columns: minmax(0, 1fr); }
 
 .rr-card {
   display: grid;
@@ -84,8 +85,10 @@
   letter-spacing: .02em;
 }
 
+.rr-brand.is-triponx { color: #fff; background: var(--accent-dark, #1f5c4d); }
 .rr-brand.is-makemytrip { color: #fff; background: #d84e55; }
 .rr-brand.is-goibibo { color: #fff; background: #e73b48; }
+.rr-muted-note { margin: 0; font-size: 13px; color: var(--muted); }
 
 .rr-score {
   display: grid;

@@ -74,7 +74,9 @@ function drawOtaCard(doc, summary, y, width, margin, pageHeight) {
 
   setInk(doc, 7.5, 'normal');
   const categories = summary.categories.map((category) => `${category.label} ${category.score.toFixed(1)}`).join(' | ');
-  const recent = `Recent: ${summary.recentRatings.map((rating) => rating.toFixed(1)).join(', ')}`;
+  const recent = summary.recentRatings.length
+    ? `Recent: ${summary.recentRatings.map((rating) => rating.toFixed(1)).join(', ')}`
+    : 'Recent: No ratings yet';
   doc.text(doc.splitTextToSize(categories, contentWidth - 8), margin + 4, nextY + 29);
   doc.text(doc.splitTextToSize(recent, contentWidth - 8), margin + 4, nextY + 36);
   doc.text(doc.splitTextToSize(summary.impressions.short, contentWidth - 8), margin + 4, nextY + 42);
@@ -163,7 +165,7 @@ function drawQr(doc, qrDataUrl, y, width, margin, pageHeight) {
   doc.roundedRect(margin, nextY, width - margin * 2, 34, 2, 2, 'F');
   doc.addImage(qrDataUrl, 'PNG', margin + 4, nextY + 4, 26, 26);
   setInk(doc, 10, 'bold');
-  doc.text('MMT review collection QR', margin + 34, nextY + 8);
+  doc.text('Guest review collection QR', margin + 34, nextY + 8);
   setInk(doc, 8, 'normal');
   doc.text(doc.splitTextToSize('Scan this code with a phone to open the review collection link for this property.', width - margin * 2 - 40), margin + 34, nextY + 14);
   return nextY + 38;
@@ -192,11 +194,14 @@ export async function downloadReviewsPdf({ propertyName, summaries, totalReviews
   });
 
   let y = drawHeading(doc, propertyName);
-  const avg = summaries.reduce((total, summary) => total + summary.overall, 0) / summaries.length;
+  const scored = summaries.filter((s) => s.totalRatings > 0);
+  const avg = scored.length
+    ? scored.reduce((total, summary) => total + summary.overall, 0) / scored.length
+    : 0;
   y = drawKpis(doc, [
     { label: 'Total reviews', value: totalReviews },
-    { label: 'OTA channels', value: summaries.length },
-    { label: 'Average OTA score', value: `${avg.toFixed(1)}/5` },
+    { label: 'Active channels', value: summaries.length },
+    { label: 'Average score', value: scored.length ? `${avg.toFixed(1)}/5` : 'New' },
     { label: 'Reviews in report', value: reviews.length },
   ], y, width, margin);
 
@@ -220,7 +225,7 @@ export async function downloadReviewsPdf({ propertyName, summaries, totalReviews
     { key: 'reply', label: 'Reply', width: 0.9 },
   ];
   const rows = reviews.length ? reviews.map((review) => ({
-    platform: review.platform === 'makemytrip' ? 'MakeMyTrip' : 'Goibibo',
+    platform: review.channelName || (review.brand === 'makemytrip' ? 'MakeMyTrip' : review.brand === 'goibibo' ? 'Goibibo' : 'TriponX'),
     rating: `${review.rating.toFixed(1)}/5`,
     guestName: review.guestName,
     roomName: review.roomName,

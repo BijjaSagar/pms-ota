@@ -1,7 +1,8 @@
 // My trips — features & data from pms-ota (MyTripsPage.tsx); TriponX layout ("trip pass" cards).
-import { ArrowRight, BedDouble, CalendarPlus, Clock3, MapPin, RotateCcw, Users, XCircle } from 'lucide-react';
-import { useCallback, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { ArrowRight, BedDouble, CalendarPlus, CheckCircle2, Clock3, MapPin, RotateCcw, Star, Users, XCircle } from 'lucide-react';
+import { useCallback, useEffect, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
+import { ReviewBookingModal } from '../components/booking/ReviewBookingModal.jsx';
 import { PortalModal as Modal } from '../components/profile/PortalModal.jsx';
 import { Badge } from '../components/ui/Badge.jsx';
 import { useTrips } from '../lib/context/useTrips.js';
@@ -37,7 +38,7 @@ function DateChip({ iso }) {
   return <span className="date-chip"><b>{d.getDate()}</b><span>{monthFmt.format(d)}</span></span>;
 }
 
-function TripPass({ booking, onCancel }) {
+function TripPass({ booking, onCancel, onReview }) {
   const { hotel, room, search, price, reference } = booking;
   const upcoming = isUpcoming(booking);
   const [tone, label] = STATUS_BADGE[booking.status] ?? (upcoming ? ['success', 'Upcoming'] : ['neutral', 'Past']);
@@ -70,6 +71,15 @@ function TripPass({ booking, onCancel }) {
           <Link to={`/confirmation/${reference}`} className="btn btn-primary">Details<ArrowRight size={14} aria-hidden="true" /></Link>
           <button type="button" className="pill-btn" onClick={() => downloadCalendarFile(booking)}><CalendarPlus size={14} aria-hidden="true" />Calendar</button>
           <Link to={`/hotels/${hotel.slug}`} className="pill-btn"><RotateCcw size={14} aria-hidden="true" />Book again</Link>
+          {booking.canReview ? (
+            <button type="button" className="pill-btn" onClick={() => onReview(booking)}>
+              <Star size={14} aria-hidden="true" />Write a review
+            </button>
+          ) : booking.hasReview ? (
+            <span className="pill-btn" aria-label="Stay reviewed" style={{ opacity: 0.75, cursor: 'default' }}>
+              <CheckCircle2 size={14} aria-hidden="true" />Reviewed
+            </span>
+          ) : null}
           {canCancel(booking) ? (
             <button type="button" className="pill-btn danger" onClick={() => onCancel(booking)}><XCircle size={14} aria-hidden="true" />Cancel booking</button>
           ) : null}
@@ -80,12 +90,29 @@ function TripPass({ booking, onCancel }) {
 }
 
 export default function MyTripsPage() {
+  const [searchParams, setSearchParams] = useSearchParams();
   const { bookings, cancelBooking, loading, error, reload } = useTrips();
   const [filter, setFilter] = useState(() => (bookings.length > 0 && !bookings.some(isUpcoming) ? 'all' : 'upcoming'));
   const [bookingToCancel, setBookingToCancel] = useState(null);
+  const [bookingToReview, setBookingToReview] = useState(null);
   const [cancelling, setCancelling] = useState(false);
   const [cancelError, setCancelError] = useState('');
   const closeCancel = useCallback(() => { setBookingToCancel(null); setCancelError(''); }, []);
+
+  // Support QR code deep link (?reviewProperty=<propertyId>) by opening the matching reviewable stay.
+  useEffect(() => {
+    const targetProperty = searchParams.get('reviewProperty');
+    if (!targetProperty || bookings.length === 0) return;
+    const match = bookings.find(
+      (b) => b.canReview && (b.hotel?.id === targetProperty || b.propertyId === targetProperty),
+    );
+    if (match) {
+      setBookingToReview(match);
+      const next = new URLSearchParams(searchParams);
+      next.delete('reviewProperty');
+      setSearchParams(next, { replace: true });
+    }
+  }, [bookings, searchParams, setSearchParams]);
 
   const confirmCancellation = async () => {
     if (!bookingToCancel || cancelling) return;
@@ -157,7 +184,7 @@ export default function MyTripsPage() {
             <div className="rail-grid">
               {visible.map((b, i) => (
                 <div key={b.reference} style={{ animationDelay: `${i * 60}ms` }}>
-                  <TripPass booking={b} onCancel={setBookingToCancel} />
+                  <TripPass booking={b} onCancel={setBookingToCancel} onReview={setBookingToReview} />
                 </div>
               ))}
             </div>
@@ -193,6 +220,13 @@ export default function MyTripsPage() {
             </button>
           </div>
         </Modal>
+      ) : null}
+      {bookingToReview ? (
+        <ReviewBookingModal
+          booking={bookingToReview}
+          onClose={() => setBookingToReview(null)}
+          onSubmitted={reload}
+        />
       ) : null}
     </div>
   );

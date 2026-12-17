@@ -1,24 +1,21 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useParams } from 'react-router-dom';
-import { Download, Info, QrCode } from 'lucide-react';
-import { currentPropertyId, propertyDetailsPath } from './paths.js';
+import { Download, Info, QrCode, RefreshCw } from 'lucide-react';
+import { currentPropertyId } from './paths.js';
 import { RatingsOverview } from './RatingsOverview.jsx';
 import { ReviewsManagement } from './ReviewsManagement.jsx';
 import { QrCodeModal, RatingsInfoModal, ReplyModal } from './RatingsReviewsModals.jsx';
 import {
-  BRAND_OPTIONS,
+  deletePropertyReviewReply,
+  getPropertyReviews,
+  savePropertyReviewReply,
+} from '../../lib/api/reviews.js';
+import {
   GUEST_TYPE_OPTIONS,
   INITIAL_REVIEW_FILTERS,
-  KEYWORD_FILTERS,
-  OTA_SUMMARIES,
-  POSTED_ON_OPTIONS,
-  RATINGS_TOTAL_REVIEWS,
-  REVIEW_INFO_POINTS,
-  REVIEWS,
-  REVIEWS_REPORT_DATE,
-  REPLY_OPTIONS,
   RATING_OPTIONS,
-  ROOM_NAME_OPTIONS,
+  REPLY_OPTIONS,
+  REVIEW_INFO_POINTS,
 } from '../../lib/data/ratingsReviews.js';
 import { downloadReviewsPdf } from '../../lib/utils/reviewsPdf.js';
 import { getReviewQrDataUrl } from '../../lib/utils/reviewQr.js';
@@ -26,27 +23,25 @@ import '../../styles/partner-properties.css';
 import '../../styles/partner-reviews.css';
 
 const PAGE_SIZE = 5;
-const REPORT_DATE = new Date(`${REVIEWS_REPORT_DATE}T12:00:00`);
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-const options = {
-  postedOn: POSTED_ON_OPTIONS,
-  rating: RATING_OPTIONS,
-  brand: BRAND_OPTIONS,
-  reply: REPLY_OPTIONS,
-  guestType: GUEST_TYPE_OPTIONS,
-  roomName: ROOM_NAME_OPTIONS,
-};
+const POSTED_ON_OPTIONS = [
+  { value: 'all', label: 'All dates' },
+  { value: '7', label: 'Last 7 days' },
+  { value: '30', label: 'Last 30 days' },
+  { value: '90', label: 'Last 90 days' },
+];
 
-const labelOf = (entries, value) => entries.find((entry) => entry.value === value)?.label ?? value;
+const labelOf = (entries, value) =>
+  entries.find((entry) => entry.value === value)?.label ?? value;
 
 function matchesPostedOn(postedOn, range) {
   if (range === 'all') return true;
-  if (range === '2026-11') return postedOn.startsWith('2026-11');
   const days = Number(range);
   if (!Number.isFinite(days)) return true;
   const date = new Date(`${postedOn}T12:00:00`);
-  return date >= new Date(REPORT_DATE.getTime() - days * DAY_MS) && date <= REPORT_DATE;
+  const now = new Date();
+  return date.getTime() >= now.getTime() - days * DAY_MS;
 }
 
 function matchesKeywords(review, selectedKeywords) {
@@ -55,25 +50,38 @@ function matchesKeywords(review, selectedKeywords) {
     const divider = key.indexOf(':');
     const brand = key.slice(0, divider);
     const keyword = key.slice(divider + 1);
-    return review.platform === brand && review.keywords.includes(keyword);
+    return review.brand === brand && review.keywords.includes(keyword);
   });
 }
 
 function matchesFilters(review, query, filters, selectedKeywords) {
   const search = query.trim().toLowerCase();
-  return (!search || review.bookingId.toLowerCase().includes(search))
-    && matchesPostedOn(review.postedOn, filters.postedOn)
-    && (filters.rating === 'all' || String(review.rating) === filters.rating)
-    && (filters.brand === 'all' || review.platform === filters.brand)
-    && (filters.reply === 'all' || (filters.reply === 'replied' ? review.replied : !review.replied))
-    && (filters.guestType === 'All guest types' || review.guestType === filters.guestType)
-    && (filters.roomName === 'All rooms' || review.roomName === filters.roomName)
-    && matchesKeywords(review, selectedKeywords);
+  const matchesSearch =
+    !search ||
+    review.bookingId.toLowerCase().includes(search) ||
+    review.guestName.toLowerCase().includes(search);
+  const matchesRating =
+    filters.rating === 'all' || Math.round(review.rating) === Number(filters.rating);
+  return (
+    matchesSearch &&
+    matchesPostedOn(review.postedOn, filters.postedOn) &&
+    matchesRating &&
+    (filters.brand === 'all' || review.brand === filters.brand) &&
+    (filters.reply === 'all' ||
+      (filters.reply === 'replied' ? review.replied : !review.replied)) &&
+    (filters.guestType === 'All guest types' || review.guestType === filters.guestType) &&
+    (filters.roomName === 'All rooms' || review.roomName === filters.roomName) &&
+    matchesKeywords(review, selectedKeywords)
+  );
 }
 
 export function PropertyRatingsReviews({ property }) {
   const { propertyId } = useParams();
-  const [reviews, setReviews] = useState(REVIEWS);
+  const id = property?.id || currentPropertyId(propertyId);
+
+  const [data, setData] = useState(null);
+  const [loadError, setLoadError] = useState('');
+  const [loading, setLoading] = useState(true);
   const [query, setQuery] = useState('');
   const [filters, setFilters] = useState(INITIAL_REVIEW_FILTERS);
   const [selectedKeywords, setSelectedKeywords] = useState([]);
@@ -82,16 +90,71 @@ export function PropertyRatingsReviews({ property }) {
   const [qrOpen, setQrOpen] = useState(false);
   const [infoOpen, setInfoOpen] = useState(false);
   const [replyReview, setReplyReview] = useState(null);
+  const [replyBusy, setReplyBusy] = useState(false);
+  const [replyError, setReplyError] = useState('');
   const [pdfBusy, setPdfBusy] = useState(false);
 
-  const filteredReviews = useMemo(() => reviews.filter((review) => matchesFilters(review, query, filters, selectedKeywords)),
-    [reviews, query, filters, selectedKeywords]);
+  const load = useCallback(async () => {
+    if (!id) return;
+    setLoading(true);
+    setLoadError('');
+    try {
+      const payload = await getPropertyReviews(id);
+      setData(payload);
+    } catch (problem) {
+      setLoadError(problem?.message || 'Could not load ratings and reviews.');
+    } finally {
+      setLoading(false);
+    }
+  }, [id]);
+
+  useEffect(() => {
+    setData(null);
+    load();
+  }, [load]);
+
+  const reviews = data?.reviews ?? [];
+  const summaries = data?.channels ?? [];
+  const keywordGroups = data?.keywordGroups ?? [];
+  const totalReviews = data?.totalReviews ?? 0;
+
+  const brandOptions = useMemo(() => {
+    const dynamic = summaries.map((s) => ({ value: s.id, label: s.name }));
+    return [{ value: 'all', label: 'All brands' }, ...dynamic];
+  }, [summaries]);
+
+  const roomOptions = useMemo(
+    () => ['All rooms', ...(data?.roomNames ?? [])],
+    [data?.roomNames],
+  );
+
+  const filterOptions = useMemo(
+    () => ({
+      postedOn: POSTED_ON_OPTIONS,
+      rating: RATING_OPTIONS,
+      brand: brandOptions,
+      reply: REPLY_OPTIONS,
+      guestType: GUEST_TYPE_OPTIONS,
+      roomName: roomOptions,
+    }),
+    [brandOptions, roomOptions],
+  );
+
+  const filteredReviews = useMemo(
+    () => reviews.filter((review) => matchesFilters(review, query, filters, selectedKeywords)),
+    [reviews, query, filters, selectedKeywords],
+  );
 
   const pages = Math.max(1, Math.ceil(filteredReviews.length / PAGE_SIZE));
   const safePage = Math.min(page, pages);
   const pagedReviews = filteredReviews.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
-  const reviewUrl = typeof window === 'undefined' ? '' : `${window.location.origin}${propertyDetailsPath(currentPropertyId(propertyId), 'reviews')}&collect=mmt`;
-  const propertyName = property?.propertyName || property?.name || 'this property';
+
+  const reviewUrl =
+    typeof window === 'undefined'
+      ? ''
+      : `${window.location.origin}/trips?reviewProperty=${encodeURIComponent(id)}`;
+  const propertyName =
+    data?.propertyName || property?.propertyName || property?.name || 'this property';
 
   const updateFilter = (key, value) => {
     setFilters((current) => ({ ...current, [key]: value }));
@@ -99,11 +162,14 @@ export function PropertyRatingsReviews({ property }) {
   };
 
   const toggleKeyword = (key) => {
-    setSelectedKeywords((current) => current.includes(key) ? current.filter((item) => item !== key) : [...current, key]);
+    setSelectedKeywords((current) =>
+      current.includes(key) ? current.filter((item) => item !== key) : [...current, key],
+    );
     setPage(1);
   };
 
-  const toggleGroup = (id) => setExpandedGroups((current) => ({ ...current, [id]: !current[id] }));
+  const toggleGroup = (groupId) =>
+    setExpandedGroups((current) => ({ ...current, [groupId]: !current[groupId] }));
 
   const clearAll = () => {
     setQuery('');
@@ -113,31 +179,64 @@ export function PropertyRatingsReviews({ property }) {
     setPage(1);
   };
 
-  const saveReply = (reviewId, replyText) => {
-    setReviews((current) => current.map((review) => review.id === reviewId ? { ...review, replied: true, replyText } : review));
-    setReplyReview(null);
+  const openReply = (review) => {
+    setReplyError('');
+    setReplyReview(review);
+  };
+
+  const saveReply = async (reviewId, replyText) => {
+    setReplyBusy(true);
+    setReplyError('');
+    try {
+      await savePropertyReviewReply(id, reviewId, replyText);
+      setReplyReview(null);
+      await load();
+    } catch (problem) {
+      setReplyError(problem?.message || 'Could not save reply.');
+    } finally {
+      setReplyBusy(false);
+    }
+  };
+
+  const removeReply = async (reviewId) => {
+    setReplyBusy(true);
+    setReplyError('');
+    try {
+      await deletePropertyReviewReply(id, reviewId);
+      setReplyReview(null);
+      await load();
+    } catch (problem) {
+      setReplyError(problem?.message || 'Could not remove reply.');
+    } finally {
+      setReplyBusy(false);
+    }
   };
 
   const pdfFilters = {
     Search: query.trim() || 'All booking IDs',
     'Posted On': labelOf(POSTED_ON_OPTIONS, filters.postedOn),
     Rating: labelOf(RATING_OPTIONS, filters.rating),
-    Brand: labelOf(BRAND_OPTIONS, filters.brand),
+    Brand: labelOf(brandOptions, filters.brand),
     'Type of Reply': labelOf(REPLY_OPTIONS, filters.reply),
     'Guest Type': filters.guestType,
     'Room Name': filters.roomName,
-    Keywords: selectedKeywords.map((key) => key.slice(key.indexOf(':') + 1)).join(', ') || 'All keywords',
+    Keywords:
+      selectedKeywords.map((key) => key.slice(key.indexOf(':') + 1)).join(', ') || 'All keywords',
   };
 
   const convertToPdf = async () => {
     setPdfBusy(true);
     try {
       let qrDataUrl = '';
-      try { qrDataUrl = await getReviewQrDataUrl(reviewUrl); } catch { qrDataUrl = ''; }
+      try {
+        qrDataUrl = await getReviewQrDataUrl(reviewUrl);
+      } catch {
+        qrDataUrl = '';
+      }
       await downloadReviewsPdf({
         propertyName,
-        summaries: OTA_SUMMARIES,
-        totalReviews: RATINGS_TOTAL_REVIEWS,
+        summaries,
+        totalReviews,
         filters: pdfFilters,
         reviews: filteredReviews,
         qrDataUrl,
@@ -153,46 +252,100 @@ export function PropertyRatingsReviews({ property }) {
         <div>
           <span className="rr-eyebrow">Reputation management</span>
           <h2 className="rr-title">Ratings &amp; Reviews</h2>
-          <p className="rr-sub">All ratings and reviews received by your property.</p>
+          <p className="rr-sub">
+            All ratings and reviews received by your property.
+            {data?.pendingReviewBookings > 0 &&
+              ` ${data.pendingReviewBookings} checked-out ${data.pendingReviewBookings === 1 ? 'stay is' : 'stays are'} awaiting a guest review.`}
+          </p>
         </div>
         <div className="rr-head-actions">
+          <button
+            type="button"
+            className="btn btn-light btn-sm"
+            disabled={loading}
+            onClick={load}
+          >
+            <RefreshCw size={14} aria-hidden="true" />
+            Refresh
+          </button>
           <button type="button" className="btn btn-light btn-sm" onClick={() => setQrOpen(true)}>
-            <QrCode size={14} aria-hidden="true" />Get MMT Review QR Code
+            <QrCode size={14} aria-hidden="true" />
+            Get Review QR Code
           </button>
           <button type="button" className="btn btn-light btn-sm" onClick={() => setInfoOpen(true)}>
-            <Info size={14} aria-hidden="true" />Know How Ratings and Reviews Work
+            <Info size={14} aria-hidden="true" />
+            Know How Ratings and Reviews Work
           </button>
-          <button type="button" className="btn btn-dark btn-sm" disabled={pdfBusy} aria-busy={pdfBusy} onClick={convertToPdf}>
-            <Download size={14} aria-hidden="true" />{pdfBusy ? 'Preparing…' : 'Convert to PDF'}
+          <button
+            type="button"
+            className="btn btn-dark btn-sm"
+            disabled={pdfBusy || !data}
+            aria-busy={pdfBusy}
+            onClick={convertToPdf}
+          >
+            <Download size={14} aria-hidden="true" />
+            {pdfBusy ? 'Preparing…' : 'Convert to PDF'}
           </button>
         </div>
       </header>
 
-      <RatingsOverview summaries={OTA_SUMMARIES} />
+      {loadError && (
+        <div className="pi-notice is-error" role="alert">
+          <span>{loadError}</span>
+          <button type="button" className="btn btn-light btn-sm" onClick={load}>
+            Try again
+          </button>
+        </div>
+      )}
 
-      <ReviewsManagement
-        totalReviews={RATINGS_TOTAL_REVIEWS}
-        query={query}
-        filters={filters}
-        selectedKeywords={selectedKeywords}
-        expandedGroups={expandedGroups}
-        keywordGroups={KEYWORD_FILTERS}
-        page={safePage}
-        pages={pages}
-        reviews={pagedReviews}
-        options={options}
-        onQueryChange={(value) => { setQuery(value); setPage(1); }}
-        onFilterChange={updateFilter}
-        onToggleKeyword={toggleKeyword}
-        onToggleGroup={toggleGroup}
-        onClearAll={clearAll}
-        onPageChange={setPage}
-        onReply={setReplyReview}
-      />
+      {!data && !loadError ? (
+        <div className="rr-empty" role="status">
+          Loading ratings and reviews…
+        </div>
+      ) : (
+        data && (
+          <>
+            <RatingsOverview summaries={summaries} />
+
+            <ReviewsManagement
+              totalReviews={totalReviews}
+              filteredCount={filteredReviews.length}
+              query={query}
+              filters={filters}
+              selectedKeywords={selectedKeywords}
+              expandedGroups={expandedGroups}
+              keywordGroups={keywordGroups}
+              page={safePage}
+              pages={pages}
+              reviews={pagedReviews}
+              options={filterOptions}
+              onQueryChange={(value) => {
+                setQuery(value);
+                setPage(1);
+              }}
+              onFilterChange={updateFilter}
+              onToggleKeyword={toggleKeyword}
+              onToggleGroup={toggleGroup}
+              onClearAll={clearAll}
+              onPageChange={setPage}
+              onReply={openReply}
+            />
+          </>
+        )
+      )}
 
       {qrOpen && <QrCodeModal url={reviewUrl} onClose={() => setQrOpen(false)} />}
       {infoOpen && <RatingsInfoModal points={REVIEW_INFO_POINTS} onClose={() => setInfoOpen(false)} />}
-      {replyReview && <ReplyModal review={replyReview} onClose={() => setReplyReview(null)} onSubmit={saveReply} />}
+      {replyReview && (
+        <ReplyModal
+          review={replyReview}
+          busy={replyBusy}
+          error={replyError}
+          onClose={() => setReplyReview(null)}
+          onSubmit={saveReply}
+          onDelete={removeReply}
+        />
+      )}
     </div>
   );
 }

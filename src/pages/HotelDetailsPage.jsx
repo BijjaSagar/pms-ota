@@ -14,6 +14,7 @@ import { useAuth } from '../lib/context/useAuth.js';
 import { useBooking } from '../lib/context/useBooking.js';
 import { useWishlist } from '../lib/context/useWishlist.js';
 import { useCatalogue } from '../lib/context/useCatalogue.js';
+import { recordHotelVisit } from '../lib/api/analytics.js';
 import { AuthLoading } from '../components/auth/RequireAuth.jsx';
 import { formatDate, nightsBetween } from '../lib/utils/date.js';
 import { calculatePrice, formatCurrency, SERVICE_FEE_RATE, TAX_RATE } from '../lib/utils/pricing.js';
@@ -50,6 +51,22 @@ export default function HotelDetailsPage() {
   useEffect(() => { if (!authOpen && !isAuthenticated) reservePending.current = false; }, [authOpen, isAuthenticated]);
 
   const hotel = slug ? getHotelBySlug(slug) : undefined;
+  const visitedSlugRef = useRef('');
+
+  useEffect(() => {
+    if (!hotel?.isPartnerProperty || !hotel.slug) return;
+    if (visitedSlugRef.current === hotel.slug) return;
+    visitedSlugRef.current = hotel.slug;
+    const stayNights = nightsBetween(search.checkIn, search.checkOut);
+    const guestType =
+      search.kids > 0 ? 'FAMILY' : search.adults === 1 ? 'SOLO' : search.adults === 2 ? 'COUPLE' : 'GROUP';
+    recordHotelVisit(hotel.slug, {
+      ...(search.checkIn ? { checkIn: search.checkIn } : {}),
+      ...(stayNights >= 1 && stayNights <= 60 ? { nights: stayNights } : {}),
+      guestType,
+    }).catch(() => {});
+  }, [hotel?.isPartnerProperty, hotel?.slug, search.checkIn, search.checkOut, search.adults, search.kids]);
+
   // An approved property may still be loading from the API.
   if (!hotel && !ready) return <AuthLoading label="Loading stay…" />;
   if (!hotel || hotel.rooms.length === 0) return <NotFoundPage />;
@@ -191,7 +208,12 @@ export default function HotelDetailsPage() {
           </section>
 
           <section>
-            <ReviewList reviews={hotel.reviews} rating={hotel.rating} reviewCount={hotel.reviewCount} />
+            <ReviewList
+              reviews={hotel.reviews}
+              rating={hotel.rating}
+              reviewCount={hotel.reviewCount}
+              aspectRatings={hotel.aspectRatings}
+            />
           </section>
 
           <section>

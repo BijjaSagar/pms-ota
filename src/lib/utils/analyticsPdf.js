@@ -73,7 +73,8 @@ function drawKpis(doc, models, y, width, margin, pageHeight) {
     setInk(doc, 10, 'bold');
     doc.text(model.displayValue, x + 3, cardY + 10);
     setInk(doc, 7, 'normal', ACCENT);
-    doc.text(`+${model.growth}% vs ${model.comparisonLabel.toLowerCase()}`, x + 3, cardY + 13);
+    const sign = model.growth >= 0 ? '+' : '';
+    doc.text(`${sign}${model.growth}% vs ${model.comparisonLabel.toLowerCase()}`, x + 3, cardY + 13);
   });
 
   return cursorY + rows * 17 + 3;
