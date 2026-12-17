@@ -15,7 +15,7 @@ import {
   BOOKING_STATUSES, BOOKING_TYPES, BRANDS, DATE_RANGES,
   EMPTY_EARNINGS_SUMMARY, EMPTY_PAYOUTS_SUMMARY,
   INITIAL_EARNINGS_FILTERS, INITIAL_PAYOUT_FILTERS,
-  PAYMENT_STATUSES, PAYMENT_TABS, PAYMENT_VIEWS,
+  PAYMENT_METHODS, PAYMENT_STATUSES, PAYMENT_TABS, PAYMENT_VIEWS,
   PAGE_SIZE, toEarningsApiParams, toPayoutsApiParams,
 } from '../../lib/data/paymentsData.js';
 import { formatStayDate, inr } from '../../lib/data/sampleBookings.js';
@@ -41,7 +41,16 @@ function useDebouncedValue(value, delayMs = 300) {
 }
 
 function StatusChip({ status }) {
-  const tone = status === 'Settled' ? 'settled' : status === 'Pending' ? 'pending' : 'neutral';
+  const tone =
+    status === 'Settled' || status === 'Completed'
+      ? 'settled'
+      : status === 'Pending' || status === 'Pending Payment'
+        ? 'pending'
+        : status === 'Refunded'
+          ? 'refunded'
+          : status === 'Cancelled' || status === 'Failed' || status === 'No-show'
+            ? 'failed'
+            : 'neutral';
   return <span className={`pm-status is-${tone}`}>{status}</span>;
 }
 
@@ -180,10 +189,11 @@ function EarningsFilters({ filters, setFilters, query, setQuery, hasActive, onCl
         <button type="button" className="pm-clear" disabled={!hasActive} onClick={onClear}>Clear All</button>
       </div>
       <div className="pm-filter-grid">
-        <FilterSelect label="Check-in Date Range" value={filters.range} options={DATE_RANGES} onChange={set('range')} />
+        <FilterSelect label="Date Range" value={filters.range} options={DATE_RANGES} onChange={set('range')} />
         <FilterSelect label="Booking Status" value={filters.bookingStatus} options={BOOKING_STATUSES} onChange={set('bookingStatus')} />
         <FilterSelect label="Booking Type" value={filters.bookingType} options={BOOKING_TYPES} onChange={set('bookingType')} />
         <FilterSelect label="Payment Status" value={filters.paymentStatus} options={PAYMENT_STATUSES} onChange={set('paymentStatus')} />
+        <FilterSelect label="Payment Method" value={filters.paymentMethod} options={PAYMENT_METHODS} onChange={set('paymentMethod')} />
         <FilterSelect label="Brand" value={filters.brand} options={BRANDS} onChange={set('brand')} />
         <SearchField
           label="Search bookings"
@@ -247,7 +257,7 @@ function BookingTable({ rows }) {
         <thead>
           <tr>
             <th>Booking ID</th><th>Guest Name</th><th>Stay Duration</th><th>Booking Status</th>
-            <th>Booking Amount</th><th>Payable to Property</th><th>Payment Status</th>
+            <th>Payment Method</th><th>Booking Amount</th><th>Payable to Property</th><th>Payment Status</th>
           </tr>
         </thead>
         <tbody>
@@ -257,14 +267,21 @@ function BookingTable({ rows }) {
               <td data-label="Guest Name">{row.guest}</td>
               <td data-label="Stay Duration">{row.stay}</td>
               <td data-label="Booking Status"><StatusChip status={row.bookingStatus} /></td>
+              <td data-label="Payment Method">
+                <strong>{row.paymentMethod || 'Pay at Hotel'}</strong>
+                {row.paymentMethodDetail && row.paymentMethodDetail !== row.paymentMethod ? (
+                  <span className="pm-cell-sub">{row.paymentMethodDetail}</span>
+                ) : null}
+              </td>
               <td data-label="Booking Amount">{inr(row.bookingAmount)}</td>
               <td data-label="Payable to Property">{inr(row.payable)}</td>
               <td data-label="Payment Status">
                 <StatusChip status={row.paymentStatus} />
                 <span className="pm-cell-sub">
-                  {row.paymentStatus === 'Pending'
-                    ? (row.dueDate ? `Due ${safeStayDate(row.dueDate)}` : 'Pending settlement')
-                    : `${inr(row.transferred)} transferred · ${inr(row.adjusted)} adjusted`}
+                  {row.paymentNote
+                    || (row.paymentStatus === 'Pending'
+                      ? (row.dueDate ? `Due ${safeStayDate(row.dueDate)}` : 'Pending settlement')
+                      : `${inr(row.transferred)} transferred · ${inr(row.adjusted)} adjusted`)}
                 </span>
               </td>
             </tr>
@@ -315,7 +332,7 @@ function OldBookingTable({ rows }) {
     <div className="pm-table-wrap">
       <table className="pm-table pm-table-old">
         <thead>
-          <tr><th>Booking ID</th><th>Guest</th><th>Check-in</th><th>Amount</th><th>Status</th></tr>
+          <tr><th>Booking ID</th><th>Guest</th><th>Check-in</th><th>Method</th><th>Amount</th><th>Status</th></tr>
         </thead>
         <tbody>
           {rows.map((row) => (
@@ -323,6 +340,7 @@ function OldBookingTable({ rows }) {
               <td data-label="Booking ID">{row.id}</td>
               <td data-label="Guest">{row.guest}</td>
               <td data-label="Check-in">{safeStayDate(row.checkIn)}</td>
+              <td data-label="Method">{row.paymentMethod || 'Pay at Hotel'}</td>
               <td data-label="Amount">{inr(row.payable)}</td>
               <td data-label="Status"><StatusChip status={row.paymentStatus} /></td>
             </tr>
@@ -540,15 +558,17 @@ export function PartnerPaymentsDashboard({ propertyId, propertyName } = {}) {
           { label: 'Payment pending', value: pdfMoney(summary.pending, currency) },
         ],
         columns: [
-          { key: 'id', label: 'Booking ID', width: 1.5 },
-          { key: 'guest', label: 'Guest', width: 1.5 },
-          { key: 'stay', label: 'Stay', width: 1.6 },
-          { key: 'bookingAmount', label: 'Booking amount', width: 1.3 },
-          { key: 'payable', label: 'Payable', width: 1.3 },
-          { key: 'paymentStatus', label: 'Payment status', width: 1.2 },
+          { key: 'id', label: 'Booking ID', width: 1.4 },
+          { key: 'guest', label: 'Guest', width: 1.4 },
+          { key: 'stay', label: 'Stay', width: 1.5 },
+          { key: 'paymentMethod', label: 'Method', width: 1.1 },
+          { key: 'bookingAmount', label: 'Booking amount', width: 1.2 },
+          { key: 'payable', label: 'Payable', width: 1.2 },
+          { key: 'paymentStatus', label: 'Payment status', width: 1.1 },
         ],
         rows: items.map((row) => ({
           ...row,
+          paymentMethod: row.paymentMethod || 'Pay at Hotel',
           bookingAmount: pdfMoney(row.bookingAmount, row.currency || currency),
           payable: pdfMoney(row.payable, row.currency || currency),
         })),

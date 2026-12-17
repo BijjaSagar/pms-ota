@@ -191,7 +191,12 @@ export default function HotelDetailsPage() {
           </section>
 
           <section>
-            <ReviewList reviews={hotel.reviews} rating={hotel.rating} reviewCount={hotel.reviewCount} />
+            <ReviewList
+              reviews={hotel.reviews}
+              rating={hotel.rating}
+              reviewCount={hotel.reviewCount}
+              aspectRatings={hotel.aspectRatings}
+            />
           </section>
 
           <section>

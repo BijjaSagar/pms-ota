@@ -12,23 +12,40 @@ export const PAYMENT_VIEWS = [
 ];
 
 export const DATE_RANGES = [
+  'All Time',
   'Month Till Date',
   'Last 7 Days',
   'Last 30 Days',
   'This Week',
-  'All Time',
 ];
 
-export const BOOKING_STATUSES = ['All', 'Confirmed', 'Checked-in', 'Completed', 'Cancelled'];
+export const BOOKING_STATUSES = [
+  'All',
+  'Pending Payment',
+  'Confirmed',
+  'Checked-in',
+  'Completed',
+  'Cancelled',
+  'No-show',
+];
 export const BOOKING_TYPES = ['All', 'Direct', 'OTA', 'Corporate'];
-export const PAYMENT_STATUSES = ['All', 'Pending', 'Settled'];
-export const BRANDS = ['All', 'Goibibo', 'MakeMyTrip', 'TriponX', 'Booking.com'];
+export const PAYMENT_STATUSES = [
+  'All',
+  'Pending',
+  'Completed',
+  'Cancelled',
+  'Failed',
+  'Refunded',
+];
+export const PAYMENT_METHODS = ['All', 'Online', 'Pay at Hotel'];
+export const BRANDS = ['All', 'TriponX', 'MakeMyTrip', 'Goibibo', 'Booking.com'];
 
 export const INITIAL_EARNINGS_FILTERS = {
   range: DATE_RANGES[0],
   bookingStatus: 'All',
   bookingType: 'All',
   paymentStatus: 'All',
+  paymentMethod: 'All',
   brand: 'All',
 };
 
@@ -53,27 +70,36 @@ export const EMPTY_PAYOUTS_SUMMARY = {
 };
 
 const RANGE_TO_API = {
+  'All Time': 'all_time',
   'Month Till Date': 'month_till_date',
   'Last 7 Days': 'last_7_days',
   'Last 30 Days': 'last_30_days',
   'This Week': 'this_week',
-  'All Time': 'all_time',
 };
 
 const STATUS_TO_API = {
   All: 'all',
+  'Pending Payment': 'pending_payment',
   Confirmed: 'confirmed',
   'Checked-in': 'checked_in',
   Completed: 'completed',
   Cancelled: 'cancelled',
+  'No-show': 'no_show',
+};
+
+const METHOD_TO_API = {
+  All: 'all',
+  Online: 'online',
+  'Pay at Hotel': 'pay_at_hotel',
 };
 
 export function toEarningsApiParams(filters, { search = '', page, pageSize, propertyId } = {}) {
   return {
-    range: RANGE_TO_API[filters.range] ?? 'month_till_date',
+    range: RANGE_TO_API[filters.range] ?? 'all_time',
     bookingStatus: STATUS_TO_API[filters.bookingStatus] ?? 'all',
     bookingType: (filters.bookingType || 'All').toLowerCase(),
     paymentStatus: (filters.paymentStatus || 'All').toLowerCase(),
+    paymentMethod: METHOD_TO_API[filters.paymentMethod] ?? 'all',
     brand: filters.brand === 'All' ? 'all' : filters.brand,
     ...(propertyId ? { propertyId } : {}),
     ...(search.trim() ? { search: search.trim() } : {}),
@@ -84,7 +110,7 @@ export function toEarningsApiParams(filters, { search = '', page, pageSize, prop
 
 export function toPayoutsApiParams(filters, { search = '', page, pageSize, propertyId } = {}) {
   return {
-    range: RANGE_TO_API[filters.range] ?? 'month_till_date',
+    range: RANGE_TO_API[filters.range] ?? 'all_time',
     ...(propertyId ? { propertyId } : {}),
     ...(search.trim() ? { search: search.trim() } : {}),
     ...(page ? { page } : {}),
