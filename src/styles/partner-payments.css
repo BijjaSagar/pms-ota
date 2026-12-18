@@ -68,6 +68,7 @@
 .pm-table-wrap { overflow-x: auto; overscroll-behavior-x: contain; min-width: 0; max-width: 100%; border: 1px solid var(--line); border-radius: 16px; }
 .pm-table { width: 100%; min-width: 1040px; border-collapse: collapse; font-size: 12px; }
 .pm-table th { padding: 10px 12px; border-bottom: 1px solid var(--line); background: var(--bg); color: var(--muted); font-size: 10px; font-weight: 800; letter-spacing: .05em; text-align: left; text-transform: uppercase; white-space: nowrap; }
+.pm-th-sub { display: block; margin-top: 2px; font-size: 9px; font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--muted); }
 .pm-table td { padding: 10px 12px; border-bottom: 1px solid var(--line); color: var(--ink-2); vertical-align: middle; }
 .pm-table tbody tr:last-child td { border-bottom: 0; }
 .pm-table tbody tr:hover { background: #FAFCFA; }

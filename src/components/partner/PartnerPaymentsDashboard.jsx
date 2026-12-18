@@ -260,10 +260,29 @@ function PayoutSummary({ summary, open, onToggle }) {
 const isPayAtHotel = (row) => (row.paymentMethod || 'Pay at Hotel') === 'Pay at Hotel';
 
 function payableNote(row) {
-  // Nothing is payable (cancelled, refunded, unpaid): no transfer or collection note.
-  if (!(Number(row.payable) > 0)) return null;
-  if (!isPayAtHotel(row)) return `(Amount transferred ${inrExact(row.transferred)})`;
+  if (!(Number(row.payable) > 0)) {
+    return isPayAtHotel(row) ? null : `(${inrExact(0)})`;
+  }
+  if (!isPayAtHotel(row)) return `(${inrExact(row.transferred)})`;
   return row.collectedAtHotel ? '(Collected at hotel)' : '(To be collected at hotel)';
+}
+
+function deductionsNote(row) {
+  const comm = Number(row.commissionAmount) || 0;
+  const gst = Number(row.commissionGstAmount) || 0;
+  const tds = Number(row.taxWithheldAmount) || 0;
+  if (comm + gst + tds <= 0) return null;
+  const parts = [];
+  if (comm > 0) {
+    const rateLabel =
+      row.commissionRate !== null && row.commissionRate !== undefined
+        ? ` ${(Number(row.commissionRate) * 100).toFixed(row.commissionRate * 100 % 1 === 0 ? 0 : 1)}%`
+        : '';
+    parts.push(`Comm${rateLabel}: ${inrExact(comm)}`);
+  }
+  if (gst > 0) parts.push(`GST: ${inrExact(gst)}`);
+  if (tds > 0) parts.push(`TDS: ${inrExact(tds)}`);
+  return parts.join(' · ');
 }
 
 function BookingTable({ rows }) {
@@ -273,7 +292,9 @@ function BookingTable({ rows }) {
         <thead>
           <tr>
             <th>Booking ID</th><th>Guest Name</th><th>Stay Duration</th><th>Booking Status</th>
-            <th>Payment Method</th><th>Booking Amount</th><th>Payable to Property</th><th>Payment Status</th>
+            <th>Payment Method</th><th>Booking Amount</th>
+            <th>Payable to Property<span className="pm-th-sub">(Amount Transferred)</span></th>
+            <th>Payment Status</th>
           </tr>
         </thead>
         <tbody>
@@ -291,10 +312,9 @@ function BookingTable({ rows }) {
               </td>
               <td data-label="Booking Amount">{inrExact(row.bookingAmount)}</td>
               <td data-label="Payable to Property">
-                {inrExact(row.payable)}
-                {/* Online: TriponX transfers the hotel's share. Pay-at-hotel: the property keeps its
-                    share and owes TriponX the commission, GST on commission and TDS. */}
+                <strong>{inrExact(row.payable)}</strong>
                 {payableNote(row) ? <span className="pm-cell-sub">{payableNote(row)}</span> : null}
+                {deductionsNote(row) ? <span className="pm-cell-sub">{deductionsNote(row)}</span> : null}
                 {Number(row.dueFromProperty) > 0 ? <span className="pm-cell-sub">Payable to TriponX: {inrExact(row.dueFromProperty)}</span> : null}
               </td>
               <td data-label="Payment Status">
