@@ -29,13 +29,9 @@ export const BOOKING_STATUSES = [
   'No-show',
 ];
 export const BOOKING_TYPES = ['All', 'Direct', 'OTA', 'Corporate'];
-// Same words as the Payment Status column. "Payment due" / "Past due":
-// pay-at-hotel bookings whose commission & TDS is payable to TriponX.
 export const PAYMENT_STATUSES = [
   'All',
   'Pending',
-  'Payment due',
-  'Past due',
   'Completed',
   'Cancelled',
   'Failed',

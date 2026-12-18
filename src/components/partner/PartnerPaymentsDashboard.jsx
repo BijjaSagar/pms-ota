@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
   AlertCircle, CheckCircle2, ChevronLeft, ChevronRight, Clock3, CreditCard, Download,
-  FileText, HandCoins, Landmark, Receipt, RefreshCw, Search, SlidersHorizontal, Users, Wallet,
+  FileText, Landmark, Receipt, RefreshCw, Search, SlidersHorizontal, Users, Wallet,
 } from 'lucide-react';
 import {
   exportPartnerEarnings,
@@ -103,6 +103,9 @@ function SettlementSplit({ summary, open, onToggle }) {
         <div className="pm-split-body">
           <span>Amount Transferred <strong>{inrExact(summary.transferred)}</strong></span>
           <span>Amount Adjusted <strong>{inrExact(summary.adjusted)}</strong></span>
+          {summary.collectedAtHotel != null ? (
+            <span>Collected at hotel <strong>{inrExact(summary.collectedAtHotel)}</strong></span>
+          ) : null}
         </div>
       ) : null}
     </div>
@@ -233,19 +236,11 @@ function PayoutFilters({ filters, setFilters, query, setQuery, hasActive, onClea
 
 function EarningsSummary({ summary, open, onToggle }) {
   return (
-    <section className="pm-summary pm-summary-five" aria-label="Earnings summary">
-      <MetricCard icon={Users} label="Net Bookings" value={summary.netBookings} note="Eligible bookings · excl. cancelled" />
+    <section className="pm-summary" aria-label="Earnings summary">
+      <MetricCard icon={Users} label="Net Bookings" value={summary.netBookings} note="Eligible bookings" />
       <MetricCard icon={Wallet} label="Payable to Property" value={inrExact(summary.payable)} note="After deductions" />
-      <MetricCard icon={CheckCircle2} label="Payment Settled" value={inrExact(summary.settled)} note="Completed transfers" />
-      <MetricCard icon={Clock3} label="Payment Pending" value={inrExact(summary.pending)} note="Awaiting transfer" />
-      {/* Pay-at-hotel stays: the hotel collected the payment; commission + TDS is payable to TriponX. */}
-      <MetricCard
-        icon={HandCoins}
-        label="Payable to TriponX"
-        value={inrExact(summary.dueFromProperty)}
-        note="Commission & TDS on pay-at-hotel bookings"
-        tone={Number(summary.dueFromProperty) > 0 ? 'owed' : undefined}
-      />
+      <MetricCard icon={CheckCircle2} label="Payment Settled" value={inrExact(summary.settled)} note="Transferred or collected at hotel" />
+      <MetricCard icon={Clock3} label="Payment Pending" value={inrExact(summary.pending)} note="Awaiting settlement" />
       <SettlementSplit summary={summary} open={open} onToggle={onToggle} />
     </section>
   );
@@ -260,6 +255,15 @@ function PayoutSummary({ summary, open, onToggle }) {
       <SettlementSplit summary={summary} open={open} onToggle={onToggle} />
     </section>
   );
+}
+
+const isPayAtHotel = (row) => (row.paymentMethod || 'Pay at Hotel') === 'Pay at Hotel';
+
+function payableNote(row) {
+  // Nothing is payable (cancelled, refunded, unpaid): no transfer or collection note.
+  if (!(Number(row.payable) > 0)) return null;
+  if (!isPayAtHotel(row)) return `(Amount transferred ${inrExact(row.transferred)})`;
+  return row.collectedAtHotel ? '(Collected at hotel)' : '(To be collected at hotel)';
 }
 
 function BookingTable({ rows }) {
@@ -288,8 +292,9 @@ function BookingTable({ rows }) {
               <td data-label="Booking Amount">{inrExact(row.bookingAmount)}</td>
               <td data-label="Payable to Property">
                 {inrExact(row.payable)}
-                {/* Pay-at-hotel: the property collected the money and owes TriponX its commission + TDS. */}
-                {Number(row.collectedByProperty) > 0 ? <span className="pm-cell-sub">Collected at hotel: {inrExact(row.collectedByProperty)}</span> : null}
+                {/* Online: TriponX transfers the hotel's share. Pay-at-hotel: the property keeps its
+                    share and owes TriponX the commission, GST on commission and TDS. */}
+                {payableNote(row) ? <span className="pm-cell-sub">{payableNote(row)}</span> : null}
                 {Number(row.dueFromProperty) > 0 ? <span className="pm-cell-sub">Payable to TriponX: {inrExact(row.dueFromProperty)}</span> : null}
               </td>
               <td data-label="Payment Status">
@@ -578,11 +583,11 @@ export function PartnerPaymentsDashboard({ propertyId, propertyName } = {}) {
         title: 'Net Earnings Report',
         subtitle: `${propLabel}Booking-wise earnings and payable amounts · ${earningsFilters.range}${truncNote}`,
         summary: [
-          { label: 'Net bookings (eligible)', value: summary.netBookings },
+          { label: 'Net bookings', value: summary.netBookings },
           { label: 'Payable to property', value: pdfMoney(summary.payable, currency) },
           { label: 'Payment settled', value: pdfMoney(summary.settled, currency) },
           { label: 'Payment pending', value: pdfMoney(summary.pending, currency) },
-          { label: 'Payable to TriponX (commission & TDS, pay-at-hotel)', value: pdfMoney(summary.dueFromProperty, currency) },
+          { label: 'Collected at hotel', value: pdfMoney(summary.collectedAtHotel, currency) },
         ],
         columns: [
           { key: 'id', label: 'Booking ID', width: 1.3 },
@@ -590,7 +595,10 @@ export function PartnerPaymentsDashboard({ propertyId, propertyName } = {}) {
           { key: 'stay', label: 'Stay', width: 1.3 },
           { key: 'paymentMethod', label: 'Method', width: 1 },
           { key: 'bookingAmount', label: 'Booking amount', width: 1.2 },
-          { key: 'payable', label: 'Payable', width: 1.1 },
+          { key: 'commissionAmount', label: 'Commission', width: 1.1 },
+          { key: 'commissionGstAmount', label: 'GST on commission', width: 1.1 },
+          { key: 'taxWithheldAmount', label: 'TDS u/s 194-O', width: 1 },
+          { key: 'payable', label: 'Payable to property', width: 1.1 },
           { key: 'dueFromProperty', label: 'Payable to TriponX', width: 1.1 },
           { key: 'paymentStatus', label: 'Payment status', width: 1.6 },
         ],
@@ -598,6 +606,9 @@ export function PartnerPaymentsDashboard({ propertyId, propertyName } = {}) {
           ...row,
           paymentMethod: row.paymentMethod || 'Pay at Hotel',
           bookingAmount: pdfMoney(row.bookingAmount, row.currency || currency),
+          commissionAmount: pdfMoney(row.commissionAmount, row.currency || currency),
+          commissionGstAmount: pdfMoney(row.commissionGstAmount, row.currency || currency),
+          taxWithheldAmount: pdfMoney(row.taxWithheldAmount, row.currency || currency),
           payable: pdfMoney(row.payable, row.currency || currency),
           dueFromProperty: pdfMoney(row.dueFromProperty, row.currency || currency),
           paymentStatus: row.paymentNote ? `${row.paymentStatus} · ${row.paymentNote}` : row.paymentStatus,

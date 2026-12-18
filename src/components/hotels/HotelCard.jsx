@@ -77,7 +77,7 @@ export function HotelCard({ hotel, className = '', style }) {
           <div className="hcard-price">
             <p className="muted-xs">from</p>
             <p className="hcard-now">{formatCurrency(hotel.pricePerNight)}</p>
-            <p className="muted-xs">Per Night · plus taxes &amp; fees</p>
+            <p className="muted-xs">Per Night · plus taxes</p>
           </div>
         </div>
       </div>

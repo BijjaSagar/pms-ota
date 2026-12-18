@@ -1,6 +1,6 @@
-import { buildVoucher } from './voucher.js';
+import { buildVoucher, payoutLabels } from './voucher.js';
 
-const pdfMoney = (value) => `INR ${new Intl.NumberFormat('en-IN', { maximumFractionDigits: 0 }).format(value)}`;
+const pdfMoney = (value) => `INR ${new Intl.NumberFormat('en-IN', { maximumFractionDigits: 2 }).format(value)}`;
 
 export async function downloadVoucherPdf(booking, property) {
   const { jsPDF } = await import('jspdf');
@@ -162,11 +162,16 @@ export async function downloadVoucherPdf(booking, property) {
   moneyLine('Room charges', voucher.roomCharges);
   moneyLine('Extra adult / child charges', voucher.extraAdultChildCharges);
   moneyLine('Property taxes', voucher.propertyTaxes);
-  moneyLine('Service charges', voucher.serviceCharges);
-  moneyLine('a) Property gross charges', voucher.propertyGrossCharges, true);
-  moneyLine('b) TriponX commission (service fee)', voucher.commission);
-  moneyLine('c) TDS withheld (0.1% of sale value excl. GST & service fee)', voucher.tds);
-  moneyLine('Payable to property (gross - b - c)', voucher.payableToProperty, true);
+  if (voucher.serviceCharges > 0) moneyLine('Service charges', voucher.serviceCharges);
+  // Helvetica has no Unicode minus: keep the PDF labels ASCII.
+  const ascii = (text) => text.replace(/\u2212/g, '-');
+  const labels = payoutLabels(voucher);
+  moneyLine(labels.gross, voucher.propertyGrossCharges, true);
+  moneyLine(labels.commission, voucher.commission);
+  if (labels.showCommissionGst) moneyLine(labels.commissionGst, voucher.commissionGst);
+  moneyLine(labels.tds, voucher.tds);
+  moneyLine(ascii(labels.payable), voucher.payableToProperty, true);
+  if (labels.collectedAtHotel) moneyLine(labels.collectedAtHotel, voucher.amountDueFromProperty);
 
   section('OTA contact info');
   line('Name', voucher.contact.name);

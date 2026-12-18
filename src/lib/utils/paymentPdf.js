@@ -213,7 +213,10 @@ export async function downloadPayoutReportPdf(payout, bookings = [], { truncated
           { key: 'id', label: 'Booking ID', width: 1.5 },
           { key: 'guest', label: 'Guest', width: 1.5 },
           { key: 'stay', label: 'Stay', width: 1.5 },
-          { key: 'payable', label: 'Payable', width: 1.3 },
+          { key: 'commissionAmount', label: 'Commission', width: 1.2 },
+          { key: 'commissionGstAmount', label: 'GST on commission', width: 1.2 },
+          { key: 'taxWithheldAmount', label: 'TDS u/s 194-O', width: 1.1 },
+          { key: 'payable', label: 'Payable to property', width: 1.3 },
           { key: 'transferred', label: 'Transferred', width: 1.3 },
           { key: 'adjusted', label: 'Adjusted', width: 1.2 },
         ]
@@ -224,6 +227,9 @@ export async function downloadPayoutReportPdf(payout, bookings = [], { truncated
     rows: hasBookings
       ? bookings.map((row) => ({
           ...row,
+          commissionAmount: pdfMoney(row.commissionAmount, row.currency || currency),
+          commissionGstAmount: pdfMoney(row.commissionGstAmount, row.currency || currency),
+          taxWithheldAmount: pdfMoney(row.taxWithheldAmount, row.currency || currency),
           payable: pdfMoney(row.payable, row.currency || currency),
           transferred: pdfMoney(row.transferred, row.currency || currency),
           adjusted: pdfMoney(row.adjusted, row.currency || currency),

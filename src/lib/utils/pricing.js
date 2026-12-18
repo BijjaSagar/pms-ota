@@ -1,7 +1,6 @@
 // Ported from pms-ota/src/utils/pricing.ts (types removed, logic unchanged).
 import { nightsBetween } from "./date";
 const TAX_RATE = 0.12;
-const SERVICE_FEE_RATE = 0.04;
 function formatCurrency(value) {
   return new Intl.NumberFormat("en-IN", {
     style: "currency",
@@ -19,10 +18,12 @@ function calculatePrice(room, checkIn, checkOut, options = {}) {
   const addonsTotal = options.addonsTotal ?? 0;
   const taxable = priceAfterDiscount + addonsTotal;
   const taxes = Math.round(taxable * TAX_RATE);
-  const serviceFee = Math.round(taxable * SERVICE_FEE_RATE);
+  // No guest service fee: TriponX earns a commission from the hotel's share instead.
+  // `serviceFee` stays in the result (always 0) for backward compatibility.
+  const serviceFee = 0;
   const couponDiscount = Math.min(
     options.coupon?.amount ?? 0,
-    taxable + taxes + serviceFee
+    taxable + taxes
   );
   return {
     nights,
@@ -36,11 +37,10 @@ function calculatePrice(room, checkIn, checkOut, options = {}) {
     couponDiscount,
     taxes,
     serviceFee,
-    total: Math.max(0, taxable + taxes + serviceFee - couponDiscount)
+    total: Math.max(0, taxable + taxes - couponDiscount)
   };
 }
 export {
-  SERVICE_FEE_RATE,
   TAX_RATE,
   calculatePrice,
   formatCurrency

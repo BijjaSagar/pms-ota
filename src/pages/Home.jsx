@@ -31,7 +31,7 @@ const REASONS = [
 const FAQS = [
   { question: 'Can I cancel or change my booking?', answer: 'Each room shows its cancellation policy before you book. You can cancel an eligible booking from My trips.' },
   { question: 'When will I be charged?', answer: 'Online card payment is not live yet: a booking you choose to pay now stays pending until payment is confirmed, and no card is charged. Stays that offer pay at hotel are paid at the property.' },
-  { question: 'Are rates per room or per person?', answer: 'All rates are per room, per night, based on the occupancy shown for each room type. Taxes and fees are shown clearly in your booking summary before you pay.' },
+  { question: 'Are rates per room or per person?', answer: 'All rates are per room, per night, based on the occupancy shown for each room type. Taxes are shown clearly in your booking summary before you pay.' },
   { question: 'Can the property help with special occasions?', answer: 'Tell the property about birthdays, proposals or dietary needs in the special requests at checkout; they are sent with your booking.' },
 ];
 
@@ -198,7 +198,7 @@ export default function Home() {
           <SectionHead title="Booking, the calm way" sub="Three promises on every stay." />
           <div className="grid-auto-260 promise-grid">
             <PromiseCard tone="sage" icon={<PriceIcon size={22} color="#3F6B5C" />} title="One honest price"
-              text="The total you see in search is the total you pay. Taxes, fees and breakfast are shown up front." />
+              text="The total you see in search is the total you pay. Taxes and breakfast are shown up front." />
             <PromiseCard tone="mist" icon={<CalendarCheckIcon size={22} color="#3B5D70" />} title="Cancellation, dated"
               text={'Not just "free cancellation". You see the exact date and time your refund window closes.'} />
             <PromiseCard tone="sand" icon={<StarIcon size={22} color="#8A5A33" />} title="Reviews you can trust"
@@ -269,7 +269,7 @@ export default function Home() {
       {/* Screen 4: featured stays (scrollable rail with working prev/next) */}
       <section className="screen">
         <div className="container">
-          <SectionHead title="Stays on TriponX" sub="Prices from, per night; taxes and fees are shown before you pay."
+          <SectionHead title="Stays on TriponX" sub="Prices from, per night; taxes are shown before you pay."
             action={
               <div className="row-gap-8">
                 <button type="button" className="icon-btn" aria-label="Previous stays" disabled={!rail.canPrev} onClick={() => rail.scroll(-1)}><ChevronLeft size={16} width={2} /></button>

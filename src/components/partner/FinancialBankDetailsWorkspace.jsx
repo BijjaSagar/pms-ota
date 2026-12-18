@@ -534,6 +534,12 @@ export default function FinancialBankDetailsWorkspace({ property, onPropertyChan
     return 'Save & continue';
   };
   const verification = view?.payout?.verification?.status ?? 'NOT_STARTED';
+  // Read-only: the commission rate is set by TriponX per property.
+  const commission = view?.commission ?? (typeof property.commissionRate === 'number' ? { rate: property.commissionRate } : null);
+  const pct = (rate) => `${Number((Number(rate) * 100).toFixed(2))}%`;
+  const commissionNote = commission && Number.isFinite(Number(commission.rate)) && commission.rate !== null
+    ? `TriponX commission: ${pct(commission.rate)} of room sale value (excl. GST) + ${pct(commission.gstRate ?? 0.18)} GST`
+    : '';
 
   return (
     <div className="fbd-workspace">
@@ -542,6 +548,7 @@ export default function FinancialBankDetailsWorkspace({ property, onPropertyChan
           <span className="fbd-eyebrow"><LockKeyhole size={13} aria-hidden="true" />Private payout &amp; tax records</span>
           <h2>Financial &amp; Bank Details</h2>
           <p>Complete the numbered phases to prepare payouts, tax reporting and compliance records.</p>
+          {commissionNote ? <p className="fbd-commission">{commissionNote}</p> : null}
         </div>
         <span className="fbd-privacy"><BadgeCheck size={15} aria-hidden="true" />Visible only to you and TriponX</span>
       </header>

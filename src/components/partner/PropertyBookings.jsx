@@ -31,7 +31,7 @@ import {
   BOOKING_SOURCES, BOOKING_STATUSES, BOOKING_TYPES, CHANNELS,
   GST_INVOICE_STATUSES, PAYMENT_STATUSES, formatStayDate, inr,
 } from '../../lib/data/sampleBookings.js';
-import { buildVoucher } from '../../lib/utils/voucher.js';
+import { buildVoucher, payoutLabels } from '../../lib/utils/voucher.js';
 import { downloadVoucherPdf } from '../../lib/utils/voucherPdf.js';
 import '../../styles/partner-properties.css';
 import '../../styles/partner-bookings.css';
@@ -327,6 +327,9 @@ function VoucherDrawer({ booking, property, onClose }) {
 
   if (typeof document === 'undefined') return null;
   const voucher = buildVoucher(booking, property);
+  const labels = payoutLabels(voucher);
+  // New bookings carry no guest service fee: hide the column/line unless a legacy fee exists.
+  const showService = voucher.serviceCharges > 0;
   const savePdf = async () => {
     setPdfBusy(true);
     setPdfError('');
@@ -423,7 +426,7 @@ function VoucherDrawer({ booking, property, onClose }) {
                 <table className="bk-voucher-table">
                   <thead>
                     <tr>
-                      <th>Room</th><th>Charges</th><th>Extras</th><th>Taxes</th><th>Service</th><th>Promo</th><th>Net</th>
+                      <th>Room</th><th>Charges</th><th>Extras</th><th>Taxes</th>{showService ? <th>Service</th> : null}<th>Promo</th><th>Net</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -433,7 +436,7 @@ function VoucherDrawer({ booking, property, onClose }) {
                         <td data-label="Charges">{inr(room.roomCharges)}</td>
                         <td data-label="Extras">{inr(room.extraAdultChildCharges)}</td>
                         <td data-label="Taxes">{inr(room.propertyTaxes)}</td>
-                        <td data-label="Service">{inr(room.serviceCharges)}</td>
+                        {showService ? <td data-label="Service">{inr(room.serviceCharges)}</td> : null}
                         <td data-label="Promo">{inr(room.promotion)}</td>
                         <td data-label="Net">{inr(room.net)}</td>
                       </tr>
@@ -451,11 +454,13 @@ function VoucherDrawer({ booking, property, onClose }) {
                 <div><dt>Room charges</dt><dd>{inr(voucher.roomCharges)}</dd></div>
                 <div><dt>Extra adult / child charges</dt><dd>{inr(voucher.extraAdultChildCharges)}</dd></div>
                 <div><dt>Property taxes</dt><dd>{inr(voucher.propertyTaxes)}</dd></div>
-                <div><dt>Service charges</dt><dd>{inr(voucher.serviceCharges)}</dd></div>
-                <div className="is-group"><dt>a) Property gross charges</dt><dd>{inr(voucher.propertyGrossCharges)}</dd></div>
-                <div><dt>b) TriponX commission (service fee)</dt><dd>− {inr(voucher.commission)}</dd></div>
-                <div><dt>c) TDS withheld (0.1% of sale value excl. GST &amp; service fee, u/s 194-O)</dt><dd>− {inr(voucher.tds)}</dd></div>
-                <div className="is-total"><dt>Payable to property (gross − b − c)</dt><dd>{inr(voucher.payableToProperty)}</dd></div>
+                {showService ? <div><dt>Service charges</dt><dd>{inr(voucher.serviceCharges)}</dd></div> : null}
+                <div className="is-group"><dt>{labels.gross}</dt><dd>{inr(voucher.propertyGrossCharges)}</dd></div>
+                <div><dt>{labels.commission}</dt><dd>− {inr(voucher.commission)}</dd></div>
+                {labels.showCommissionGst ? <div><dt>{labels.commissionGst}</dt><dd>− {inr(voucher.commissionGst)}</dd></div> : null}
+                <div><dt>{labels.tds}</dt><dd>− {inr(voucher.tds)}</dd></div>
+                <div className="is-total"><dt>{labels.payable}</dt><dd>{inr(voucher.payableToProperty)}</dd></div>
+                {labels.collectedAtHotel ? <div><dt>{labels.collectedAtHotel}</dt><dd>{inr(voucher.amountDueFromProperty)}</dd></div> : null}
               </dl>
             </section>
 
