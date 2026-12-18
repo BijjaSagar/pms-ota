@@ -109,22 +109,26 @@ const REPORTS = {
     const data = await exportPartnerEarnings({ range: filters.range, propertyId }, { signal });
     const rows = (data?.items ?? []).map((item) => [
       item.id, item.pnr ?? '', item.guest, item.checkIn ?? '', item.checkOut ?? '', item.bookingStatus, item.bookingType,
-      amount(item.bookingAmount), amount(item.commissionAmount), amount(item.taxWithheldAmount), amount(item.payable),
+      amount(item.bookingAmount), amount(item.commissionAmount), amount(item.commissionGstAmount ?? 0), amount(item.taxWithheldAmount), amount(item.payable),
       item.paymentMethod ?? '', amount(item.dueFromProperty ?? 0),
       item.paymentStatus, item.paymentNote ?? '', item.dueDate ?? '', amount(item.transferred), amount(item.adjusted),
+      // Pay-at-hotel: the property's share it kept from the guest's payment.
+      amount(item.collectedAtHotel ? item.payable : 0),
     ]);
-    // Summary line: the totals the dashboard shows (incl. commission & TDS payable to TriponX on pay-at-hotel bookings).
+    // Summary line: the totals the dashboard shows (incl. commission, GST on commission and TDS
+    // payable to TriponX on pay-at-hotel bookings).
     const summary = data?.summary;
     if (summary) {
       rows.push([
         'TOTAL', '', `${summary.netBookings ?? 0} eligible bookings`, '', '', '', '',
-        '', '', '', amount(summary.payable),
+        '', '', '', '', amount(summary.payable),
         '', amount(summary.dueFromProperty ?? 0),
-        '', 'Payable to TriponX = commission & TDS on pay-at-hotel bookings', '', amount(summary.transferred), amount(summary.adjusted),
+        '', 'Payable to TriponX = commission, GST on commission and TDS on pay-at-hotel bookings', '', amount(summary.transferred), amount(summary.adjusted),
+        amount(summary.collectedAtHotel ?? 0),
       ]);
     }
     return {
-      headers: ['Booking ID', 'PNR', 'Guest', 'Check-in', 'Check-out', 'Booking status', 'Booking type', 'Booking amount (INR)', 'Commission (INR)', 'TDS u/s 194-O (INR)', 'Payable (INR)', 'Payment method', 'Payable to TriponX (INR)', 'Payment status', 'Payment note', 'Due date', 'Transferred (INR)', 'Adjusted (INR)'],
+      headers: ['Booking ID', 'PNR', 'Guest', 'Check-in', 'Check-out', 'Booking status', 'Booking type', 'Booking amount (INR)', 'Commission (INR)', 'GST on commission (INR)', 'TDS u/s 194-O (INR)', 'Payable to property (INR)', 'Payment method', 'Payable to TriponX (INR)', 'Payment status', 'Payment note', 'Due date', 'Transferred (INR)', 'Adjusted (INR)', 'Collected at hotel (INR)'],
       rows,
     };
   },

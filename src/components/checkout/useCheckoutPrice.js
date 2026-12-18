@@ -1,5 +1,5 @@
 // Shared price maths for checkout & payment — same rules as pms-ota's CheckoutPage/PaymentPage:
-// room total → property discount → add-ons (incl. early/late) → coupon (on spend after discount) → taxes & fees.
+// room total → property discount → add-ons (incl. early/late) → coupon (on spend after discount) → taxes (GST). No guest service fee: total = room after discount + add-ons + GST − coupon (matches the API quote).
 import { EARLY_CHECK_IN_ID, LATE_CHECK_OUT_ID, calculateAddonsTotal, selectedAddons } from '../../lib/data/addons.js';
 import { couponDiscount, findCoupon } from '../../lib/data/offers.js';
 import { nightsBetween } from '../../lib/utils/date.js';

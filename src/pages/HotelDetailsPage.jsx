@@ -17,7 +17,7 @@ import { useCatalogue } from '../lib/context/useCatalogue.js';
 import { recordHotelVisit } from '../lib/api/analytics.js';
 import { AuthLoading } from '../components/auth/RequireAuth.jsx';
 import { formatDate, nightsBetween } from '../lib/utils/date.js';
-import { calculatePrice, formatCurrency, SERVICE_FEE_RATE, TAX_RATE } from '../lib/utils/pricing.js';
+import { calculatePrice, formatCurrency, TAX_RATE } from '../lib/utils/pricing.js';
 import { PortalModal } from '../components/profile/PortalModal.jsx';
 import NotFoundPage from './NotFoundPage.jsx';
 import '../styles/hotel-details.css';
@@ -296,8 +296,7 @@ export default function HotelDetailsPage() {
             <div className="breakdown">
               <div><span>{formatCurrency(price.nightlyRate)} × {nightsText}{price.rooms > 1 ? ` × ${price.rooms} rooms` : ''}</span><strong>{formatCurrency(price.roomTotal)}</strong></div>
               {price.propertyDiscount > 0 && <div><span>Property discount ({pct(hotel.propertyDiscountRate)})</span><strong className="good">−{formatCurrency(price.propertyDiscount)}</strong></div>}
-              <div><span>Taxes ({pct(TAX_RATE)})</span><strong>{formatCurrency(price.taxes)}</strong></div>
-              <div><span>Service fee ({pct(SERVICE_FEE_RATE)})</span><strong>{formatCurrency(price.serviceFee)}</strong></div>
+              <div><span>Taxes (GST {pct(TAX_RATE)})</span><strong>{formatCurrency(price.taxes)}</strong></div>
               <div className="breakdown-total"><span>You pay</span><span>{formatCurrency(price.total)}</span></div>
             </div>
             {closedForBookings ? (

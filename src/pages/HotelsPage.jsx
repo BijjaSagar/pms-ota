@@ -289,7 +289,7 @@ export default function HotelsPage() {
                         <div className="text-right">
                           <p className="muted-xs">from</p>
                           <p className="price-lg">{formatCurrency(hotel.pricePerNight)}</p>
-                          <p className="muted-xs">per night · taxes &amp; fees shown before you pay</p>
+                          <p className="muted-xs">per night · taxes shown before you pay</p>
                         </div>
                         <Link to={`/hotels/${hotel.slug}`} className="btn btn-primary">View rooms</Link>
                       </div>
