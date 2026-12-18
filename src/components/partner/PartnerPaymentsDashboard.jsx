@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
   AlertCircle, CheckCircle2, ChevronLeft, ChevronRight, Clock3, CreditCard, Download,
-  FileText, HandCoins, Landmark, Receipt, RefreshCw, Search, SlidersHorizontal, Users, Wallet,
+  FileText, Landmark, Receipt, RefreshCw, Search, SlidersHorizontal, Users, Wallet,
 } from 'lucide-react';
 import {
   exportPartnerEarnings,
@@ -233,19 +233,11 @@ function PayoutFilters({ filters, setFilters, query, setQuery, hasActive, onClea
 
 function EarningsSummary({ summary, open, onToggle }) {
   return (
-    <section className="pm-summary pm-summary-five" aria-label="Earnings summary">
-      <MetricCard icon={Users} label="Net Bookings" value={summary.netBookings} note="Eligible bookings · excl. cancelled" />
+    <section className="pm-summary" aria-label="Earnings summary">
+      <MetricCard icon={Users} label="Net Bookings" value={summary.netBookings} note="Eligible bookings" />
       <MetricCard icon={Wallet} label="Payable to Property" value={inrExact(summary.payable)} note="After deductions" />
       <MetricCard icon={CheckCircle2} label="Payment Settled" value={inrExact(summary.settled)} note="Completed transfers" />
       <MetricCard icon={Clock3} label="Payment Pending" value={inrExact(summary.pending)} note="Awaiting transfer" />
-      {/* Pay-at-hotel stays: the hotel collected the payment; commission + TDS is payable to TriponX. */}
-      <MetricCard
-        icon={HandCoins}
-        label="Payable to TriponX"
-        value={inrExact(summary.dueFromProperty)}
-        note="Commission & TDS on pay-at-hotel bookings"
-        tone={Number(summary.dueFromProperty) > 0 ? 'owed' : undefined}
-      />
       <SettlementSplit summary={summary} open={open} onToggle={onToggle} />
     </section>
   );
@@ -578,11 +570,10 @@ export function PartnerPaymentsDashboard({ propertyId, propertyName } = {}) {
         title: 'Net Earnings Report',
         subtitle: `${propLabel}Booking-wise earnings and payable amounts · ${earningsFilters.range}${truncNote}`,
         summary: [
-          { label: 'Net bookings (eligible)', value: summary.netBookings },
+          { label: 'Net bookings', value: summary.netBookings },
           { label: 'Payable to property', value: pdfMoney(summary.payable, currency) },
           { label: 'Payment settled', value: pdfMoney(summary.settled, currency) },
           { label: 'Payment pending', value: pdfMoney(summary.pending, currency) },
-          { label: 'Payable to TriponX (commission & TDS, pay-at-hotel)', value: pdfMoney(summary.dueFromProperty, currency) },
         ],
         columns: [
           { key: 'id', label: 'Booking ID', width: 1.3 },
