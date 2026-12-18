@@ -1,0 +1,31 @@
+/* "Changes under review" for the core details of a listed property (PendingChangesBanner). */
+.ppc-stack { display: grid; gap: 10px; }
+.ppc-banner { display: grid; gap: 12px; padding: 14px 16px; border: 1px solid #e7c98c; border-radius: 16px; background: #fff8ea; }
+.ppc-head { display: flex; align-items: flex-start; gap: 10px; color: #8a5a12; }
+.ppc-head svg { flex: none; margin-top: 2px; }
+.ppc-head h3 { margin: 0; font-size: 14px; font-weight: 800; color: #5f3d07; }
+.ppc-head p { margin: 4px 0 0; font-size: 12px; line-height: 1.5; color: #7a5a24; }
+.ppc-diff { display: grid; gap: 6px; margin: 0; }
+.ppc-diff > div { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 10px; align-items: baseline; padding: 7px 10px; border-radius: 10px; background: #fff; }
+.ppc-diff dt { font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+.ppc-diff dd { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; margin: 0; font-size: 13px; color: var(--ink); overflow-wrap: anywhere; }
+.ppc-old { color: var(--muted); text-decoration: line-through; }
+.ppc-arrow { color: #8a5a12; }
+.ppc-new { font-weight: 800; }
+.ppc-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.ppc-confirm { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; border-radius: 10px; background: #fff; font-size: 12px; font-weight: 700; color: var(--ink-2); }
+.ppc-btn { display: inline-flex; align-items: center; gap: 6px; min-height: 34px; padding: 0 13px; border: 0; border-radius: 10px; font: inherit; font-size: 12px; font-weight: 800; cursor: pointer; }
+.ppc-btn.is-light { border: 1px solid #e0c48a; background: #fff; color: #6b4a10; }
+.ppc-btn.is-light:hover { background: #fff3d6; }
+.ppc-btn.is-danger { background: #a24b3b; color: #fff; }
+.ppc-btn.is-danger:hover { background: #873d2f; }
+.ppc-btn:disabled { opacity: .55; cursor: not-allowed; }
+.ppc-btn:focus-visible { outline: 3px solid rgba(138, 90, 18, .3); outline-offset: 2px; }
+.ppc-rejected { display: flex; align-items: flex-start; gap: 8px; padding: 10px 13px; border-radius: 10px; background: #fff1e8; color: #8a4a24; font-size: 12px; font-weight: 700; line-height: 1.5; }
+.ppc-rejected svg { flex: none; margin-top: 2px; }
+.ppc-error { display: flex; align-items: center; gap: 8px; padding: 10px 13px; border-radius: 10px; background: #fff1e8; color: #8a4a24; font-size: 12px; font-weight: 700; }
+.pii-review-badge { display: inline-flex; align-items: center; gap: 6px; margin-left: 8px; padding: 3px 9px; border-radius: 999px; background: #fff3d6; color: #6b4a10; font-size: 11px; font-weight: 800; vertical-align: middle; }
+
+@media (max-width: 640px) {
+  .ppc-diff > div { grid-template-columns: 1fr; gap: 4px; }
+}

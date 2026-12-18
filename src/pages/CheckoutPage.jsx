@@ -1,7 +1,7 @@
 // Checkout — TriponX's one-page "Almost there" flow, running pms-ota's checkout logic
 // (guest validation, add-ons, early/late check, coupons, pay now vs pay later, booking creation).
 import { Check, LockKeyhole, X } from 'lucide-react';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Stepper } from '../components/Layout.jsx';
 import { EmptyBookingState } from '../components/booking/EmptyBookingState.jsx';
@@ -10,24 +10,31 @@ import { ExtrasCard } from '../components/checkout/ExtrasCard.jsx';
 import { GuestCard } from '../components/checkout/GuestCard.jsx';
 import { PolicyCard } from '../components/checkout/PolicyCard.jsx';
 import { computeCheckoutPrice } from '../components/checkout/useCheckoutPrice.js';
-import { saveBooking } from '../lib/api/bookings.js';
+import { isPriceChanged, newIdempotencyKey, saveBooking } from '../lib/api/bookings.js';
 import { useBooking } from '../lib/context/useBooking.js';
+import { useResolvedStay } from '../lib/context/useResolvedStay.js';
 import { useTrips } from '../lib/context/useTrips.js';
 import { findCoupon } from '../lib/data/offers.js';
 import { createBooking } from '../lib/utils/booking.js';
 import { formatCurrency } from '../lib/utils/pricing.js';
-import { isValidEmail, isValidPhone } from '../lib/utils/validation.js';
+import {
+  GSTIN_RE, MOBILE_ERROR, NAME_ERROR, isValidEmail, isValidIndianMobile, isValidPersonName, sanitizeMobileInput,
+} from '../lib/utils/validation.js';
 import { revealFirstError } from '../lib/utils/revealError.js';
 import '../styles/checkout.css';
 
-const GSTIN_PATTERN = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/;
 const STEPS = ['Room', 'Details', 'Payment', 'Confirmed'];
 
 export default function CheckoutPage() {
   const navigate = useNavigate();
-  const { search, selectedHotel, selectedRoom, guest, checkout, updateGuest, updateCheckout, setConfirmation } = useBooking();
+  const { search, guest, checkout, updateGuest, updateCheckout, setConfirmation } = useBooking();
+  // Hotel + room looked up again in the catalogue (the stored ones are only a snapshot): see useResolvedStay.
+  const { hotel: selectedHotel, room: selectedRoom, loading: stayLoading, unavailable, refresh: refreshCatalogue } = useResolvedStay();
+  // One key per checkout attempt, reused when the same attempt is retried (network drop, double submit).
+  const attemptKeyRef = useRef(null);
 
-  const [form, setForm] = useState(guest);
+  // Older sessions may hold "+91 98765 43210": keep only the 10 digits the form accepts.
+  const [form, setForm] = useState(() => ({ ...guest, phone: sanitizeMobileInput(guest.phone) }));
   const [errors, setErrors] = useState({});
   const [addonIds, setAddonIds] = useState(checkout.addons);
   const [earlyCheckIn, setEarlyCheckIn] = useState(checkout.earlyCheckIn);
@@ -40,6 +47,9 @@ export default function CheckoutPage() {
   const [submitError, setSubmitError] = useState('');
   const { addBooking } = useTrips();
 
+  if (unavailable) {
+    return <EmptyBookingState title="This room is no longer available" description="The stay you picked can no longer be booked at this price. Choose a room again to see the current rates." />;
+  }
   if (!selectedHotel || !selectedRoom) return <EmptyBookingState />;
 
   const { nights, guests, price, bookingAddons, spendForCoupon, foundCoupon } = computeCheckoutPrice({
@@ -80,14 +90,19 @@ export default function CheckoutPage() {
   const validate = () => {
     const next = {};
     if (!form.firstName.trim()) next.firstName = 'Please enter the guest first name.';
+    else if (!isValidPersonName(form.firstName)) next.firstName = NAME_ERROR;
     if (!form.lastName.trim()) next.lastName = 'Please enter the guest last name.';
+    else if (!isValidPersonName(form.lastName)) next.lastName = NAME_ERROR;
     if (!form.email.trim()) next.email = 'Please enter your email address.';
     else if (!isValidEmail(form.email)) next.email = 'Please enter a valid email address.';
     if (!form.phone.trim()) next.phone = 'Please enter a mobile number.';
-    else if (!isValidPhone(form.phone)) next.phone = 'Please enter a valid mobile number.';
-    if (form.gstNumber.trim() && !GSTIN_PATTERN.test(form.gstNumber.trim())) next.gstNumber = 'Enter a valid 15-character GSTIN.';
+    else if (!isValidIndianMobile(form.phone)) next.phone = MOBILE_ERROR;
+    if (form.gstNumber.trim() && !GSTIN_RE.test(form.gstNumber.trim())) next.gstNumber = 'Enter a valid 15-character GSTIN.';
+    if (form.gstNumber.trim() && form.gstBusinessName.trim().length < 2) next.gstBusinessName = 'Enter the registered business name.';
     if (form.additionalGuests.some((g) => !g.firstName.trim() || !g.lastName.trim())) {
       next.additionalGuests = 'Add a first and last name for every additional guest.';
+    } else if (form.additionalGuests.some((g) => !isValidPersonName(g.firstName) || !isValidPersonName(g.lastName))) {
+      next.additionalGuests = `Guest names: ${NAME_ERROR}`;
     }
     setErrors(next);
     return Object.keys(next).length === 0;
@@ -95,7 +110,7 @@ export default function CheckoutPage() {
 
   const submit = async (event) => {
     event?.preventDefault();
-    if (saving) return;
+    if (saving || stayLoading) return;
     setSubmitError('');
     if (!validate()) {
       revealFirstError(document, { focus: '[aria-invalid="true"]' });
@@ -117,13 +132,25 @@ export default function CheckoutPage() {
     // Saved by the server (priced, availability checked); its reference replaces the local one.
     setSaving(true);
     try {
-      const booking = await saveBooking(local);
+      attemptKeyRef.current ??= newIdempotencyKey();
+      const booking = await saveBooking(local, { idempotencyKey: attemptKeyRef.current });
+      attemptKeyRef.current = null;
       setConfirmation(booking);
       addBooking(booking);
       navigate(`/confirmation/${booking.reference}`);
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (problem) {
-      setSubmitError(problem.message);
+      if (problem?.status === 409) {
+        // The server priced the stay differently (or the room sold out): reload the rates so the total on
+        // screen is the current one, and start a new attempt when the guest confirms again.
+        attemptKeyRef.current = null;
+        refreshCatalogue();
+        setSubmitError(isPriceChanged(problem)
+          ? 'The price of this stay has changed. We have updated the total — please check it and confirm again.'
+          : problem.message);
+      } else {
+        setSubmitError(problem.message);
+      }
     } finally {
       setSaving(false);
     }
@@ -198,7 +225,7 @@ export default function CheckoutPage() {
             {price.couponDiscount > 0 && <p className="co-saving">You save {formatCurrency(price.couponDiscount)} with {price.couponCode}</p>}
           </div>
           {submitError && <p className="field-error mb-10" role="alert">{submitError}</p>}
-          <button type="submit" className="btn btn-primary btn-block btn-lg" disabled={saving} aria-busy={saving}>
+          <button type="submit" className="btn btn-primary btn-block btn-lg" disabled={saving || stayLoading} aria-busy={saving}>
             {saving ? 'Confirming…' : isNow ? `Continue to payment · ${formatCurrency(price.total)}` : 'Confirm booking · pay at hotel'}
           </button>
           <p className="muted-xs center-text mt-14">

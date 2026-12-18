@@ -8,25 +8,15 @@ import { createPortal } from 'react-dom';
 import { ArrowLeft, Info } from 'lucide-react';
 import { Modal } from '../Layout.jsx';
 import { useAuth } from '../../lib/context/useAuth.js';
-import { normalizeIdentifier } from '../../lib/context/AuthProvider.jsx';
+import { isStepUpRequired, normalizeIdentifier } from '../../lib/context/AuthProvider.jsx';
 import { OTP_LENGTH } from '../../lib/utils/otp.js';
+import {
+  EMAIL_MAX, MOBILE_ERROR, MOBILE_INPUT_PROPS, OTP_RE, isValidEmail, isValidIndianMobile, sanitizeMobileInput,
+} from '../../lib/utils/validation.js';
 import { OtpInput, emptyOtp } from './OtpInput.jsx';
 import '../../styles/auth.css';
 
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
-const MOBILE_RE = /^[6-9]\d{9}$/; // Indian mobile numbers
 const RESEND_SECONDS = 60;
-
-function GoogleMark() {
-  return (
-    <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true">
-      <path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.9 1.2 8 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z" />
-      <path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.9 1.2 8 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z" />
-      <path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z" />
-      <path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z" />
-    </svg>
-  );
-}
 
 // API error -> one line for the user. Field messages ("must be …") get a readable subject.
 function apiMessage(error, subject) {
@@ -108,8 +98,8 @@ export function AuthFlow({
     e?.preventDefault();
     if (busy) return;
     setNote('');
-    if (usePhone ? !MOBILE_RE.test(normalisedPhone) : !EMAIL_RE.test(email.trim())) {
-      setError(usePhone ? 'Enter a valid 10-digit mobile number.' : 'Enter a valid email address.');
+    if (usePhone ? !isValidIndianMobile(normalisedPhone) : !isValidEmail(email)) {
+      setError(usePhone ? MOBILE_ERROR : 'Enter a valid email address.');
       return;
     }
     setBusy(true);
@@ -133,7 +123,7 @@ export function AuthFlow({
     e.preventDefault();
     if (busy) return;
     const code = otp.join('');
-    if (code.length !== OTP_LENGTH) { setError(`Enter the ${OTP_LENGTH}-digit code.`); return; }
+    if (!OTP_RE.test(code)) { setError(`Enter the ${OTP_LENGTH}-digit code.`); return; }
     setBusy(true);
     try {
       if (isSignUp) {
@@ -158,12 +148,45 @@ export function AuthFlow({
     try {
       const res = step === 'phoneOtp'
         ? await traveller.requestContactOtp({ mobile: normalisedPhone })
-        : await traveller.requestOtp(isSignUp ? 'signup' : 'signin', contact);
+        : step === 'phoneStepUp'
+          ? await traveller.requestContactStepUp()
+          : await traveller.requestOtp(isSignUp ? 'signup' : 'signin', contact);
       setError('');
       codeSent(res, sentTo);
     } catch (err) {
+      if (step === 'phoneOtp' && isStepUpRequired(err)) { await startPhoneStepUp(); return; }
       setError(apiMessage(err, 'Code'));
       if (err.status === 429 && err.retryAfterSeconds) setResendIn(err.retryAfterSeconds);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  // Adding a mobile needs a fresh "confirm it's you" code (to the email just verified) when the server asks.
+  const startPhoneStepUp = async () => {
+    try {
+      const res = await traveller.requestContactStepUp();
+      setError('');
+      codeSent(res, normalisedEmail);
+      setStep('phoneStepUp');
+    } catch (err) {
+      setError(apiMessage(err, 'Code'));
+    }
+  };
+  const verifyPhoneStepUp = async (e) => {
+    e.preventDefault();
+    if (busy) return;
+    const code = otp.join('');
+    if (!OTP_RE.test(code)) { setError(`Enter the ${OTP_LENGTH}-digit code.`); return; }
+    setBusy(true);
+    try {
+      await traveller.verifyContactStepUp(code);
+      const res = await traveller.requestContactOtp({ mobile: normalisedPhone });
+      setError('');
+      codeSent(res, `+91 ${normalisedPhone}`);
+      setStep('phoneOtp');
+    } catch (err) {
+      setError(apiMessage(err, 'Code'));
     } finally {
       setBusy(false);
     }
@@ -173,7 +196,7 @@ export function AuthFlow({
   const sendPhoneCode = async (e) => {
     e.preventDefault();
     if (busy) return;
-    if (!MOBILE_RE.test(normalisedPhone)) { setError('Enter a valid 10-digit mobile number.'); return; }
+    if (!isValidIndianMobile(normalisedPhone)) { setError(MOBILE_ERROR); return; }
     setBusy(true);
     try {
       const res = await traveller.requestContactOtp({ mobile: normalisedPhone });
@@ -181,7 +204,8 @@ export function AuthFlow({
       codeSent(res, `+91 ${normalisedPhone}`);
       setStep('phoneOtp');
     } catch (err) {
-      setError(apiMessage(err, 'Mobile number'));
+      if (isStepUpRequired(err)) await startPhoneStepUp();
+      else setError(apiMessage(err, 'Mobile number'));
     } finally {
       setBusy(false);
     }
@@ -191,12 +215,13 @@ export function AuthFlow({
     e.preventDefault();
     if (busy) return;
     const code = otp.join('');
-    if (code.length !== OTP_LENGTH) { setError(`Enter the ${OTP_LENGTH}-digit code.`); return; }
+    if (!OTP_RE.test(code)) { setError(`Enter the ${OTP_LENGTH}-digit code.`); return; }
     setBusy(true);
     try {
       await traveller.verifyContactOtp({ mobile: normalisedPhone }, code);
       onDone?.();
     } catch (err) {
+      if (isStepUpRequired(err)) { setBusy(false); await startPhoneStepUp(); return; }
       setError(apiMessage(err, 'Code'));
     } finally {
       setBusy(false);
@@ -217,7 +242,7 @@ export function AuthFlow({
       <OtpInput key={otpKey} value={otp} onChange={onOtpChange} invalid={Boolean(error)} />
       {error && <p className="field-error auth-center" role="alert">{error}</p>}
 
-      <button type="submit" className="btn btn-dark btn-block auth-cta" disabled={busy} aria-busy={busy}>{busy ? 'Checking…' : cta}</button>
+      <button type="submit" className="btn btn-dark btn-block auth-cta" disabled={busy || !OTP_RE.test(otp.join(''))} aria-busy={busy}>{busy ? 'Checking…' : cta}</button>
 
       <div className="auth-otp-links">
         {resendIn > 0
@@ -245,16 +270,16 @@ export function AuthFlow({
                 <span className="auth-label">Mobile number</span>
                 <span className="auth-phone">
                   <span className="auth-phone-code" aria-hidden="true">+91</span>
-                  <input type="tel" inputMode="numeric" autoComplete="tel-national" placeholder="98765 43210" maxLength={14} value={phone}
+                  <input {...MOBILE_INPUT_PROPS} placeholder="9876543210" value={phone}
                     autoFocus={autoFocus} aria-invalid={Boolean(error)}
-                    onChange={(e) => { setPhone(e.target.value.replace(/[^\d\s]/g, '')); setError(''); }} />
+                    onChange={(e) => { setPhone(sanitizeMobileInput(e.target.value)); setError(''); }} />
                 </span>
                 {error && <span className="field-error" role="alert">{error}</span>}
               </label>
             ) : (
               <label className={`form-field ${error ? 'has-error' : ''}`}>
                 <span className="auth-label">Email address</span>
-                <input type="email" inputMode="email" autoComplete="email" placeholder="you@example.com" value={email}
+                <input type="email" inputMode="email" autoComplete="email" placeholder="you@example.com" value={email} maxLength={EMAIL_MAX}
                   autoFocus={autoFocus} aria-invalid={Boolean(error)} onChange={(e) => { setEmail(e.target.value); setError(''); }} />
                 {error && <span className="field-error" role="alert">{error}</span>}
               </label>
@@ -262,11 +287,7 @@ export function AuthFlow({
             <button type="submit" className="btn btn-dark btn-block auth-cta" disabled={busy} aria-busy={busy}>{busy ? 'Sending code…' : 'Continue'}</button>
           </form>
 
-          <div className="auth-or" role="separator"><span>or</span></div>
-
-          <button type="button" className="btn btn-outline btn-block auth-google" onClick={() => setNote('Google sign-in is coming soon. Please continue with email for now.')}>
-            <GoogleMark />Continue with Google
-          </button>
+          {/* "Continue with Google" is hidden until Google sign-in exists on the backend. */}
           {note && <p className="muted-xs auth-note" role="status">{note}</p>}
 
           {!isSignUp && (
@@ -299,9 +320,9 @@ export function AuthFlow({
             <span className="auth-label">Mobile number</span>
             <span className="auth-phone">
               <span className="auth-phone-code" aria-hidden="true">+91</span>
-              <input ref={phoneRef} type="tel" inputMode="numeric" autoComplete="tel-national" placeholder="98765 43210" maxLength={14}
+              <input ref={phoneRef} {...MOBILE_INPUT_PROPS} placeholder="9876543210"
                 value={phone} aria-invalid={Boolean(error)}
-                onChange={(e) => { setPhone(e.target.value.replace(/[^\d\s]/g, '')); setError(''); }} />
+                onChange={(e) => { setPhone(sanitizeMobileInput(e.target.value)); setError(''); }} />
             </span>
             {error && <span className="field-error" role="alert">{error}</span>}
           </label>
@@ -309,6 +330,13 @@ export function AuthFlow({
           <button type="button" className="auth-link auth-center" onClick={() => onDone?.()}>Skip for now</button>
         </form>
       )}
+
+      {step === 'phoneStepUp' && otpStep(verifyPhoneStepUp, 'Confirm it’s you', (
+        <>
+          <button type="button" className="auth-back" onClick={changeNumber}><ArrowLeft size={15} />Change number</button>
+          <button type="button" className="auth-link" onClick={() => onDone?.()}>Skip for now</button>
+        </>
+      ))}
 
       {step === 'phoneOtp' && otpStep(verifyPhone, 'Verify mobile', (
         <>
@@ -322,7 +350,7 @@ export function AuthFlow({
 
 const TITLES = {
   signin: { email: 'Sign in', otp: 'Verify OTP' },
-  signup: { email: 'Sign up', otp: 'Verify your email', phone: 'Add your mobile number', phoneOtp: 'Verify your mobile' },
+  signup: { email: 'Sign up', otp: 'Verify your email', phone: 'Add your mobile number', phoneStepUp: 'Confirm it’s you', phoneOtp: 'Verify your mobile' },
 };
 
 // initialMode: 'signin' (default) or 'signup'. The user can switch inside the popup.

@@ -42,8 +42,8 @@ export function fieldMessage(error, field, label) {
   return /^[A-Z]/.test(msg) ? msg : `${label} ${msg}`.replace(/\s+/g, ' ');
 }
 
-async function send(path, { method = 'GET', body, token, form, signal } = {}) {
-  const headers = { Accept: 'application/json' };
+async function send(path, { method = 'GET', body, token, form, signal, headers: extraHeaders } = {}) {
+  const headers = { ...(extraHeaders ?? {}), Accept: 'application/json' };
   if (token) headers.Authorization = `Bearer ${token}`;
   let payload;
   if (form) payload = form; // FormData: the browser sets the multipart boundary

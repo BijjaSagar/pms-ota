@@ -3,17 +3,15 @@ import { Link, useNavigate } from 'react-router-dom';
 import { Header, Footer, Photo, Chip } from '../components/Layout.jsx';
 import HeroSlider from '../components/HeroSlider.jsx';
 import {
-  PinIcon, CalendarIcon, UsersIcon, SearchIcon, CheckIcon, PriceIcon,
-  CalendarCheckIcon, StarIcon, ArrowRight, ChevronLeft, ChevronRight, 
+  PinIcon, CalendarIcon, UsersIcon, SearchIcon, PriceIcon,
+  CalendarCheckIcon, StarIcon, ChevronLeft, ChevronRight,
 } from '../components/Icons.jsx';
 import {
-  Check as CheckLg, Copy, Headphones, Heart, Mail, Quote, ShieldCheck, Sparkles, Star,
-  ChevronDown,
+  Check as CheckLg, Copy, Heart, Quote, ShieldCheck, Sparkles, Star,
+  ChevronDown, Users,
 } from 'lucide-react';
 import { Counter } from '../components/hotels/SearchBar.jsx';
-import { intents, collections, featuredFrom, flexDays, formatINR } from '../data.js';
-// Demo hotels: only for the static guest stories and photo collage below.
-import { hotels } from '../lib/data/hotels.js';
+import { intents, collectionsFrom, featuredFrom, formatINR, topReviewsFrom } from '../data.js';
 import { useCatalogue } from '../lib/context/useCatalogue.js';
 import { coupons } from '../lib/data/offers.js';
 import { useBooking } from '../lib/context/useBooking.js';
@@ -24,26 +22,18 @@ import '../styles/home-extra.css';
 const TABS = ['Hotels', 'Villas & homes', 'Long stays'];
 
 // Content (copy + data) from pms-ota HomePage; layout is TriponX's own.
+// Only claims the product actually backs (no made-up stats, guarantees or concierge desk).
 const REASONS = [
-  { icon: Sparkles, title: 'Chosen by people, not algorithms', description: 'Every property is visited and vetted by our travel team. If it is not somewhere we would stay, it is not in the collection.' },
-  { icon: ShieldCheck, title: 'The best rate, quietly guaranteed', description: 'Book direct with confidence. Find your stay for less elsewhere and we will match it, plus a credit for your next trip.' },
-  { icon: Headphones, title: 'A concierge, not a call centre', description: 'Real specialists, on call before and during your trip — from airport transfers to the table everyone wants.' },
+  { icon: Sparkles, title: 'Real listings only', description: 'Every stay you see is a property listed and approved on TriponX: no placeholder hotels.' },
+  { icon: ShieldCheck, title: 'Prices checked by the server', description: 'The total is worked out again when you book, so the price you confirm is the price of the room that night.' },
+  { icon: Users, title: 'Reviews from real stays', description: 'Only guests who completed a stay booked on TriponX can leave a review.' },
 ];
-const STATS = [
-  { value: '120+', label: 'Handpicked stays' },
-  { value: '38', label: 'Countries' },
-  { value: '4.9/5', label: 'Guest rating' },
-  { value: '24/7', label: 'Concierge' },
-];
-const TESTIMONIALS = [hotels[0].reviews[0], hotels[3].reviews[0], hotels[5].reviews[0]];
 const FAQS = [
-  { question: 'Can I cancel or change my booking?', answer: 'Most stays offer free cancellation up to a set number of days before arrival; the exact policy is shown on every room before you book. Changes are free of charge and can be made from your confirmation email.' },
-  { question: 'When will I be charged?', answer: 'This demo booking engine simulates payment at checkout. In production, the card would be authorised at the time of booking, with the balance settled according to the property\u2019s payment terms.' },
+  { question: 'Can I cancel or change my booking?', answer: 'Each room shows its cancellation policy before you book. You can cancel an eligible booking from My trips.' },
+  { question: 'When will I be charged?', answer: 'Online card payment is not live yet: a booking you choose to pay now stays pending until payment is confirmed, and no card is charged. Stays that offer pay at hotel are paid at the property.' },
   { question: 'Are rates per room or per person?', answer: 'All rates are per room, per night, based on the occupancy shown for each room type. Taxes and fees are shown clearly in your booking summary before you pay.' },
-  { question: 'Can the concierge help with special occasions?', answer: 'Absolutely. Tell us about birthdays, proposals or dietary needs in the special requests at checkout, or contact the concierge directly — they will coordinate with the property on your behalf.' },
+  { question: 'Can the property help with special occasions?', answer: 'Tell the property about birthdays, proposals or dietary needs in the special requests at checkout; they are sent with your booking.' },
 ];
-const CONCIERGE_PHONE = '+1 (800) 555-0182';
-const CONCIERGE_EMAIL = 'concierge@triponx.travel';
 
 const offerText = (c) => (c.type === 'percent'
   ? `${c.value}% off selected stays up to ${c.maxDiscount ? formatINR(c.maxDiscount) : 'the listed cap'}`
@@ -53,9 +43,11 @@ export default function Home() {
   const navigate = useNavigate();
   const { search, updateSearch } = useBooking();
   const { isSaved, toggleWishlist } = useWishlist();
-  // Featured stays: approved partner properties (from the API) first, then the demo hotels.
-  const { hotels: catalogue, getHotelBySlug } = useCatalogue();
+  // Everything below comes from the live catalogue (approved partner properties).
+  const { hotels: catalogue, getHotelBySlug, ready: catalogueReady } = useCatalogue();
   const featured = useMemo(() => featuredFrom(catalogue), [catalogue]);
+  const collections = useMemo(() => collectionsFrom(catalogue), [catalogue]);
+  const testimonials = useMemo(() => topReviewsFrom(catalogue), [catalogue]);
   const [tab, setTab] = useState(0);
   const [where, setWhere] = useState(search.destination ?? '');
   const [checkIn, setCheckIn] = useState(search.checkIn);
@@ -67,7 +59,6 @@ export default function Home() {
   const [guestOpen, setGuestOpen] = useState(false);
   const guestRef = useRef(null);
   const [picked, setPicked] = useState({});
-  const [flexDay, setFlexDay] = useState(4);
   const [copied, setCopied] = useState('');
   const [story, setStory] = useState(0);
   const [faq, setFaq] = useState(0);
@@ -204,7 +195,7 @@ export default function Home() {
       {/* Screen 2: promises + resume */}
       <section className="screen">
         <div className="container">
-          <SectionHead title="Booking, the calm way" sub="Three promises on every stay, and your last search waiting for you." />
+          <SectionHead title="Booking, the calm way" sub="Three promises on every stay." />
           <div className="grid-auto-260 promise-grid">
             <PromiseCard tone="sage" icon={<PriceIcon size={22} color="#3F6B5C" />} title="One honest price"
               text="The total you see in search is the total you pay. Taxes, fees and breakfast are shown up front." />
@@ -212,17 +203,6 @@ export default function Home() {
               text={'Not just "free cancellation". You see the exact date and time your refund window closes.'} />
             <PromiseCard tone="sand" icon={<StarIcon size={22} color="#8A5A33" />} title="Reviews you can trust"
               text="Only guests who completed a stay can review, scored on what matters: sleep, Wi-Fi, cleanliness, staff." />
-          </div>
-          <div className="resume-card">
-            <div className="resume-left">
-              <div className="resume-thumb" aria-hidden="true" />
-              <div>
-                <p className="eyebrow eyebrow-sage">Pick up where you left off</p>
-                <p className="resume-title">Udaipur · 24–27 Jan · 2 adults</p>
-                <p className="resume-sub">3 stays saved · prices checked today</p>
-              </div>
-            </div>
-            <Link to="/hotels" className="btn btn-white">Resume search <ArrowRight size={16} width={2} /></Link>
           </div>
         </div>
       </section>
@@ -268,12 +248,13 @@ export default function Home() {
       {/* Screen 3: collections */}
       <section className="screen" id="destinations">
         <div className="container">
-          <SectionHead title="Destinations for the season" sub="Hand-picked by our team, refreshed every month."
-            action={<Link to="/hotels" className="link-strong">See all destinations →</Link>} />
+          <SectionHead title="Destinations" sub="Places with stays on TriponX right now."
+            action={<Link to="/hotels" className="link-strong">See all stays →</Link>} />
+          {catalogueReady && collections.length === 0 ? <p className="section-sub">New destinations are on their way.</p> : null}
           <div className="rail rail-collections">
             {collections.map((c) => (
               <Link key={c.title} to={c.to} className="collection-card has-img">
-                <img className="collection-img" src={c.image} alt="" loading="lazy" decoding="async" />
+                {c.image ? <img className="collection-img" src={c.image} alt="" loading="lazy" decoding="async" /> : null}
                 <span className="collection-count">{c.count}</span>
                 <span>
                   <span className="collection-title">{c.title}</span>
@@ -288,13 +269,15 @@ export default function Home() {
       {/* Screen 4: featured stays (scrollable rail with working prev/next) */}
       <section className="screen">
         <div className="container">
-          <SectionHead title="Loved by recent guests" sub="Totals shown for 2 nights, 2 adults, all taxes included."
+          <SectionHead title="Stays on TriponX" sub="Prices from, per night; taxes and fees are shown before you pay."
             action={
               <div className="row-gap-8">
                 <button type="button" className="icon-btn" aria-label="Previous stays" disabled={!rail.canPrev} onClick={() => rail.scroll(-1)}><ChevronLeft size={16} width={2} /></button>
                 <button type="button" className="icon-btn" aria-label="Next stays" disabled={!rail.canNext} onClick={() => rail.scroll(1)}><ChevronRight size={16} width={2} /></button>
               </div>
             } />
+          {!catalogueReady && featured.length === 0 ? <p className="section-sub" role="status">Loading stays…</p> : null}
+          {catalogueReady && featured.length === 0 ? <p className="section-sub">No stays are listed yet. Check back soon.</p> : null}
           <div className="rail rail-stays" ref={rail.ref}>
             {featured.map((s) => {
               const hotelId = getHotelBySlug(s.id)?.id;
@@ -302,7 +285,7 @@ export default function Home() {
               return (
               <Link key={s.id} to={`/hotels/${s.id}`} className="stay-card">
                 <Photo src={s.image} label={s.name} className="stay-photo">
-                  <span className="badge-white">{s.badge}</span>
+                  {s.badge ? <span className="badge-white">{s.badge}</span> : null}
                   <button type="button" className={`photo-heart heart-toggle ${saved ? 'is-saved' : ''}`}
                     aria-label={saved ? `Remove ${s.name} from wishlist` : `Save ${s.name} to wishlist`} aria-pressed={saved}
                     onClick={(e) => { e.preventDefault(); e.stopPropagation(); if (hotelId) toggleWishlist(hotelId); }}>
@@ -318,39 +301,12 @@ export default function Home() {
                 </span>
                 <span className="tag-row">{s.tags.map((t) => <span key={t} className="tag">{t}</span>)}</span>
                 <span className="stay-price-row">
-                  <span className="price-md">{formatINR(s.total)}</span>
-                  <span className="muted-sm">total · {s.cancel}</span>
+                  <span className="price-md">{formatINR(s.nightly)}</span>
+                  <span className="muted-sm">from, per night · {s.cancel}</span>
                 </span>
               </Link>
               );
             })}
-          </div>
-        </div>
-      </section>
-
-      {/* Screen 5: flexible dates */}
-      <section className="screen">
-        <div className="container">
-          <div className="card card-lg">
-            <SectionHead small title="Flexible? Pick the calmest price." sub="Average total for 2 nights, by check-in date."
-              action={
-                <div className="legend">
-                  <span><i className="sw sw-low" />Lower</span>
-                  <span><i className="sw sw-typ" />Typical</span>
-                  <span><i className="sw sw-high" />Higher</span>
-                </div>
-              } />
-            <div className="flex-grid">
-              {flexDays.map(([dow, date, price, level], i) => (
-                <button key={date} type="button" aria-pressed={flexDay === i}
-                  className={`flex-day ${flexDay === i ? 'is-active' : ''}`} onClick={() => setFlexDay(i)}>
-                  <span className="flex-dow">{dow}</span>
-                  <span className="flex-date">{date}</span>
-                  <span className={`flex-bar lvl-${level}`} />
-                  <span className="flex-price">₹{price.toFixed(1)}k</span>
-                </button>
-              ))}
-            </div>
           </div>
         </div>
       </section>
@@ -362,14 +318,6 @@ export default function Home() {
             <p className="eyebrow eyebrow-sage">Why TriponX</p>
             <h2 className="tx-why-title">Luxury without the performance.</h2>
             <p className="section-sub">We believe the best stays are not the loudest. They are the ones where the bed is right, the welcome is warm and someone has thought about the small things before you ask.</p>
-          </div>
-          <div className="tx-stats">
-            {STATS.map((st) => (
-              <div key={st.label} className="tx-stat">
-                <p className="tx-stat-v">{st.value}</p>
-                <p className="muted-xs">{st.label}</p>
-              </div>
-            ))}
           </div>
           <div className="tx-reasons">
             {REASONS.map(({ icon: Icon, title, description }, i) => (
@@ -386,68 +334,44 @@ export default function Home() {
         </div>
       </section>
 
-      {/* Concierge — photo collage + contact desk */}
-      <section className="screen" id="concierge">
-        <div className="container tx-desk">
-          <div className="tx-collage" aria-hidden="true">
-            <img className="tx-collage-a" src={hotels[4].images[1]} alt="" loading="lazy" decoding="async" />
-            <img className="tx-collage-b" src={hotels[1].images[2]} alt="" loading="lazy" decoding="async" />
-          </div>
-          <div>
-            <p className="eyebrow eyebrow-sage">Concierge</p>
-            <h2 className="h2 mb-12">Tell us how you like to travel. We will do the rest.</h2>
-            <p className="section-sub mb-20">Our concierge team plans private itineraries, secures hard-to-book tables and handles the details that make a trip feel effortless.</p>
-            <div className="tx-desk-list card">
-              <a className="tx-desk-row" href="tel:+18005550182">
-                <span className="why-icon"><Headphones size={18} aria-hidden="true" /></span>
-                <span className="tx-desk-text"><span className="muted-xs">Call the concierge</span><strong>{CONCIERGE_PHONE}</strong></span>
-                <ArrowRight size={16} width={2} />
-              </a>
-              <a className="tx-desk-row" href={`mailto:${CONCIERGE_EMAIL}`}>
-                <span className="why-icon"><Mail size={18} aria-hidden="true" /></span>
-                <span className="tx-desk-text"><span className="muted-xs">Write to us</span><strong>{CONCIERGE_EMAIL}</strong></span>
-                <ArrowRight size={16} width={2} />
-              </a>
-              <div className="tx-desk-row tx-desk-hours">
-                <span className="why-icon"><Sparkles size={18} aria-hidden="true" /></span>
-                <span className="tx-desk-text"><span className="muted-xs">Hours</span><strong>Daily, 7:00 AM – 11:00 PM ET</strong></span>
+      {/* Guest stories — real verified reviews from live listings; hidden until there are some. */}
+      {testimonials.length > 0 && (() => {
+        const current = testimonials[Math.min(story, testimonials.length - 1)];
+        return (
+          <section className="screen">
+            <div className="container tx-stories">
+              <figure className="card tx-quote">
+                <Quote size={28} className="story-quote" aria-hidden="true" />
+                <blockquote className="tx-quote-text">“{current.body}”</blockquote>
+                <figcaption className="tx-quote-by">
+                  <span className="story-stars" aria-label={`${current.rating} out of 5`}>
+                    {Array.from({ length: Math.round(current.rating) }).map((_, i) => <Star key={i} size={14} aria-hidden="true" />)}
+                  </span>
+                  <strong>{current.name}</strong>
+                  <span className="muted-xs">
+                    {[current.country, current.stayType].filter(Boolean).join(' · ')}
+                    {' · '}<Link to={`/hotels/${encodeURIComponent(current.hotelSlug)}`}>{current.hotelName}</Link>
+                  </span>
+                </figcaption>
+              </figure>
+              <div className="tx-story-side">
+                <p className="eyebrow eyebrow-sage">Guest stories</p>
+                <h2 className="h2 mb-12">From guests who stayed</h2>
+                <p className="section-sub mb-20">Verified reviews from completed TriponX stays.</p>
+                <div className="tx-story-list" role="tablist" aria-label="Guest stories">
+                  {testimonials.map((r, i) => (
+                    <button key={r.id} type="button" role="tab" aria-selected={story === i}
+                      className={`tx-story-pick ${story === i ? 'is-active' : ''}`} onClick={() => setStory(i)}>
+                      <span className="tx-initials">{r.initials}</span>
+                      <span className="tx-story-pick-text"><strong>{r.name}</strong><span className="muted-xs">{r.title || r.hotelName}</span></span>
+                    </button>
+                  ))}
+                </div>
               </div>
             </div>
-            <Link to="/hotels" className="link-strong tx-desk-browse">Browse the collection →</Link>
-          </div>
-        </div>
-      </section>
-
-      {/* Guest stories — one featured quote, switch between guests */}
-      <section className="screen">
-        <div className="container tx-stories">
-          <figure className="card tx-quote">
-            <Quote size={28} className="story-quote" aria-hidden="true" />
-            <blockquote className="tx-quote-text">“{TESTIMONIALS[story].body}”</blockquote>
-            <figcaption className="tx-quote-by">
-              <span className="story-stars" aria-label={`${TESTIMONIALS[story].rating} out of 5`}>
-                {Array.from({ length: 5 }).map((_, i) => <Star key={i} size={14} aria-hidden="true" />)}
-              </span>
-              <strong>{TESTIMONIALS[story].name}</strong>
-              <span className="muted-xs">{TESTIMONIALS[story].country} · {TESTIMONIALS[story].stayType}</span>
-            </figcaption>
-          </figure>
-          <div className="tx-story-side">
-            <p className="eyebrow eyebrow-sage">Guest stories</p>
-            <h2 className="h2 mb-12">The reviews that stay with us</h2>
-            <p className="section-sub mb-20">A few words from travellers who have just come home.</p>
-            <div className="tx-story-list" role="tablist" aria-label="Guest stories">
-              {TESTIMONIALS.map((r, i) => (
-                <button key={`${r.id}-${r.name}`} type="button" role="tab" aria-selected={story === i}
-                  className={`tx-story-pick ${story === i ? 'is-active' : ''}`} onClick={() => setStory(i)}>
-                  <span className="tx-initials">{r.initials}</span>
-                  <span className="tx-story-pick-text"><strong>{r.name}</strong><span className="muted-xs">{r.title}</span></span>
-                </button>
-              ))}
-            </div>
-          </div>
-        </div>
-      </section>
+          </section>
+        );
+      })()}
 
       {/* Help & Support — question list + answer panel (inline answers on phones) */}
       <section className="screen" id="help-support">
@@ -457,7 +381,6 @@ export default function Home() {
               <p className="eyebrow eyebrow-sage">Help &amp; Support</p>
               <h2 className="h2">Questions, answered</h2>
             </div>
-            <a href="tel:+18005550182" className="link-strong">Call {CONCIERGE_PHONE} →</a>
           </div>
           <div className="tx-help">
             <div className="tx-help-list" role="tablist" aria-label="Questions" aria-orientation="vertical">
@@ -474,32 +397,14 @@ export default function Home() {
             <div className="card tx-help-panel" role="tabpanel" id="faq-panel" aria-labelledby={`faq-tab-${faq}`}>
               <p className="tx-help-panel-q">{FAQS[faq].question}</p>
               <p className="tx-help-panel-a">{FAQS[faq].answer}</p>
-              <div className="tx-help-more">
-                <p className="muted-sm">Still unsure? The concierge is one message away.</p>
-                <div className="row-gap-8 wrap">
-                  <a href="tel:+18005550182" className="btn btn-outline btn-sm"><Headphones size={14} />Call</a>
-                  <a href={`mailto:${CONCIERGE_EMAIL}`} className="btn btn-outline btn-sm"><Mail size={14} />Email</a>
-                </div>
-              </div>
             </div>
           </div>
         </div>
       </section>
 
-      {/* Screen 6: membership + footer */}
+      {/* Footer */}
       <section className="screen screen-last">
         <div className="container screen-grow">
-          <div className="member-band">
-            <div className="member-copy">
-              <p className="eyebrow eyebrow-light">TriponX Circle</p>
-              <h2 className="member-title">Member rates, early check-in and a real person on call.</h2>
-              <p className="member-sub">Free to join. No points maths: perks are listed on every room you can book.</p>
-            </div>
-            <div className="row-gap-12 wrap">
-              <a href="#" className="btn btn-light">Join for free</a>
-              <a href="#" className="btn btn-ghost-light">How it works</a>
-            </div>
-          </div>
         </div>
         <Footer />
       </section>

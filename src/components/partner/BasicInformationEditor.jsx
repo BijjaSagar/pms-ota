@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useSearchParams } from 'react-router-dom';
 import {
@@ -12,15 +12,22 @@ import {
 } from '../../lib/data/basicInformation.js';
 import { PROPERTY_RATINGS, mobileError, propertyNameError } from '../../lib/data/partner.js';
 import {
-  reportLocation, requestContactOtp, saveInformationContacts, saveInformationDetails, saveInformationReach, verifyContactOtp,
+  getInformation, listChangeRequests, reportLocation, requestContactOtp, saveInformationContacts, saveInformationDetails,
+  saveInformationReach, verifyContactOtp, withdrawChangeRequest,
 } from '../../lib/api/properties.js';
 import { usePropertyTypes } from '../../lib/api/propertyTypes.js';
-import { isValidEmail } from '../../lib/utils/validation.js';
+import {
+  MOBILE_ERROR, MOBILE_INPUT_PROPS, OTP_RE, isHttpsUrl, isIntInRange, isValidEmail, isValidIndianMobile, sanitizeMobileInput,
+} from '../../lib/utils/validation.js';
 import { LocationMap } from './LocationMap.jsx';
+import { PendingChangesBanner } from './PendingChangesBanner.jsx';
 import { ResponsiveSelectField } from './ResponsiveSelectField.jsx';
 import '../../styles/partner-basic-information.css';
 
 const splitList = (value) => String(value ?? '').split(',').map((item) => item.trim()).filter(Boolean);
+/** Comma-separated mobiles while typing: digits only, each at most 10, at most 5 numbers. */
+const sanitizeMobileList = (value) => String(value ?? '').replace(/[^\d,]/g, '').split(',').slice(0, 5)
+  .map((part) => part.slice(0, 10)).join(',');
 const joinList = (values) => (Array.isArray(values) ? values.join(', ') : '');
 const yesNoOf = (value) => (value === true ? 'yes' : value === false ? 'no' : '');
 const countText = (value) => (value === null || value === undefined ? '' : String(value));
@@ -59,6 +66,27 @@ const formFromInformation = ({ details, contacts, reach }) => ({
   vehicleTypes: Array.isArray(reach.vehicleTypes) ? reach.vehicleTypes : [],
   directions: reach.directions ?? '',
 });
+
+/**
+ * Listed properties (LIVE / DEACTIVATED): a new name, type or star rating is sent to TriponX for review instead of
+ * going live. GET/PUT .../information keep the live values in `details` and list the waiting change in `pendingChanges`.
+ */
+const REVIEWED_STATUSES = ['LIVE', 'DEACTIVATED'];
+/** Core fields of BASIC_DETAILS (API name) -> the form field. */
+const CORE_FORM_FIELDS = { name: 'propertyName', typeCode: 'propertyType', starRating: 'starRating' };
+const pendingOf = (pendingChanges, section) => (pendingChanges ?? []).find((change) => change.section === section) ?? null;
+
+/** The form shows the values waiting for review (so saving the tab again keeps the request instead of withdrawing it). */
+const withPendingDetails = (form, pendingChanges) => {
+  const change = pendingOf(pendingChanges, 'BASIC_DETAILS');
+  if (!change) return form;
+  const next = { ...form };
+  Object.entries(CORE_FORM_FIELDS).forEach(([field, key]) => {
+    const value = change.proposed?.[field];
+    if (value !== undefined && value !== null) next[key] = String(value);
+  });
+  return next;
+};
 
 /** API field -> the form field it is shown under. */
 const API_FIELDS = {
@@ -128,10 +156,10 @@ function SelectField({ label, value, onChange, options, error, required, hint })
   );
 }
 
-function TextareaField({ label, value, onChange, error, required, hint, rows = 4 }) {
+function TextareaField({ label, value, onChange, error, required, hint, rows = 4, maxLength }) {
   return (
     <Field label={label} required={required} hint={hint} error={error}>
-      <textarea rows={rows} value={value ?? ''} aria-invalid={Boolean(error)} onChange={(event) => onChange(event.target.value)} />
+      <textarea rows={rows} value={value ?? ''} maxLength={maxLength} aria-invalid={Boolean(error)} onChange={(event) => onChange(event.target.value)} />
     </Field>
   );
 }
@@ -171,29 +199,44 @@ function ContactVerify({ propertyId, field, value, onVerified }) {
   const [code, setCode] = useState('');
   const [message, setMessage] = useState('');
   const label = field === 'email' ? 'email' : 'mobile number';
+  // A code belongs to the value it was sent to: editing the value starts over (and drops a late answer).
+  const valueRef = useRef(value);
+  useEffect(() => {
+    valueRef.current = value;
+    setStep('idle');
+    setCode('');
+    setMessage('');
+  }, [value]);
 
   const send = async () => {
+    const sentFor = value;
     setMessage('');
     setStep('sending');
     try {
       const sent = await requestContactOtp(propertyId, field, value);
+      if (valueRef.current !== sentFor) return;
       setStep('code');
       setMessage(sent?.message || `We sent a code to this ${label}.`);
     } catch (problem) {
+      if (valueRef.current !== sentFor) return;
       setStep('idle');
       setMessage(problem?.fieldErrors?.[field] ? `This ${label} ${problem.fieldErrors[field]}.` : problem?.message || 'Could not send the code.');
     }
   };
 
   const verify = async () => {
+    const sentFor = value;
+    if (!OTP_RE.test(code)) { setMessage('Enter the 6-digit code.'); return; }
     setMessage('');
     setStep('verifying');
     try {
       await verifyContactOtp(propertyId, field, value, code.trim());
+      if (valueRef.current !== sentFor) return;
       setStep('idle');
       setCode('');
       onVerified(field, value);
     } catch (problem) {
+      if (valueRef.current !== sentFor) return;
       setStep('code');
       setMessage(problem?.message || 'The code is wrong or has expired.');
     }
@@ -206,7 +249,7 @@ function ContactVerify({ propertyId, field, value, onVerified }) {
         <div className="pbi-verify-row">
           <input inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={code} placeholder="Enter code" aria-label={`Code sent to the ${label}`}
             onChange={(event) => setCode(event.target.value.replace(/\D/g, ''))} />
-          <button type="button" className="pbi-btn" disabled={code.length < 4 || step === 'verifying'} onClick={verify}>{step === 'verifying' ? 'Verifying…' : 'Verify'}</button>
+          <button type="button" className="pbi-btn" disabled={!OTP_RE.test(code) || step === 'verifying'} onClick={verify}>{step === 'verifying' ? 'Verifying…' : 'Verify'}</button>
           <button type="button" className="pbi-btn is-light" onClick={send}>Resend</button>
         </div>
       ) : (
@@ -221,7 +264,7 @@ export function BasicInformationEditor({ property, information, onInformationCha
   const [params, setParams] = useSearchParams();
   const requestedTab = params.get('tab');
   const tab = BASIC_INFO_TABS.some((item) => item.id === requestedTab) ? requestedTab : 'details';
-  const [form, setForm] = useState(() => formFromInformation(information));
+  const [form, setForm] = useState(() => withPendingDetails(formFromInformation(information), information.pendingChanges));
   const [savedForm, setSavedForm] = useState(form);
   const [verified, setVerified] = useState(() => ({
     email: information.contacts.verifiedEmail, mobile: information.contacts.verifiedMobile,
@@ -233,6 +276,9 @@ export function BasicInformationEditor({ property, information, onInformationCha
   const [copied, setCopied] = useState('');
   const [reportText, setReportText] = useState('');
   const [reporting, setReporting] = useState(false);
+  // Change requests (latest first): for the reason of the latest rejection.
+  const [changeRequests, setChangeRequests] = useState([]);
+  const reviewed = REVIEWED_STATUSES.includes(information.status ?? property.status);
   const { categories } = usePropertyTypes();
   const typeOptions = useMemo(() => {
     const options = categories.flatMap((category) => category.types.map((type) => [type.code, type.label]));
@@ -240,6 +286,39 @@ export function BasicInformationEditor({ property, information, onInformationCha
     if (current.type && !options.some(([code]) => code === current.type)) options.push([current.type, current.typeLabel]);
     return [['', 'Select property type'], ...options];
   }, [categories, information.details]);
+
+  const loadChangeRequests = useCallback(async () => {
+    try {
+      const list = await listChangeRequests(property.id);
+      setChangeRequests(Array.isArray(list) ? list : []);
+    } catch {
+      // Only the rejection note depends on it; the pending banner comes with the information.
+    }
+  }, [property.id]);
+  useEffect(() => { loadChangeRequests(); }, [loadChangeRequests]);
+
+  const formatChangeValue = (field, value) => {
+    if (value === null || value === undefined) return value;
+    if (field === 'typeCode') return typeOptions.find(([code]) => code === value)?.[1] ?? value;
+    if (field === 'starRating') return `${value} star`;
+    return value;
+  };
+
+  const withdrawChange = async (change) => {
+    await withdrawChangeRequest(property.id, change.id);
+    const fresh = await getInformation(property.id);
+    onInformationChange?.(fresh);
+    // Back to the approved values for the fields of that change; other edits stay.
+    if (change.section === 'BASIC_DETAILS') {
+      const live = formFromInformation(fresh);
+      const keys = Object.values(CORE_FORM_FIELDS);
+      const reset = Object.fromEntries(keys.map((key) => [key, live[key]]));
+      setForm((current) => ({ ...current, ...reset }));
+      setSavedForm((current) => ({ ...current, ...reset }));
+    }
+    setStatus({ type: 'success', message: 'Change withdrawn. Guests keep seeing the approved details.' });
+    loadChangeRequests();
+  };
 
   const location = property.location ?? {};
   const address = displayAddress(location);
@@ -281,9 +360,9 @@ export function BasicInformationEditor({ property, information, onInformationCha
       if (!built) next.yearOfConstruction = 'Choose the construction year.';
       if (!since) next.acceptingBookingsSince = 'Choose the year bookings started.';
       else if (built && since < built) next.acceptingBookingsSince = 'This cannot be before the construction year.';
-      ['restaurants', 'floors'].forEach((key) => {
+      [['restaurants', 50], ['floors', 200]].forEach(([key, max]) => {
         const value = String(form[key] ?? '').trim();
-        if (value && !/^\d+$/.test(value)) next[key] = 'Enter a whole number.';
+        if (value && !isIntInRange(value, 0, max)) next[key] = `Enter a whole number from 0 to ${max}.`;
       });
       if (!form.checkInTime) next.checkInTime = 'Choose a check-in time.';
       if (!form.checkOutBefore) next.checkOutBefore = 'Choose a check-out time.';
@@ -296,13 +375,12 @@ export function BasicInformationEditor({ property, information, onInformationCha
       else if (mobileNeedsCode) next.hotelMobile = 'Verify the new mobile number first.';
       if (!isValidEmail(form.hotelEmail)) next.hotelEmail = 'Enter a valid email address.';
       else if (emailNeedsCode) next.hotelEmail = 'Verify the new email first.';
-      if (!form.whatsappSameAsMobile && mobileError(form.whatsappMobile)) next.whatsappMobile = 'Enter the 10-digit WhatsApp number.';
+      if (!form.whatsappSameAsMobile && mobileError(form.whatsappMobile)) next.whatsappMobile = MOBILE_ERROR;
       const careNumbers = splitList(form.customerCareNumber);
-      if (!careNumbers.length || careNumbers.length > 5 || careNumbers.some((value) => !/^[6-9]\d{9}$/.test(value.replace(/\D/g, '')))) {
-        next.customerCareNumber = 'Enter 1–5 ten-digit mobile numbers, separated by commas.';
-      }
+      if (!careNumbers.length || careNumbers.length > 5) next.customerCareNumber = 'Enter 1–5 mobile numbers, separated by commas.';
+      else if (careNumbers.some((value) => !isValidIndianMobile(value))) next.customerCareNumber = `${MOBILE_ERROR} (each number).`;
       if (splitList(form.emailList).some((value) => !isValidEmail(value))) next.emailList = 'Every entry must be an email address.';
-      if (splitList(form.websiteList).some((value) => !/^https?:\/\/\S+\.\S+/i.test(value))) next.websiteList = 'Every website must start with https://';
+      if (splitList(form.websiteList).some((value) => !isHttpsUrl(value))) next.websiteList = 'Every website must be a full https:// address.';
       if (splitList(form.phoneList).some((value) => !/^(?=(?:\D*\d){7,15}\D*$)[+\d\s()-]{7,25}$/.test(value))) next.phoneList = 'Every entry must be a phone number.';
     }
     if (tab === 'reach') {
@@ -366,13 +444,22 @@ export function BasicInformationEditor({ property, information, onInformationCha
       }
       onInformationChange?.(saved);
       // Only this tab's fields come back from the server; keep the others' edits.
-      const fresh = formFromInformation(saved);
+      const fresh = withPendingDetails(formFromInformation(saved), saved.pendingChanges);
       const keys = TAB_FIELDS[tab];
       const next = { ...form, ...Object.fromEntries(keys.map((key) => [key, fresh[key]])), authorized: false };
       setForm(next);
       setSavedForm((current) => ({ ...current, ...Object.fromEntries(keys.map((key) => [key, fresh[key]])) }));
       setErrors({});
-      setStatus({ type: 'success', message: 'Changes saved.' });
+      // A listed property: a new name / type / star rating went to TriponX, not live.
+      const sentForReview = tab === 'details' && reviewed && Boolean(pendingOf(saved.pendingChanges, 'BASIC_DETAILS')) && (
+        form.propertyName.trim() !== (saved.details.propertyName ?? '')
+        || form.propertyType !== (saved.details.type ?? '')
+        || Number(form.starRating) !== saved.details.starRating
+      );
+      setStatus(sentForReview
+        ? { type: 'success', message: 'Sent for review. Your other changes are saved; guests see the new name, type or star rating once TriponX approves it.' }
+        : { type: 'success', message: 'Changes saved.' });
+      if (tab === 'details' && reviewed) loadChangeRequests();
     } catch (problem) {
       const fieldErrors = fieldErrorsOf(problem);
       setErrors(fieldErrors);
@@ -449,13 +536,25 @@ export function BasicInformationEditor({ property, information, onInformationCha
 
       <form className="pbi-layout" onSubmit={(event) => event.preventDefault()} noValidate>
         <div className="pbi-main">
+          {tab === 'details' || tab === 'reach' ? (
+            <PendingChangesBanner
+              sections={tab === 'details' ? ['BASIC_DETAILS'] : ['LOCATION']}
+              pendingChanges={information.pendingChanges}
+              requests={changeRequests}
+              formatValue={formatChangeValue}
+              onWithdraw={withdrawChange}
+            />
+          ) : null}
+
           {tab === 'details' ? (
             <>
-              <SectionCard icon={Building2} title="Property Information" subtitle="Official listing details shown to guests.">
+              <SectionCard icon={Building2} title="Property Information" subtitle={reviewed
+                ? 'Official listing details shown to guests. A new name, type or star rating goes live after TriponX reviews it.'
+                : 'Official listing details shown to guests.'}>
                 <div className="pbi-grid">
                   <TextField label="Property Name" value={form.propertyName} onChange={(value) => setField('propertyName', value)} error={errors.propertyName} required maxLength={100} />
                   <TextField label="Display Name" value={form.displayName} onChange={(value) => setField('displayName', value)} error={errors.displayName} required maxLength={100} />
-                  <TextareaField label="Property Description" value={form.description} onChange={(value) => setField('description', value)} error={errors.description} hint={`${wordCount} words · 100–500 words`} rows={6} />
+                  <TextareaField label="Property Description" value={form.description} onChange={(value) => setField('description', value)} error={errors.description} hint={`${wordCount} words · 100–500 words · ${form.description.length} / 5000 characters`} rows={6} maxLength={5000} />
                   <SelectField label="Property Type" value={form.propertyType} onChange={(value) => setField('propertyType', value)} options={typeOptions} error={errors.propertyType} required />
                   <SelectField label="Star Rating" value={form.starRating} onChange={(value) => setField('starRating', value)} options={STAR_RATING_OPTIONS} error={errors.starRating} required />
                   <SelectField label="Hotel Chain Name" value={form.hotelChainName} onChange={(value) => setField('hotelChainName', value)} options={HOTEL_CHAIN_OPTIONS} />
@@ -466,9 +565,9 @@ export function BasicInformationEditor({ property, information, onInformationCha
                 <div className="pbi-grid">
                   <ResponsiveSelectField label="Year of Construction" labelClassName="pbi-label" className="pbi-year" required value={form.yearOfConstruction} onChange={(event) => setField('yearOfConstruction', event.target.value)} options={BUILT_YEAR_OPTIONS} error={errors.yearOfConstruction} />
                   <ResponsiveSelectField label="Accepting Bookings Since" labelClassName="pbi-label" className="pbi-year" required value={form.acceptingBookingsSince} onChange={(event) => setField('acceptingBookingsSince', event.target.value)} options={BOOKING_YEAR_OPTIONS} error={errors.acceptingBookingsSince} />
-                  <TextField label="Number of Restaurants" type="number" min="0" value={form.restaurants} onChange={(value) => setField('restaurants', value)} error={errors.restaurants} />
+                  <TextField label="Number of Restaurants" type="number" min="0" max="50" step="1" value={form.restaurants} onChange={(value) => setField('restaurants', value)} error={errors.restaurants} />
                   <TextField label="Number of Rooms" type="number" value={form.rooms} onChange={() => {}} readOnly hint="Total of all room types (Rooms & Rateplans)." />
-                  <TextField label="Number of Floors" type="number" min="0" value={form.floors} onChange={(value) => setField('floors', value)} error={errors.floors} />
+                  <TextField label="Number of Floors" type="number" min="0" max="200" step="1" value={form.floors} onChange={(value) => setField('floors', value)} error={errors.floors} />
                   <SelectField label="Currency" value={form.currency} onChange={(value) => setField('currency', value)} options={CURRENCY_OPTIONS} />
                   <SelectField label="Timezone" value={form.timezone} onChange={(value) => setField('timezone', value)} options={TIMEZONE_OPTIONS} />
                 </div>
@@ -497,9 +596,9 @@ export function BasicInformationEditor({ property, information, onInformationCha
             <>
               <SectionCard icon={ShieldCheck} title="Primary Contact Information" subtitle="Used for guest communication and support.">
                 <div className="pbi-grid">
-                  <TextField label="Hotel Phone" type="tel" value={form.hotelPhone} onChange={(value) => setField('hotelPhone', value)} error={errors.hotelPhone} hint="Include area code." />
-                  <TextField label="Hotel Mobile" type="tel" value={form.hotelMobile} onChange={(value) => setField('hotelMobile', value)} error={errors.hotelMobile} required hint="Receives SMS and WhatsApp communications." />
-                  <TextField label="Hotel Email" type="email" value={form.hotelEmail} onChange={(value) => setField('hotelEmail', value)} error={errors.hotelEmail} required />
+                  <TextField label="Hotel Phone" type="tel" value={form.hotelPhone} onChange={(value) => setField('hotelPhone', value.replace(/[^\d+\s()-]/g, ''))} error={errors.hotelPhone} hint="Include area code." maxLength={25} />
+                  <TextField label="Hotel Mobile" {...MOBILE_INPUT_PROPS} value={form.hotelMobile} onChange={(value) => setField('hotelMobile', sanitizeMobileInput(value))} error={errors.hotelMobile || (form.hotelMobile.length === 10 ? mobileError(form.hotelMobile) : '')} required hint="Receives SMS and WhatsApp communications." />
+                  <TextField label="Hotel Email" type="email" value={form.hotelEmail} onChange={(value) => setField('hotelEmail', value.trim())} error={errors.hotelEmail} required maxLength={254} />
                 </div>
                 {emailNeedsCode && isValidEmail(form.hotelEmail) ? <ContactVerify propertyId={property.id} field="email" value={form.hotelEmail.trim()} onVerified={markVerified} /> : null}
                 {mobileNeedsCode && !mobileError(form.hotelMobile) ? <ContactVerify propertyId={property.id} field="mobile" value={form.hotelMobile.trim()} onVerified={markVerified} /> : null}
@@ -509,16 +608,16 @@ export function BasicInformationEditor({ property, information, onInformationCha
                 </label>
                 {!form.whatsappSameAsMobile ? (
                   <div className="pbi-grid">
-                    <TextField label="WhatsApp Number" type="tel" value={form.whatsappMobile} onChange={(value) => setField('whatsappMobile', value)} error={errors.whatsappMobile} required inputMode="numeric" maxLength={10} />
+                    <TextField label="WhatsApp Number" {...MOBILE_INPUT_PROPS} value={form.whatsappMobile} onChange={(value) => setField('whatsappMobile', sanitizeMobileInput(value))} error={errors.whatsappMobile || (form.whatsappMobile.length === 10 ? mobileError(form.whatsappMobile) : '')} required />
                   </div>
                 ) : null}
               </SectionCard>
 
               <SectionCard icon={ClipboardList} title="Additional Contact Information" subtitle="Separate multiple entries with commas.">
                 <div className="pbi-grid">
-                  <TextField label="Phone List" value={form.phoneList} onChange={(value) => setField('phoneList', value)} error={errors.phoneList} placeholder="02212345678, 02287654321" />
-                  <TextField label="Website List" value={form.websiteList} onChange={(value) => setField('websiteList', value)} error={errors.websiteList} placeholder="https://hotel.example, https://book.example" />
-                  <TextField label="Email List" value={form.emailList} onChange={(value) => setField('emailList', value)} error={errors.emailList} placeholder="reservations@hotel.example, sales@hotel.example" />
+                  <TextField label="Phone List" value={form.phoneList} onChange={(value) => setField('phoneList', value.replace(/[^\d+\s(),-]/g, ''))} error={errors.phoneList} placeholder="02212345678, 02287654321" maxLength={300} />
+                  <TextField label="Website List" value={form.websiteList} onChange={(value) => setField('websiteList', value)} error={errors.websiteList} placeholder="https://hotel.example, https://book.example" maxLength={1000} />
+                  <TextField label="Email List" value={form.emailList} onChange={(value) => setField('emailList', value)} error={errors.emailList} placeholder="reservations@hotel.example, sales@hotel.example" maxLength={1300} />
                 </div>
               </SectionCard>
 
@@ -526,7 +625,7 @@ export function BasicInformationEditor({ property, information, onInformationCha
                 <div className="pbi-compliance">
                   Hotel partners must provide customer care numbers for display on Goibibo and MakeMyTrip platforms under the Consumer Protection (E-commerce) Rules, 2020.
                 </div>
-                <TextField label="Customer Care Number" value={form.customerCareNumber} onChange={(value) => setField('customerCareNumber', value)} error={errors.customerCareNumber} required hint="Multiple 10-digit numbers can be separated by commas. Must receive SMS and WhatsApp." />
+                <TextField label="Customer Care Number" type="tel" inputMode="numeric" autoComplete="tel-national" maxLength={64} value={form.customerCareNumber} onChange={(value) => setField('customerCareNumber', sanitizeMobileList(value))} error={errors.customerCareNumber} required hint="Multiple 10-digit numbers can be separated by commas. Must receive SMS and WhatsApp." />
               </SectionCard>
             </>
           ) : null}
@@ -581,7 +680,7 @@ export function BasicInformationEditor({ property, information, onInformationCha
                   <button type="button" onClick={() => insertDirection('Step 1: ')}>Step by step</button>
                   <button type="button" className="pbi-sample-link" onClick={() => setField('directions', SAMPLE_DIRECTIONS)}>See a Sample Direction Description</button>
                 </div>
-                <TextareaField label="Directions" value={form.directions} onChange={(value) => setField('directions', value)} error={errors.directions} required rows={9} hint={`${form.directions.trim().length} / 1200 characters · 100–1200 required`} />
+                <TextareaField label="Directions" value={form.directions} onChange={(value) => setField('directions', value)} error={errors.directions} required rows={9} maxLength={1200} hint={`${form.directions.trim().length} / 1200 characters · 100–1200 required`} />
                 <div className="pbi-compliance">
                   Guests receive directions one day before check-in through WhatsApp and Message Inbox. Directions are also available on the MakeMyTrip app and website after booking.
                 </div>

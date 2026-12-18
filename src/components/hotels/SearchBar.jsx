@@ -1,16 +1,14 @@
 // Ported from pms-ota/src/components/hotels/SearchBar.tsx — same props and behaviour, TriponX glass styling.
 import { CalendarDays, ChevronDown, MapPin, Minus, Plus, Search, Users } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
-import { destinations } from '../../lib/data/hotels.js';
-import { addDays, toISODate, todayISO } from '../../lib/utils/date.js';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCatalogue } from '../../lib/context/useCatalogue.js';
+import { SEARCH_LIMITS, addDays, clampInt, toISODate, todayISO } from '../../lib/utils/date.js';
 import '../../styles/hotels.css';
 
-const destinationOptions = Array.from(
-  new Set([
-    ...destinations.flatMap((d) => [d.city, d.country]),
-    'Kumarakom', 'Rajasthan', 'Uttarakhand',
-  ]),
-);
+/** Suggestions: places that really have stays on TriponX. */
+const destinationOptionsOf = (hotels) => Array.from(new Set(
+  hotels.flatMap((h) => [h.location?.city, h.location?.region, h.location?.country]).filter(Boolean),
+));
 
 function formatNumericDate(value) {
   if (!value) return '';
@@ -18,7 +16,7 @@ function formatNumericDate(value) {
   return `${month}/${day}/${year}`;
 }
 
-export function Counter({ label, value, min, onChange }) {
+export function Counter({ label, value, min, max = Infinity, onChange }) {
   return (
     <div className="sb-counter">
       <span>{label}</span>
@@ -27,7 +25,7 @@ export function Counter({ label, value, min, onChange }) {
           <Minus size={14} />
         </button>
         <span className="sb-counter-val">{value}</span>
-        <button type="button" aria-label={`Increase ${label}`} onClick={() => onChange(value + 1)}>
+        <button type="button" aria-label={`Increase ${label}`} disabled={value >= max} onClick={() => onChange(Math.min(max, value + 1))}>
           <Plus size={14} />
         </button>
       </div>
@@ -38,9 +36,11 @@ export function Counter({ label, value, min, onChange }) {
 // variant: 'hero' | 'compact'
 export function SearchBar({ initial, onSearch, variant = 'hero', className = '' }) {
   const [search, setSearch] = useState(initial);
+  const { hotels } = useCatalogue();
+  const destinationOptions = useMemo(() => destinationOptionsOf(hotels), [hotels]);
   const [error, setError] = useState('');
   const [guestMenuOpen, setGuestMenuOpen] = useState(false);
-  const [childAges, setChildAges] = useState(Array.from({ length: initial.kids }, () => 5));
+  const [childAges, setChildAges] = useState(() => Array.from({ length: clampInt(initial.kids, 0, SEARCH_LIMITS.kids[1], 0) }, () => 5));
   const guestRef = useRef(null);
 
   // Close the guests popover on outside click / Escape.
@@ -143,8 +143,8 @@ export function SearchBar({ initial, onSearch, variant = 'hero', className = '' 
           {guestMenuOpen && (
             <div className="sb-guest-pop glass-pop">
               <Counter label="Rooms" value={search.rooms} min={1} onChange={(v) => setField('rooms', Math.min(3, v))} />
-              <Counter label="Adults" value={search.adults} min={1} onChange={updateAdults} />
-              <Counter label="Children" value={search.kids} min={0} onChange={updateChildren} />
+              <Counter label="Adults" value={search.adults} min={1} max={SEARCH_LIMITS.adults[1]} onChange={updateAdults} />
+              <Counter label="Children" value={search.kids} min={0} max={SEARCH_LIMITS.kids[1]} onChange={updateChildren} />
               {childAges.map((age, index) => (
                 <label key={index} className="sb-child-age">
                   Child {index + 1} age

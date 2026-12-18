@@ -7,7 +7,6 @@ import { CoTravellersSection } from '../components/profile/CoTravellersSection.j
 import { LoggedInDevicesSection } from '../components/profile/LoggedInDevicesSection.jsx';
 import { MyProfileSection } from '../components/profile/MyProfileSection.jsx';
 import { ProfileNav } from '../components/profile/ProfileNav.jsx';
-import { ResetPasswordSection } from '../components/profile/ResetPasswordSection.jsx';
 import { PortalModal as Modal } from '../components/profile/PortalModal.jsx';
 import { AuthLoading } from '../components/auth/RequireAuth.jsx';
 import { Badge } from '../components/ui/Badge.jsx';
@@ -38,22 +37,41 @@ export default function ProfilePage() {
   const photoRef = useRef('');
 
   // Profile photo is fetched with the token and shown as a blob: URL; revoke the old one each time.
+  // Only the newest request may set state (an older, slower one is dropped and its URL revoked).
+  const photoRequestRef = useRef(0);
+  const profileRequestRef = useRef(0);
+  const mountedRef = useRef(true);
   const showPhoto = useCallback(async (path) => {
+    const requestId = ++photoRequestRef.current;
     let next = '';
     try { next = await loadPhoto(path); } catch { next = ''; }
+    if (requestId !== photoRequestRef.current || !mountedRef.current) {
+      if (next) URL.revokeObjectURL(next);
+      return;
+    }
     if (photoRef.current) URL.revokeObjectURL(photoRef.current);
     photoRef.current = next;
     setPhotoSrc(next);
   }, []);
-  useEffect(() => () => { if (photoRef.current) URL.revokeObjectURL(photoRef.current); }, []);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      if (photoRef.current) URL.revokeObjectURL(photoRef.current);
+      photoRef.current = '';
+    };
+  }, []);
 
   const loadProfile = useCallback(async () => {
+    const requestId = ++profileRequestRef.current;
     setLoadError('');
     try {
       const p = await getProfile();
+      if (requestId !== profileRequestRef.current || !mountedRef.current) return;
       setProfile(p);
       showPhoto(p.photoPath);
     } catch (err) {
+      if (requestId !== profileRequestRef.current || !mountedRef.current) return;
       setLoadError(err.message || 'Could not load your profile.');
     }
   }, [showPhoto]);
@@ -186,7 +204,6 @@ export default function ProfilePage() {
             ? <AuthLoading label="Loading your devices…" />
             : <LoggedInDevicesSection devices={devices} error={devicesError} onRetry={loadDevices} onLogoutDevice={logoutOneDevice} onLogoutOthers={logoutOthers} />
         ) : null}
-        {activeSection === 'password' ? <ResetPasswordSection registeredEmail={profile.email} /> : null}
       </div>
 
       {logoutOpen ? (

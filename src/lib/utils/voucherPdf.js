@@ -164,12 +164,9 @@ export async function downloadVoucherPdf(booking, property) {
   moneyLine('Property taxes', voucher.propertyTaxes);
   moneyLine('Service charges', voucher.serviceCharges);
   moneyLine('a) Property gross charges', voucher.propertyGrossCharges, true);
-  moneyLine('TriponX commission', voucher.commission);
-  moneyLine('GST on commission', voucher.gstOnCommission);
-  moneyLine('TriponX commission incl GST', voucher.commissionInclGst, true);
-  moneyLine('TCS', voucher.tcs);
-  moneyLine('TDS', voucher.tds);
-  moneyLine('Payable to property', voucher.payableToProperty, true);
+  moneyLine('b) TriponX commission (service fee)', voucher.commission);
+  moneyLine('c) TDS withheld (0.1% of sale value excl. GST & service fee)', voucher.tds);
+  moneyLine('Payable to property (gross - b - c)', voucher.payableToProperty, true);
 
   section('OTA contact info');
   line('Name', voucher.contact.name);
@@ -182,7 +179,7 @@ export async function downloadVoucherPdf(booking, property) {
   doc.setFont('helvetica', 'italic');
   doc.setFontSize(9);
   doc.setTextColor(110, 125, 125);
-  doc.text('Demo voucher generated from static Partner Hub data.', margin, y);
+  doc.text('Generated from your TriponX Partner Hub booking.', margin, y);
 
   doc.save(`hotelier-voucher-${voucher.reference}.pdf`);
 }

@@ -252,7 +252,16 @@ export default function InclusionsPackagesWorkspace({ property, onPropertyChange
           weekendRate: form.weekendRate ? Number(form.weekendRate) : undefined,
         });
         onPropertyChange?.(detail);
-        planId = detail.rooms.find((room) => room.id === form.roomId)?.ratePlans.find((plan) => plan.name.toLowerCase() === name.toLowerCase())?.id;
+        // The API answers with the whole property: the new plan is the one this room did not have before
+        // (matching by name could pick another plan with the same name).
+        const before = new Set((rooms.find((room) => room.id === form.roomId)?.plans ?? []).map((plan) => plan.id));
+        const created = (detail?.rooms?.find((room) => room.id === form.roomId)?.ratePlans ?? []).filter((plan) => !before.has(plan.id));
+        planId = detail?.ratePlan?.id ?? detail?.plan?.id ?? (created.length === 1 ? created[0].id : undefined);
+        if (!planId) {
+          setNotice({ kind: 'error', text: `${name} was created, but we could not add its inclusions. Open it from the list to add them.` });
+          close();
+          return;
+        }
       } else if (!form.standard && name !== rooms.find((room) => room.id === form.roomId)?.plans.find((plan) => plan.id === planId)?.name) {
         onPropertyChange?.(await updateRatePlan(propertyId, form.roomId, planId, { name }));
       }

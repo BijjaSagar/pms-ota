@@ -73,3 +73,42 @@ export {
   toISODate,
   todayISO
 };
+
+// ---------- search params from the URL / storage: never trust them ----------
+const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+/** A real calendar date written YYYY-MM-DD (rejects 2025-02-31). */
+function isValidISODate(value) {
+  if (typeof value !== "string" || !ISO_DATE_RE.test(value)) return false;
+  const date = parseISODate(value);
+  return !Number.isNaN(date.getTime()) && toISODate(date) === value;
+}
+function clampInt(value, min, max, fallback) {
+  const n = Number(value);
+  if (value === null || value === undefined || value === "" || !Number.isFinite(n)) return fallback;
+  return Math.min(max, Math.max(min, Math.trunc(n)));
+}
+const SEARCH_LIMITS = { adults: [1, 30], kids: [0, 10], rooms: [1, 10] };
+/**
+ * A safe search: dates are real, check-in is not in the past, check-out is after check-in,
+ * adults 1-30, kids 0-10, rooms 1-10. Anything invalid falls back to `fallback`, then to the defaults.
+ */
+function sanitizeSearch(raw = {}, fallback = {}) {
+  const defaults = defaultSearch();
+  const today = todayISO();
+  const pickDate = (...values) => values.find((v) => isValidISODate(v));
+  let checkIn = pickDate(raw.checkIn, fallback.checkIn);
+  if (!checkIn || checkIn < today) checkIn = defaults.checkIn;
+  let checkOut = pickDate(raw.checkOut, fallback.checkOut);
+  if (!checkOut || checkOut <= checkIn) checkOut = toISODate(addDays(parseISODate(checkIn), checkIn === defaults.checkIn ? 3 : 1));
+  const count = (key) => {
+    const [min, max] = SEARCH_LIMITS[key];
+    return clampInt(raw[key], min, max, clampInt(fallback[key], min, max, defaults[key]));
+  };
+  const adults = count("adults");
+  const kids = count("kids");
+  const rooms = count("rooms");
+  const destination = typeof raw.destination === "string" ? raw.destination.slice(0, 100)
+    : typeof fallback.destination === "string" ? fallback.destination.slice(0, 100) : "";
+  return { destination, checkIn, checkOut, adults, kids, rooms, guests: adults + kids };
+}
+export { clampInt, isValidISODate, sanitizeSearch, SEARCH_LIMITS };

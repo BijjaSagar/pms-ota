@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useState } from 'react';
+import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
 import {
@@ -39,18 +39,26 @@ export default function ContentScoreDashboard({ property }) {
   const [faqOpen, setFaqOpen] = useState(0);
   const [learnOpen, setLearnOpen] = useState(false);
 
+  // Only the newest request may update the screen (switching property or Refresh while one is running).
+  const requestRef = useRef(0);
   const load = useCallback(async () => {
+    const requestId = ++requestRef.current;
+    const stale = () => requestId !== requestRef.current;
     setLoading(true);
     setError('');
     try {
-      setScore(await getContentScore(property.id));
+      const next = await getContentScore(property.id);
+      if (!stale()) setScore(next);
     } catch (problem) {
-      setError(problem?.message || 'The content score could not be loaded.');
+      if (!stale()) setError(problem?.message || 'The content score could not be loaded.');
     } finally {
-      setLoading(false);
+      if (!stale()) setLoading(false);
     }
   }, [property.id]);
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => {
+    load();
+    return () => { requestRef.current += 1; }; // property changed / unmounted: ignore the late answer
+  }, [load]);
 
   useEffect(() => {
     if (!learnOpen) return undefined;

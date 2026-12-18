@@ -1,10 +1,15 @@
 // My profile form — fields from pms-ota (MyProfileSection.tsx); TriponX two-column card layout.
-// Saves to PATCH /me/profile. Email and mobile change only through a one-time code (POST /me/contact/otp/*).
+// Saves to PATCH /me/profile. Email and mobile change only after a step-up code to the current contact
+// (POST /me/contact/step-up/*) and then a code to the new one (POST /me/contact/otp/*).
 import { BadgeCheck, Camera, Check, Mail, Pencil, Phone, Plus } from 'lucide-react';
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { genderOptions, maritalStatusOptions, nationalityOptions } from '../../lib/data/profile.js';
 import { PHOTO_MAX_BYTES, PHOTO_TYPES } from '../../lib/api/profile.js';
 import { useAuth } from '../../lib/context/useAuth.js';
+import { isStepUpRequired } from '../../lib/context/AuthProvider.jsx';
+import {
+  EMAIL_MAX, MOBILE_INPUT_PROPS, NAME_ERROR, OTP_RE, isPastOrToday, isValidEmail, isValidPersonName, mobileFieldError, sanitizeMobileInput,
+} from '../../lib/utils/validation.js';
 import { revealFirstError } from '../../lib/utils/revealError.js';
 import { OTP_LENGTH } from '../../lib/utils/otp.js';
 import { OtpInput, emptyOtp } from '../auth/OtpInput.jsx';
@@ -14,8 +19,6 @@ import { SectionCard } from './SectionCard.jsx';
 
 const opts = (list) => [['', 'Select'], ...list.map((o) => [o, o])];
 const initials = (f, l) => `${(f || '').charAt(0)}${(l || '').charAt(0)}`.toUpperCase() || 'TX';
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
-const MOBILE_RE = /^[6-9]\d{9}$/;
 const LABELS = {
   firstName: 'First name', middleName: 'Middle name', lastName: 'Last name', gender: 'Gender', dob: 'Date of birth',
   nationality: 'Nationality', maritalStatus: 'Marital status', cityOfResidence: 'City of residence', state: 'State',
@@ -23,32 +26,107 @@ const LABELS = {
 const fieldText = (field, msg) => (/^[A-Z]/.test(msg) ? msg : `${LABELS[field] ?? 'This field'} ${msg}.`.replace(/\.\.$/, '.'));
 
 // ---------- change email / add or change mobile (a code confirms it) ----------
+// Step 1 ("confirm it's you"): a code goes to the account's CURRENT verified email / mobile (step-up).
+// Step 2: the new address, then a code sent to it. The server allows step 2 for 10 minutes after step 1, in
+// this session only; if it answers 403 step_up_required (expired, or another device), we start again at step 1.
+let stepUpValidUntil = 0; // ms timestamp, module level: survives closing and reopening the dialog
+const stepUpActive = () => Date.now() < stepUpValidUntil;
+
 function ContactDialog({ kind, current, onSaved, onClose }) {
   const { traveller } = useAuth();
   const isEmail = kind === 'email';
   const [value, setValue] = useState('');
-  const [step, setStep] = useState('enter');
+  // 'confirm' -> 'confirm-code' -> 'enter' -> 'code'
+  const [step, setStep] = useState(() => (stepUpActive() ? 'enter' : 'confirm'));
   const [code, setCode] = useState(emptyOtp);
+  const [codeKey, setCodeKey] = useState(0);
   const [sentTo, setSentTo] = useState('');
+  const [resendAt, setResendAt] = useState(0);
+  const [now, setNow] = useState(() => Date.now());
   const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
-  const contact = isEmail ? { email: value.trim().toLowerCase() } : { mobile: value.replace(/\D/g, '').slice(-10) };
+  const contact = isEmail ? { email: value.trim().toLowerCase() } : { mobile: value };
+
+  // Ticks only while a resend countdown is running.
+  useEffect(() => {
+    if (resendAt <= now) return undefined;
+    const t = setTimeout(() => setNow(Date.now()), 1000);
+    return () => clearTimeout(t);
+  }, [resendAt, now]);
+  const resendIn = Math.max(0, Math.ceil((resendAt - now) / 1000));
+
+  const restartStepUp = (message) => {
+    stepUpValidUntil = 0;
+    setStep('confirm');
+    setCode(emptyOtp()); setCodeKey((k) => k + 1);
+    setError('');
+    setNotice(message);
+  };
+  const failed = (err, fallback) => {
+    if (isStepUpRequired(err)) { restartStepUp('For your security, confirm it’s you again before changing your contact details.'); return; }
+    setError(err?.message || fallback);
+  };
+
+  // ----- step 1: confirm it's you -----
+  const sendStepUp = async (e) => {
+    e?.preventDefault();
+    if (busy) return;
+    setBusy(true); setError(''); setNotice('');
+    try {
+      const res = await traveller.requestContactStepUp();
+      setSentTo(res?.destination || 'your current email or mobile');
+      const wait = Number(res?.resendAfterSeconds) || 30;
+      setResendAt(Date.now() + wait * 1000); setNow(Date.now());
+      setCode(emptyOtp()); setCodeKey((k) => k + 1);
+      setStep('confirm-code');
+    } catch (err) {
+      setError(err?.message || 'We could not send the code. Please try again.');
+    } finally {
+      setBusy(false);
+    }
+  };
+  const verifyStepUp = async (e) => {
+    e.preventDefault();
+    if (busy) return;
+    const otp = code.join('');
+    if (!OTP_RE.test(otp)) { setError(`Enter the ${OTP_LENGTH}-digit code.`); return; }
+    setBusy(true);
+    try {
+      const res = await traveller.verifyContactStepUp(otp);
+      // A little early, so we never send a request the server is about to refuse.
+      stepUpValidUntil = Date.now() + Math.max(0, (Number(res?.stepUpExpiresInSeconds) || 600) - 15) * 1000;
+      setError(''); setStep('enter');
+    } catch (err) {
+      setError(err?.fieldErrors?.otp || err?.status === 400 || err?.status === 401
+        ? 'That code is wrong or has expired. Check it or ask for a new one.'
+        : err?.message || 'We could not check the code. Please try again.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  // ----- step 2: the new address -----
+  const valueError = isEmail
+    ? (!contact.email ? 'Enter your new email address.' : isValidEmail(contact.email) ? '' : 'Enter a valid email address.')
+    : mobileFieldError(contact.mobile);
+  const sameAsCurrent = Boolean(current) && (isEmail ? contact.email === String(current).toLowerCase() : contact.mobile === current);
 
   const send = async (e) => {
     e?.preventDefault();
     if (busy) return;
-    if (isEmail ? !EMAIL_RE.test(contact.email) : !MOBILE_RE.test(contact.mobile)) {
-      setError(isEmail ? 'Enter a valid email address.' : 'Enter a valid 10-digit mobile number.');
-      return;
-    }
+    if (valueError) { setError(valueError); return; }
+    if (sameAsCurrent) { setError(`That is already your ${isEmail ? 'email address' : 'mobile number'}.`); return; }
+    if (!stepUpActive()) { restartStepUp('Your confirmation has expired. Confirm it’s you again to continue.'); return; }
     setBusy(true);
     try {
       const res = await traveller.requestContactOtp(contact);
       setSentTo(res?.destination || (isEmail ? contact.email : `+91 ${contact.mobile}`));
-      setCode(emptyOtp()); setError(''); setStep('code');
+      setCode(emptyOtp()); setCodeKey((k) => k + 1); setError(''); setStep('code');
     } catch (err) {
       const f = err.fieldErrors?.email ?? err.fieldErrors?.mobile;
-      setError(f && !/^[A-Z]/.test(f) ? `${isEmail ? 'Email' : 'Mobile number'} ${f}.` : err.message);
+      if (f) setError(!/^[A-Z]/.test(f) ? `${isEmail ? 'Email' : 'Mobile number'} ${f}.` : f);
+      else failed(err, 'We could not send the code. Please try again.');
     } finally {
       setBusy(false);
     }
@@ -58,44 +136,72 @@ function ContactDialog({ kind, current, onSaved, onClose }) {
     e.preventDefault();
     if (busy) return;
     const otp = code.join('');
-    if (otp.length !== OTP_LENGTH) { setError(`Enter the ${OTP_LENGTH}-digit code.`); return; }
+    if (!OTP_RE.test(otp)) { setError(`Enter the ${OTP_LENGTH}-digit code.`); return; }
     setBusy(true);
     try {
       const profile = await traveller.verifyContactOtp(contact, otp);
       onSaved(profile);
       onClose();
     } catch (err) {
-      setError(err.fieldErrors?.otp ? 'That code is wrong or has expired. Check it or ask for a new one.' : err.message);
+      if (err.fieldErrors?.otp) setError('That code is wrong or has expired. Check it or ask for a new one.');
+      else failed(err, 'We could not check the code. Please try again.');
       setBusy(false);
     }
   };
 
   const title = isEmail ? 'Change email address' : current ? 'Change mobile number' : 'Add mobile number';
+  const otpComplete = OTP_RE.test(code.join(''));
   return (
     <Modal title={title} onClose={onClose}>
-      {step === 'enter' ? (
-        <form className="auth-form" onSubmit={send} noValidate>
-          <p className="modal-text">We’ll send a one-time code to confirm it.{current ? ` Your current ${isEmail ? 'email' : 'number'} stays until then.` : ''}</p>
-          {isEmail ? (
-            <TextField label="New email address" type="email" inputMode="email" autoComplete="email" placeholder="you@example.com"
-              value={value} onChange={(e) => { setValue(e.target.value); setError(''); }} error={error} autoFocus />
-          ) : (
-            <TextField label="Mobile number (+91)" type="tel" inputMode="numeric" autoComplete="tel-national" placeholder="98765 43210" maxLength={14}
-              value={value} onChange={(e) => { setValue(e.target.value.replace(/[^\d\s]/g, '')); setError(''); }} error={error} autoFocus />
-          )}
+      {step === 'confirm' ? (
+        <form className="auth-form" onSubmit={sendStepUp} noValidate>
+          {notice && <p className="modal-text" role="status">{notice}</p>}
+          <p className="modal-text">First, confirm it’s you. We’ll send a {OTP_LENGTH}-digit code to the email address or mobile number already verified on your account.</p>
+          {error && <p className="field-error" role="alert">{error}</p>}
           <div className="modal-actions">
             <button type="button" className="btn btn-outline" onClick={onClose}>Cancel</button>
             <button type="submit" className="btn btn-dark" disabled={busy} aria-busy={busy}>{busy ? 'Sending…' : 'Send code'}</button>
           </div>
         </form>
+      ) : step === 'confirm-code' ? (
+        <form className="auth-form" onSubmit={verifyStepUp} noValidate>
+          <p className="modal-text">We sent a code to your current <strong>{sentTo}</strong> to confirm it’s you. Enter it below.</p>
+          <OtpInput key={codeKey} value={code} onChange={(next) => { setCode(next); setError(''); }} invalid={Boolean(error)} />
+          {error && <p className="field-error auth-center" role="alert">{error}</p>}
+          <p className="muted-xs auth-center">
+            {resendIn > 0 ? `You can ask for a new code in ${resendIn}s.` : (
+              <button type="button" className="auth-link" onClick={sendStepUp} disabled={busy}>Send a new code</button>
+            )}
+          </p>
+          <div className="modal-actions">
+            <button type="button" className="btn btn-outline" onClick={onClose}>Cancel</button>
+            <button type="submit" className="btn btn-dark" disabled={busy || !otpComplete} aria-busy={busy}>{busy ? 'Checking…' : 'Continue'}</button>
+          </div>
+        </form>
+      ) : step === 'enter' ? (
+        <form className="auth-form" onSubmit={send} noValidate>
+          <p className="modal-text">We’ll send a one-time code to confirm it.{current ? ` Your current ${isEmail ? 'email' : 'number'} stays until then.` : ''}</p>
+          {isEmail ? (
+            <TextField label="New email address" type="email" inputMode="email" autoComplete="email" placeholder="you@example.com" maxLength={EMAIL_MAX}
+              value={value} onChange={(e) => { setValue(e.target.value.trim()); setError(''); }} error={error} autoFocus />
+          ) : (
+            <TextField label="Mobile number (+91)" {...MOBILE_INPUT_PROPS} placeholder="9876543210"
+              value={value} onChange={(e) => { setValue(sanitizeMobileInput(e.target.value)); setError(''); }}
+              error={error || (value.length === 10 ? mobileFieldError(value) : '')} autoFocus />
+          )}
+          <div className="modal-actions">
+            <button type="button" className="btn btn-outline" onClick={onClose}>Cancel</button>
+            <button type="submit" className="btn btn-dark" disabled={busy || Boolean(valueError)} aria-busy={busy}>{busy ? 'Sending…' : 'Send code'}</button>
+          </div>
+        </form>
       ) : (
         <form className="auth-form" onSubmit={verify} noValidate>
           <p className="modal-text">Enter the {OTP_LENGTH}-digit code sent to <strong>{sentTo}</strong>.</p>
-          <OtpInput value={code} onChange={(next) => { setCode(next); setError(''); }} invalid={Boolean(error)} />
+          <OtpInput key={codeKey} value={code} onChange={(next) => { setCode(next); setError(''); }} invalid={Boolean(error)} />
           {error && <p className="field-error auth-center" role="alert">{error}</p>}
           <div className="modal-actions">
             <button type="button" className="btn btn-outline" onClick={() => { setStep('enter'); setError(''); }}>Back</button>
-            <button type="submit" className="btn btn-dark" disabled={busy} aria-busy={busy}>{busy ? 'Checking…' : 'Confirm'}</button>
+            <button type="submit" className="btn btn-dark" disabled={busy || !otpComplete} aria-busy={busy}>{busy ? 'Checking…' : 'Confirm'}</button>
           </div>
         </form>
       )}
@@ -143,7 +249,15 @@ export function MyProfileSection({ profile, photoSrc, displayName, onChange, onS
     if (saving) return;
     const next = {};
     if (!profile.firstName.trim()) next.firstName = 'Enter your first name.';
+    else if (!isValidPersonName(profile.firstName)) next.firstName = NAME_ERROR;
+    if (profile.middleName?.trim() && !isValidPersonName(profile.middleName)) next.middleName = NAME_ERROR;
     if (!profile.lastName.trim()) next.lastName = 'Enter your last name.';
+    else if (!isValidPersonName(profile.lastName)) next.lastName = NAME_ERROR;
+    if (profile.dob && !isPastOrToday(profile.dob)) next.dob = 'Date of birth can’t be in the future.';
+    ['cityOfResidence', 'state'].forEach((key) => {
+      const v = String(profile[key] ?? '').trim();
+      if (v && !/^[\p{L}\p{M}][\p{L}\p{M} .'-]{0,79}$/u.test(v)) next[key] = 'Use letters, spaces, . \' or - only.';
+    });
     setErrors(next);
     setFormError('');
     if (Object.keys(next).length) { revealFirstError(formRef.current); return; }
@@ -220,7 +334,7 @@ export function MyProfileSection({ profile, photoSrc, displayName, onChange, onS
               <TextField label="Middle name" value={profile.middleName} onChange={change('middleName')} error={errors.middleName} autoComplete="additional-name" placeholder="Jordan" maxLength={60} />
               <TextField label="Last name" value={profile.lastName} onChange={change('lastName')} error={errors.lastName} autoComplete="family-name" placeholder="Morgan" maxLength={60} />
               <SelectField label="Gender" value={profile.gender} onChange={change('gender')} options={opts(genderOptions)} error={errors.gender} />
-              <TextField label="Date of birth" type="date" value={profile.dob} onChange={change('dob')} error={errors.dob} autoComplete="bday" max={today} />
+              <TextField label="Date of birth" type="date" value={profile.dob} onChange={change('dob')} error={errors.dob} autoComplete="bday" max={today} min="1900-01-01" />
               <SelectField label="Nationality" value={profile.nationality} onChange={change('nationality')} options={opts(nationalityOptions)} error={errors.nationality} />
               <SelectField label="Marital status" value={profile.maritalStatus} onChange={change('maritalStatus')} options={opts(maritalStatusOptions)} error={errors.maritalStatus} />
               <TextField label="City of residence" value={profile.cityOfResidence} onChange={change('cityOfResidence')} error={errors.cityOfResidence} autoComplete="address-level2" placeholder="Mumbai" maxLength={80} />

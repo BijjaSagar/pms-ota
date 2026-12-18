@@ -122,3 +122,11 @@
   .rp-page *::before,
   .rp-page *::after { scroll-behavior: auto !important; transition: none !important; animation: none !important; }
 }
+
+/* Live report preview */
+.rp-result-table { display: grid; gap: 12px; min-width: 0; }
+.rp-table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 14px; background: #fff; }
+.rp-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.rp-table th, .rp-table td { padding: 9px 12px; text-align: left; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.rp-table th { font-size: 12px; font-weight: 700; color: var(--muted); background: var(--bg); }
+.rp-table tbody tr:last-child td { border-bottom: 0; }

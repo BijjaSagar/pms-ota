@@ -1,10 +1,10 @@
 // Hotel details — TriponX stay-page layout, with pms-ota's data and features
 // (room selection -> booking context -> /checkout, lightbox, OpenStreetMap, reviews, policies,
-// capacity warning, rooms left, wishlist).
+// capacity warning, wishlist).
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { ExternalLink } from 'lucide-react';
-import { ArrowRight, ChatIcon, HeartIcon, InfoIcon, ShareIcon } from '../components/Icons.jsx';
+import { HeartIcon, InfoIcon, ShareIcon } from '../components/Icons.jsx';
 import { AmenityIcon } from '../components/hotels/AmenityIcon.jsx';
 import { Gallery } from '../components/hotels/Gallery.jsx';
 import { ReviewList } from '../components/hotels/ReviewList.jsx';
@@ -31,7 +31,7 @@ export default function HotelDetailsPage() {
   const navigate = useNavigate();
   const { search, selectedHotel, selectedRoom, selectRoom } = useBooking();
   const { isSaved, toggleWishlist } = useWishlist();
-  // Approved partner properties (from the API) and the demo hotels.
+  // Approved partner properties (from the API).
   const { getHotelBySlug, ready } = useCatalogue();
   const [shared, setShared] = useState(false);
   const [allAmenities, setAllAmenities] = useState(false);
@@ -91,7 +91,7 @@ export default function HotelDetailsPage() {
   const hasMap = typeof lat === 'number' && typeof lng === 'number';
   const bbox = hasMap ? `${lng - 0.01},${lat - 0.01},${lng + 0.01},${lat + 0.01}` : '';
   const hasReviews = hotel.reviewCount > 0;
-  // Approved properties send key amenities and category groups; demo hotels a short flat list.
+  // Approved properties send key amenities and category groups.
   const popularAmenities = (hotel.popularAmenities ?? hotel.amenities).slice(0, POPULAR_SHOWN);
   const amenityGroups = hotel.amenityGroups ?? [{ category: 'Amenities', items: hotel.amenities }];
   const amenityTotal = hotel.amenities.length;
@@ -130,7 +130,7 @@ export default function HotelDetailsPage() {
     ['Guest rating', hasReviews ? `${hotel.rating.toFixed(1)} / 5` : 'New · no reviews yet'],
     ['Location', hotel.distance],
   ].filter(([, value]) => value);
-  const goodToKnow = [policies.cancellation, policies.children, policies.pets, 'All major cards accepted. This demo simulates payment.']
+  const goodToKnow = [policies.cancellation, policies.children, policies.pets]
     .filter(Boolean);
 
   return (
@@ -279,7 +279,10 @@ export default function HotelDetailsPage() {
             <p className="label-muted">{activeRoom.name}</p>
             <p className="price-xl">{formatCurrency(price.total)}</p>
             <p className="muted-sm mb-18">
-              Total for {nightsText} · <s>{formatCurrency(Math.ceil((activeRoom.pricePerNight * 1.1) / 5) * 5)}</s> {formatCurrency(activeRoom.pricePerNight)} / night
+              Total for {nightsText} ·{' '}
+              {/* Struck-through only for a real discount from the API. */}
+              {hotel.propertyDiscountRate > 0 && price.propertyDiscount > 0 ? <><s>{formatCurrency(activeRoom.pricePerNight)}</s>{' '}</> : null}
+              {formatCurrency(hotel.propertyDiscountRate > 0 && price.propertyDiscount > 0 ? Math.round(activeRoom.pricePerNight * (1 - hotel.propertyDiscountRate)) : activeRoom.pricePerNight)} / night
             </p>
             <div className="date-box">
               <div><p className="mini-label">CHECK-IN</p><p className="date-v">{formatDate(search.checkIn, 'short')}</p></div>
@@ -289,7 +292,7 @@ export default function HotelDetailsPage() {
             {guestsOverCapacity && (
               <p className="hd-warn">{activeRoom.name} sleeps up to {activeRoom.maxGuests} guests. Select a larger room for {search.guests}.</p>
             )}
-            <p className="hd-avail"><span>{activeRoom.bed} · up to {activeRoom.maxGuests} guests</span><strong>{activeRoom.remaining} {activeRoom.remaining === 1 ? 'room' : 'rooms'} left</strong></p>
+            <p className="hd-avail"><span>{activeRoom.bed} · up to {activeRoom.maxGuests} guests</span></p>
             <div className="breakdown">
               <div><span>{formatCurrency(price.nightlyRate)} × {nightsText}{price.rooms > 1 ? ` × ${price.rooms} rooms` : ''}</span><strong>{formatCurrency(price.roomTotal)}</strong></div>
               {price.propertyDiscount > 0 && <div><span>Property discount ({pct(hotel.propertyDiscountRate)})</span><strong className="good">−{formatCurrency(price.propertyDiscount)}</strong></div>}
@@ -306,11 +309,6 @@ export default function HotelDetailsPage() {
               <p className="ct-title">{activeRoom.refundable ? 'Free cancellation available' : 'Non-refundable rate'}</p>
               <p className="muted-sm">{policies.cancellation}</p>
             </div>
-          </div>
-          <div className="ask-card">
-            <span className="ask-icon"><ChatIcon size={18} color="#3B5D70" /></span>
-            <div className="grow"><p className="text-sm"><strong>Concierge support</strong></p><p className="muted-xs">Before and during your stay</p></div>
-            <a href="/#concierge" className="icon-btn" aria-label="Contact concierge"><ArrowRight size={16} width={2} /></a>
           </div>
         </aside>
       </div>

@@ -1,6 +1,6 @@
 // Hotels list: pms-ota data and features (search, every filter, sorting, URL params, wishlist),
 // in TriponX's own results layout (glass filter cards, horizontal result cards, map, compare tray).
-import { CheckCircle2, Clock3, Clock9, CircleDollarSign, Heart, Images, SearchX, SlidersHorizontal, Sparkles } from 'lucide-react';
+import { AlertCircle, CheckCircle2, Heart, Images, SearchX, SlidersHorizontal, Sparkles } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { FilterPanel } from '../components/hotels/FilterPanel.jsx';
@@ -10,9 +10,8 @@ import { Stars } from '../components/ui/Badge.jsx';
 import { useBooking } from '../lib/context/useBooking.js';
 import { useWishlist } from '../lib/context/useWishlist.js';
 import { useCatalogue } from '../lib/context/useCatalogue.js';
-import { destinations } from '../lib/data/hotels.js';
 import { PRICE_MAX } from '../components/hotels/FilterPanel.jsx';
-import { formatDate, nightsBetween } from '../lib/utils/date.js';
+import { formatDate, nightsBetween, sanitizeSearch } from '../lib/utils/date.js';
 import { formatCurrency } from '../lib/utils/pricing.js';
 import '../styles/hotels.css';
 
@@ -35,18 +34,6 @@ const SORTS = [
   ['rating', 'Guest rating'],
 ];
 
-// Same booking highlights and card pricing rules as pms-ota's HotelCard.
-function bookingHighlights(hotel) {
-  switch (Number(hotel.id.replace('hotel-', '')) % 3) {
-    case 1: return [{ label: 'Guaranteed early check-in', Icon: Clock3 }];
-    case 2: return [{ label: 'Guaranteed late checkout', Icon: Clock9 }];
-    default: return [{ label: 'Book with ₹0 payment', Icon: CircleDollarSign }, { label: 'Guaranteed early check-in', Icon: Clock3 }];
-  }
-}
-const cardPrice = (hotel) => ({
-  originalPrice: Math.ceil((hotel.pricePerNight * 1.1) / 5) * 5,
-  taxesAndFees: Math.round(hotel.pricePerNight * 0.05),
-});
 const ratingWord = (r) => (r >= 4.8 ? 'Exceptional' : 'Excellent');
 
 // Decorative map positions (top px, left %), one per result slot.
@@ -56,8 +43,10 @@ export default function HotelsPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const { search, updateSearch } = useBooking();
   const { isSaved, toggleWishlist } = useWishlist();
-  // Approved partner properties (from the API) first, then the demo hotels.
-  const { hotels } = useCatalogue();
+  // Approved partner properties (from the API).
+  const { hotels, ready, error: catalogueError, refresh } = useCatalogue();
+  // Cities that really have stays, for the "no stays here yet" suggestions.
+  const cities = useMemo(() => [...new Set(hotels.map((h) => h.location?.city).filter(Boolean))].slice(0, 8), [hotels]);
   const [filters, setFilters] = useState(() => {
     const type = searchParams.get('type');
     return type ? { ...defaultFilters, propertyTypes: [type] } : defaultFilters;
@@ -67,15 +56,17 @@ export default function HotelsPage() {
   const [compare, setCompare] = useState([]);
   const [active, setActive] = useState(null);
 
-  const query = useMemo(() => ({
+  // URL params are user input: validate dates and clamp counts, falling back to the stored search / defaults.
+  const query = useMemo(() => sanitizeSearch({
     destination: searchParams.get('destination') ?? '',
-    checkIn: searchParams.get('checkIn') ?? search.checkIn,
-    checkOut: searchParams.get('checkOut') ?? search.checkOut,
-    guests: Number(searchParams.get('guests') ?? search.guests),
-    rooms: Number(searchParams.get('rooms') ?? search.rooms),
-    adults: Number(searchParams.get('adults') ?? search.adults),
-    kids: Number(searchParams.get('kids') ?? search.kids),
-  }), [searchParams, search.checkIn, search.checkOut, search.guests, search.rooms, search.adults, search.kids]);
+    checkIn: searchParams.get('checkIn'),
+    checkOut: searchParams.get('checkOut'),
+    rooms: searchParams.get('rooms'),
+    adults: searchParams.get('adults'),
+    kids: searchParams.get('kids'),
+  }, {
+    checkIn: search.checkIn, checkOut: search.checkOut, rooms: search.rooms, adults: search.adults, kids: search.kids,
+  }), [searchParams, search.checkIn, search.checkOut, search.rooms, search.adults, search.kids]);
 
 
   useEffect(() => { updateSearch(query); }, [query, updateSearch]);
@@ -126,9 +117,7 @@ export default function HotelsPage() {
         case 'price-asc': return a.pricePerNight - b.pricePerNight;
         case 'price-desc': return b.pricePerNight - a.pricePerNight;
         case 'rating': return b.rating - a.rating;
-        // Real (approved) properties first, then the demo hotels.
-        default: return Number(Boolean(b.isPartnerProperty)) - Number(Boolean(a.isPartnerProperty)) ||
-          Number(b.featured) - Number(a.featured) || b.rating - a.rating;
+        default: return Number(b.featured) - Number(a.featured) || b.rating - a.rating;
       }
     });
   }, [hotels, filters, query.destination, sort]);
@@ -206,18 +195,35 @@ export default function HotelsPage() {
           </aside>
 
           <section aria-label="Results" className="listings">
-            {results.length === 0 && (
+            {!ready && hotels.length === 0 && (
+              <div className="card empty-state" role="status">
+                <p className="h-card">Loading stays…</p>
+              </div>
+            )}
+
+            {ready && catalogueError && hotels.length === 0 && (
+              <div className="card empty-state" role="alert">
+                <span className="empty-icon"><AlertCircle size={22} /></span>
+                <p className="h-card">We couldn’t load stays right now</p>
+                <p className="muted-sm mb-16">{catalogueError}</p>
+                <button type="button" className="btn btn-primary btn-sm" onClick={refresh}>Try again</button>
+              </div>
+            )}
+
+            {ready && !(catalogueError && hotels.length === 0) && results.length === 0 && (
               <div className="card empty-state">
                 <span className="empty-icon"><SearchX size={22} /></span>
                 {place && !hotels.some((h) => [h.name, h.location.city, h.location.region, h.location.country].join(' ').toLowerCase().includes(place.toLowerCase())) ? (
                   <>
                     <p className="h-card">No TriponX stays in {place} yet</p>
-                    <p className="muted-sm mb-16">We're adding new places soon. Until then, try one of our destinations:</p>
-                    <div className="row-gap-10 wrap justify-center mb-16">
-                      {destinations.map((d) => (
-                        <button key={d.city} type="button" className="btn btn-outline btn-sm" onClick={() => handleDestinationChange(d.city)}>{d.city}</button>
-                      ))}
-                    </div>
+                    <p className="muted-sm mb-16">We're adding new places soon.{cities.length ? ' Until then, try one of these:' : ''}</p>
+                    {cities.length > 0 && (
+                      <div className="row-gap-10 wrap justify-center mb-16">
+                        {cities.map((city) => (
+                          <button key={city} type="button" className="btn btn-outline btn-sm" onClick={() => handleDestinationChange(city)}>{city}</button>
+                        ))}
+                      </div>
+                    )}
                   </>
                 ) : (
                   <>
@@ -234,7 +240,6 @@ export default function HotelsPage() {
 
             {results.map((hotel, i) => {
               const saved = isSaved(hotel.id);
-              const price = cardPrice(hotel);
               const refundable = hotel.rooms.some((r) => r.refundable);
               return (
                 <article key={hotel.id} className={`result-card hcard-in ${active === hotel.id ? 'is-hover' : ''}`}
@@ -274,9 +279,6 @@ export default function HotelsPage() {
                     <div className="tag-row">{hotel.tags.map((t) => <span key={t} className="tag">{t}</span>)}</div>
                     <div className="result-foot">
                       <div className="col-gap-4">
-                        {bookingHighlights(hotel).map(({ label, Icon }) => (
-                          <span key={label} className="cancel-ok"><Icon size={14} aria-hidden="true" />{label}</span>
-                        ))}
                         {refundable && <span className="cancel-ok"><CheckCircle2 size={14} aria-hidden="true" />Free cancellation on some rooms</span>}
                         <label className="compare-check">
                           <input type="checkbox" checked={compare.includes(hotel.id)} onChange={() => toggleCompare(hotel.id)}
@@ -285,9 +287,9 @@ export default function HotelsPage() {
                       </div>
                       <div className="row-gap-16 center">
                         <div className="text-right">
-                          <p className="result-was">{formatCurrency(price.originalPrice)}</p>
+                          <p className="muted-xs">from</p>
                           <p className="price-lg">{formatCurrency(hotel.pricePerNight)}</p>
-                          <p className="muted-xs">+ {formatCurrency(price.taxesAndFees)} taxes &amp; fees · per night</p>
+                          <p className="muted-xs">per night · taxes &amp; fees shown before you pay</p>
                         </div>
                         <Link to={`/hotels/${hotel.slug}`} className="btn btn-primary">View rooms</Link>
                       </div>

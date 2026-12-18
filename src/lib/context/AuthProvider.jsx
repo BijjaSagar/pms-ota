@@ -16,6 +16,10 @@ export const PARTNER_PATH = '/list-property';
 export const isPartnerPath = (pathname = '') => pathname === PARTNER_PATH || pathname.startsWith(PARTNER_PATH + '/');
 
 // Email is compared case-insensitively; phone by its digits only (Indian numbers, without +91).
+/** The API refused a contact change because the "confirm it's you" step is missing or has expired. */
+export const isStepUpRequired = (error) => error?.status === 403 && [error?.body?.error, error?.body?.code, error?.body?.message]
+  .some((v) => typeof v === 'string' && /step_up_required/i.test(v));
+
 export function normalizeIdentifier(method, value) {
   const v = String(value ?? '').trim();
   return method === 'phone' ? v.replace(/\D/g, '').slice(-10) : v.toLowerCase();
@@ -112,7 +116,13 @@ function AuthProvider({ children }) {
     if (restoring.current[which]) return;
     restoring.current[which] = true;
     const found = await (which === 'partner' ? restorePartner() : restoreTraveller());
-    if (which === 'partner') setPartnerUser(found); else setGuestUser(found);
+    if (which === 'partner') setPartnerUser(found);
+    else {
+      setGuestUser(found);
+      // No session to restore (expired, revoked, signed out elsewhere): drop the booking details this browser
+      // still holds, exactly as a sign-out would.
+      if (!found) announceTravellerSignedOut();
+    }
     setReady((r) => ({ ...r, [which]: true }));
     restoring.current[which] = false;
   }, []);
@@ -153,7 +163,14 @@ function AuthProvider({ children }) {
       ...(contact.mobile ? { mobileCountryCode: '+91', mobile: contact.mobile } : { email: contact.email }),
     })),
     verifySignup: async (email, otp) => signedInTraveller(await publicApi.post('/auth/signup/verify-email', { email, otp })),
-    /** Add or change the email / mobile on the signed-in account (two steps, code each time). */
+    /**
+     * Step-up before a contact change: a code goes to the account's CURRENT verified email / mobile
+     * -> { message, channel, destination, expiresInSeconds, resendAfterSeconds }. Verifying it
+     * -> { stepUpExpiresInSeconds } unlocks the contact-change calls below for that long (this session only).
+     */
+    requestContactStepUp: () => travellerApi.post('/me/contact/step-up/request', {}),
+    verifyContactStepUp: (otp) => travellerApi.post('/me/contact/step-up/verify', { otp }),
+    /** Add or change the email / mobile on the signed-in account (two steps, code each time). 403 step_up_required without step-up. */
     requestContactOtp: (contact) => travellerApi.post('/me/contact/otp/request',
       contact.mobile ? { mobileCountryCode: '+91', mobile: contact.mobile } : { email: contact.email }),
     verifyContactOtp: async (contact, otp) => {
@@ -180,10 +197,15 @@ function AuthProvider({ children }) {
 
   const partner = useMemo(() => ({
     signup: ({ fullName, email, password, confirmPassword }) => publicApi.post('/partner/auth/signup', { fullName, email, password, confirmPassword }),
-    verifySignup: async (email, otp) => signedInPartner(await publicApi.post('/partner/auth/signup/verify', { email, otp })),
+    // signupId comes from the signup response; it binds the code to that sign-up attempt.
+    verifySignup: async (email, otp, signupId) => signedInPartner(await publicApi.post('/partner/auth/signup/verify', {
+      email, otp, ...(signupId ? { signupId } : {}),
+    })),
     login: (email, password) => publicApi.post('/partner/auth/login', { email, password }), // -> { challengeId, destination, … }
     verifyLogin: async (challengeId, otp) => signedInPartner(await publicApi.post('/partner/auth/login/verify', { challengeId, otp })),
-    resendOtp: (purpose, { email, challengeId }) => publicApi.post('/partner/auth/otp/resend', purpose === 'login' ? { purpose, challengeId } : { purpose, email }),
+    resendOtp: (purpose, { email, challengeId, signupId }) => publicApi.post('/partner/auth/otp/resend', purpose === 'login'
+      ? { purpose, challengeId }
+      : { purpose, email, ...(purpose === 'signup' && signupId ? { signupId } : {}) }),
     forgotPassword: (email) => publicApi.post('/partner/auth/password/forgot', { email }),
     verifyResetOtp: (email, otp) => publicApi.post('/partner/auth/password/verify-otp', { email, otp }), // -> { resetToken }
     resetPassword: (resetToken, password, confirmPassword) => publicApi.post('/partner/auth/password/reset', { resetToken, password, confirmPassword }),

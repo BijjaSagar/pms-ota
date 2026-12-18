@@ -15,11 +15,11 @@ import {
   IDENTITY_PROOF_OPTIONS, MEAL_OPTIONS, PHOTO_TAG_OPTIONS, POLICY_CATEGORIES, POLICY_CONDITIONAL_FIELDS,
   POLICY_TIME_OPTIONS, POLICY_YES_NO_OPTIONS, PROPERTY_INFO_SECTIONS, PROPERTY_RATINGS, ROOM_AMENITY_ITEMS,
   ROOM_CATEGORIES, ROOM_SIZE_UNITS, ROOM_TYPE_OPTIONS, ROOM_VIEW_OPTIONS, validateAmenitiesInfo, validateBasicInfo,
-  validateLocationInfo, validatePhotosInfo, validatePoliciesInfo, validateRoomsInfo, MOBILE_LENGTH, PROPERTY_NAME_MAX,
+  validateLocationInfo, validatePhotosInfo, validatePoliciesInfo, validateRoomsInfo, PROPERTY_NAME_MAX,
   mobileError, sanitizeMobile,
 } from '../../lib/data/partner.js';
 import {
-  IMAGE_ACCEPT, IMAGE_MAX_BYTES, IMAGE_TYPES, VIDEO_ACCEPT, VIDEO_MAX_BYTES, amenitiesFromApi, basicFromApi, deleteMedia,
+  IMAGE_ACCEPT, IMAGE_MAX_BYTES, IMAGE_TYPES, VIDEO_ACCEPT, videoFileProblem, amenitiesFromApi, basicFromApi, deleteMedia,
   deleteRoom, formErrors, locationFromApi, photosFromApi, policiesFromApi, requestContactOtp, roomFromApi, sameEmail,
   sameMobile, saveAmenities, saveBasic, saveLocation, savePolicies, saveRoom, setCover, setImageTag as saveImageTag,
   uploadImage, uploadVideo, usePrivateUrl, verifyContactOtp,
@@ -543,15 +543,8 @@ export function PropertyInfoPage({ property, onPropertyChange }) {
 
   // Mobile never holds more than 10 characters. A pasted "+91 98765 43210" keeps its 10 digits
   // (a plain maxLength would cut it to "+91 98765 ").
-  const onMobileChange = (event) => {
-    const raw = event.target.value;
-    if (raw.length <= MOBILE_LENGTH) { setValue('mobile', raw); return; }
-    const pastedNumber = sanitizeMobile(raw);
-    const looksLikeFullNumber = /^\+?[\d\s()-]+$/.test(raw) && raw.replace(/\D/g, '').length > MOBILE_LENGTH;
-    setValue('mobile', looksLikeFullNumber && pastedNumber.length === MOBILE_LENGTH && raw.replace(/\D/g, '').length <= MOBILE_LENGTH + 3
-      ? pastedNumber
-      : raw.slice(0, MOBILE_LENGTH));
-  };
+  // Digits only (shared rule): a pasted +91 / 0 prefix is dropped, never more than 10 digits.
+  const onMobileChange = (event) => setValue('mobile', sanitizeMobile(event.target.value));
 
   const setLocationValue = (key, value) => {
     // Typing wins over a pin lookup still in flight (its result would overwrite what was just typed).
@@ -982,6 +975,10 @@ export function PropertyInfoPage({ property, onPropertyChange }) {
       setInfo(basicFromApi(next.basic, user));
       setBasicComplete(true);
       goToSection('location');
+      // A listed property: a new name or star rating waits for TriponX review.
+      if (next.pendingChanges?.some((change) => change.section === 'BASIC_DETAILS')) {
+        setNotice({ kind: 'success', text: 'Sent for review. Guests see the new name or star rating once TriponX approves it.' });
+      }
     });
   };
 
@@ -993,9 +990,13 @@ export function PropertyInfoPage({ property, onPropertyChange }) {
       revealFirstError();
       return;
     }
-    save(() => saveLocation(propertyId, locationInfo), setLocationErrors, () => {
+    save(() => saveLocation(propertyId, locationInfo), setLocationErrors, (next) => {
       setLocationComplete(true);
       goToSection('amenities');
+      // A listed property: a new address or map pin waits for TriponX review.
+      if (next.pendingChanges?.some((change) => change.section === 'LOCATION')) {
+        setNotice({ kind: 'success', text: 'Sent for review. Guests see the new address once TriponX approves it.' });
+      }
     });
   };
 
@@ -1134,7 +1135,7 @@ export function PropertyInfoPage({ property, onPropertyChange }) {
     event.target.value = '';
     if (!files.length) return;
     uploadAll(files, {
-      accepts: (file) => file.type.startsWith('video/') && file.size <= VIDEO_MAX_BYTES,
+      accepts: (file) => !videoFileProblem(file), // mp4 / mov / webm up to 100 MB, as in Photos & Videos
       upload: (file) => uploadVideo(propertyId, file),
       setBusy: setVideoBusy,
       rule: 'Only MP4, MOV or WebM videos up to 100 MB were added.',
@@ -1374,7 +1375,7 @@ export function PropertyInfoPage({ property, onPropertyChange }) {
                   <TextField
                     label="Pincode"
                     value={locationInfo.pincode}
-                    onChange={setLocation('pincode')}
+                    onChange={(event) => setLocationValue('pincode', event.target.value.replace(/\D/g, '').slice(0, 6))}
                     error={locationErrors.pincode}
                     inputMode="numeric"
                     maxLength={6}
@@ -2005,12 +2006,16 @@ export function PropertyInfoPage({ property, onPropertyChange }) {
                     verified={info.emailVerified}
                     onVerify={() => openVerify('email')}
                     autoComplete="email"
+                    maxLength={254}
                     placeholder="reservations@yourhotel.com"
                   />
                   <VerifiedField
                     field="mobile"
                     label="Mobile no."
                     type="tel"
+                    inputMode="numeric"
+                    maxLength={10}
+                    pattern="[6-9][0-9]{9}"
                     value={info.mobile}
                     onChange={onMobileChange}
                     error={errors.mobile}
@@ -2019,7 +2024,7 @@ export function PropertyInfoPage({ property, onPropertyChange }) {
                     autoComplete="tel-national"
                     placeholder="10-digit mobile number"
                   />
-                  <TextField label="Landline no. (optional)" type="tel" value={info.landline} maxLength={25} onChange={set('landline')} error={errors.landline} autoComplete="tel" placeholder="Include area code" />
+                  <TextField label="Landline no. (optional)" type="tel" value={info.landline} maxLength={25} onChange={(event) => setValue('landline', event.target.value.replace(/[^\d+\s()-]/g, ''))} error={errors.landline} autoComplete="tel" placeholder="Include area code" />
                 </div>
                 <p className="pi-hint"><Info size={16} aria-hidden="true" />These details are shared with guests on your property page after approval.</p>
               </SectionCard>

@@ -1,6 +1,5 @@
 // Public hotel catalogue: approved Partner Hub properties (GET /hotels). No sign-in needed.
-// The API sends hotels in the same shape as the demo hotels (lib/data/hotels.js); only the
-// photo fields are API paths, turned into full URLs here.
+// Photo fields arrive as API paths and are turned into full URLs here.
 import { API_BASE, publicApi } from './client.js';
 
 const toUrl = (path) => (path ? `${API_BASE}${path}` : null);

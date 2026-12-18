@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Info, RefreshCw } from 'lucide-react';
+import { Clock3, Info, RefreshCw } from 'lucide-react';
 import { getInformation, getProperty } from '../../lib/api/properties.js';
 import { AuthLoading } from '../auth/RequireAuth.jsx';
 import { showFromTop } from '../../lib/utils/showFromTop.js';
@@ -25,6 +25,7 @@ import '../../styles/partner-rules-policies.css';
 import '../../styles/partner-content-score.css';
 import '../../styles/partner-financial-bank-details.css';
 import '../../styles/partner-property-settings.css';
+import '../../styles/partner-pending-changes.css';
 
 const show = (value) => {
   if (value === undefined || value === null) return '—';
@@ -78,7 +79,10 @@ export function PropertyInformation({ property: summary }) {
       <header className="pii-head">
         <div>
           <h1 className="pii-title">Property Information</h1>
-          <p className="pii-sub">{show(information?.details.displayName || property.basic?.propertyName || property.propertyName)} · manage every part of this listing.</p>
+          <p className="pii-sub">
+            {show(information?.details.displayName || property.basic?.propertyName || property.propertyName)} · manage every part of this listing.
+            {information?.pendingChanges?.length ? <span className="pii-review-badge"><Clock3 size={12} aria-hidden="true" />Changes under review</span> : null}
+          </p>
         </div>
       </header>
 

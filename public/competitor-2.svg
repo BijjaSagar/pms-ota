@@ -1,9 +1,0 @@
-﻿<svg xmlns='http://www.w3.org/2000/svg' width='320' height='220' viewBox='0 0 320 220' role='img' aria-label='Competitor hotel 2'>
-  <defs><linearGradient id='g2' x1='0' x2='1' y1='0' y2='1'><stop offset='0%' stop-color='#edf5f2'/><stop offset='100%' stop-color='#d7e7df'/></linearGradient></defs>
-  <rect width='320' height='220' rx='18' fill='url(#g2)'/>
-  <rect x='34' y='44' width='252' height='132' rx='12' fill='#f8fbfa' stroke='#bfd4c9'/>
-  <g fill='none' stroke='#6f8f82' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'>
-    <path d='M78 156V96l82-38 82 38v60'/><path d='M112 156v-24h28v24M180 156v-24h28v24'/><path d='M66 156h188'/>
-  </g>
-  <text x='160' y='196' text-anchor='middle' font-family='Arial,sans-serif' font-size='16' fill='#5f7f73'>Hotel 2</text>
-</svg>

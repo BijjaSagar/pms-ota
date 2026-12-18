@@ -1,36 +1,27 @@
 // Ported from pms-ota/src/components/hotels/HotelCard.tsx — same props and behaviour, TriponX styling.
-import { CircleDollarSign, Clock3, Clock9, Heart, Image, MapPin, Video } from 'lucide-react';
+import { CheckCircle2, Coffee, Heart, Image, MapPin, Star } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { useWishlist } from '../../lib/context/useWishlist.js';
 import { formatCurrency } from '../../lib/utils/pricing.js';
 import { Badge, Stars } from '../ui/Badge.jsx';
 import '../../styles/hotels.css';
 
-function getBookingHighlights(hotel) {
-  const hotelNumber = Number(hotel.id.replace('hotel-', ''));
-  switch (hotelNumber % 3) {
-    case 1:
-      return [{ label: 'Guaranteed early check-in', Icon: Clock3 }];
-    case 2:
-      return [{ label: 'Guaranteed late checkout', Icon: Clock9 }];
-    default:
-      return [
-        { label: 'Book with ₹0 payment', Icon: CircleDollarSign },
-        { label: 'Guaranteed early check-in', Icon: Clock3 },
-      ];
-  }
-}
-
-function getCardPrice(hotel) {
-  const originalPrice = Math.ceil((hotel.pricePerNight * 1.1) / 5) * 5;
-  const taxesAndFees = Math.round(hotel.pricePerNight * 0.05);
-  return { originalPrice, taxesAndFees };
+/** Highlights only from real listing data (ratings from verified reviews, room flags from the API). */
+const TOP_RATED_MIN_REVIEWS = 3;
+function getHighlights(hotel) {
+  const rooms = hotel.rooms ?? [];
+  const items = [];
+  if (hotel.reviewCount >= TOP_RATED_MIN_REVIEWS && hotel.rating >= 4.5) items.push({ label: 'Top rated by guests', Icon: Star });
+  if (rooms.some((room) => room.refundable)) items.push({ label: 'Free cancellation on some rooms', Icon: CheckCircle2 });
+  if (rooms.some((room) => room.breakfast)) items.push({ label: 'Breakfast available', Icon: Coffee });
+  return items;
 }
 
 export function HotelCard({ hotel, className = '', style }) {
   const { isSaved, toggleWishlist } = useWishlist();
   const saved = isSaved(hotel.id);
-  const price = getCardPrice(hotel);
+  const highlights = getHighlights(hotel);
+  const photoCount = hotel.images?.length ?? 0;
 
   return (
     <article style={style} className={`hcard ${className}`}>
@@ -52,7 +43,7 @@ export function HotelCard({ hotel, className = '', style }) {
         </div>
         <Link to={`/hotels/${hotel.slug}/photos`} onClick={(e) => e.stopPropagation()} className="hcard-media-link"
           aria-label={`View photos and videos for ${hotel.name}`}>
-          <Image size={14} aria-hidden="true" />10 photos<span className="hcard-dot">·</span><Video size={14} aria-hidden="true" />9 videos
+          <Image size={14} aria-hidden="true" />{photoCount} {photoCount === 1 ? 'photo' : 'photos'}
         </Link>
       </div>
 
@@ -64,11 +55,13 @@ export function HotelCard({ hotel, className = '', style }) {
         <Link to={`/hotels/${hotel.slug}`} className="hcard-name-link">
           <h3 className="hcard-name">{hotel.name}</h3>
         </Link>
-        <div className="hcard-highlights">
-          {getBookingHighlights(hotel).map(({ label, Icon }) => (
-            <p key={label}><Icon size={14} aria-hidden="true" />{label}</p>
-          ))}
-        </div>
+        {highlights.length > 0 && (
+          <div className="hcard-highlights">
+            {highlights.map(({ label, Icon }) => (
+              <p key={label}><Icon size={14} aria-hidden="true" />{label}</p>
+            ))}
+          </div>
+        )}
 
         <div className="hcard-foot">
           <p className="hcard-rating">
@@ -82,10 +75,9 @@ export function HotelCard({ hotel, className = '', style }) {
             )}
           </p>
           <div className="hcard-price">
-            <p className="hcard-was">{formatCurrency(price.originalPrice)}</p>
+            <p className="muted-xs">from</p>
             <p className="hcard-now">{formatCurrency(hotel.pricePerNight)}</p>
-            <p className="muted-xs">+ {formatCurrency(price.taxesAndFees)} taxes &amp; fees</p>
-            <p className="muted-xs">Per Night</p>
+            <p className="muted-xs">Per Night · plus taxes &amp; fees</p>
           </div>
         </div>
       </div>

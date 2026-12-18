@@ -28,7 +28,7 @@ export const addPropertyCompetitor = (propertyId, payload) =>
   partnerApi.post(`${partnerBase(propertyId)}/competitors`, payload);
 
 export const removePropertyCompetitor = (propertyId, competitorId) =>
-  partnerApi.delete(
+  partnerApi.del(
     `${partnerBase(propertyId)}/competitors/${encodeURIComponent(competitorId)}`,
   );
 

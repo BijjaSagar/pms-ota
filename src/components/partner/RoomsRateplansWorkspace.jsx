@@ -6,7 +6,7 @@ import {
   BED_TYPE_OPTIONS, MEAL_OPTIONS, ROOM_AMENITY_ITEMS, ROOM_SIZE_UNITS, ROOM_TYPE_OPTIONS, ROOM_VIEW_OPTIONS, masterLabel,
 } from '../../lib/data/partner.js';
 import {
-  createRatePlan, deleteRatePlan, deleteRoom, loadMasters, saveRoomFull, setRoomStatus, updateRatePlan,
+  createRatePlan, deleteRatePlan, deleteRoom, getProperty, loadMasters, saveRoomAmenities, saveRoomFull, setRoomStatus, updateRatePlan,
 } from '../../lib/api/properties.js';
 
 // Rooms & Rateplans of a property, all saved on the server: rooms (with beds,
@@ -328,8 +328,22 @@ export default function RoomsRateplansWorkspace({ property, onPropertyChange }) 
   const saveAmenities = async () => {
     const room = detailRoom;
     if (!room) return;
+    // Only the answers that changed, through the amenities endpoint: re-sending the whole room from this
+    // (possibly stale) snapshot could undo edits made elsewhere.
+    const saved = roomForm(room).amenities;
+    const answers = ROOM_AMENITY_ITEMS
+      .filter((item) => (amenitiesForm[item.id] ?? 'no') !== (saved[item.id] ?? 'no'))
+      .map((item) => ({ code: item.id, available: amenitiesForm[item.id] === 'yes' }));
+    if (!answers.length) {
+      setNotice({ kind: 'success', text: 'Nothing has changed.' });
+      close();
+      return;
+    }
     try {
-      await run('amenities', () => saveRoomFull(propertyId, room.id, roomBody({ ...roomForm(room), amenities: amenitiesForm })), `Amenities updated for ${room.roomName}.`);
+      await run('amenities', async () => {
+        await saveRoomAmenities(propertyId, room.id, answers);
+        return getProperty(propertyId); // the amenities call answers with the amenity view, not the property
+      }, `Amenities updated for ${room.roomName}.`);
       close();
     } catch { /* the notice says what went wrong */ }
   };

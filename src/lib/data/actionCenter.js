@@ -1,71 +1,38 @@
-export const ACTION_CATEGORIES = [
-  {
-    id: 'listing-quality',
-    title: 'Improve Listing Quality to Drive Visibility and Traffic',
-    summary: 'Complete documentation that builds trust with corporate guests.',
-    tasks: [
-      {
-        id: 'gst-invoices',
-        title: 'Upload GST invoices for Corporate Bookings',
-        description: 'Upload invoices with GST details for 3 of your corporate bookings.',
-        priority: 'High',
-        actionLabel: 'Upload Now',
-        action: 'bookings-gst',
-      },
-    ],
-  },
-  {
-    id: 'promotion-impact',
-    title: 'Maximize Promotion Impact to Drive More Bookings for Your Property',
-    summary: 'Use targeted discounts to convert more booking intent into reservations.',
-    tasks: [
-      {
-        id: 'coupon-discounts',
-        title: 'Offer Coupon Discounts to Improve Conversion',
-        description: '9.5 Lakh+ customers use discount coupons to book on MMT and Goibibo every month. Try the same!',
-        priority: 'Medium',
-        actionLabel: 'Offer Now',
-        action: 'margin-offers',
-      },
-    ],
-  },
-];
-
+// Partner Hub > Action Center. Tasks are worked out live (components/partner/ActionCenter.jsx) from the
+// property's content score (GET …/information/content-score) and today's bookings (GET …/bookings);
+// only the explanatory copy lives here.
 export const ACTION_FAQS = [
   {
     id: 'what-is',
-    question: 'What is Action Centre?',
-    paragraphs: ['An informational FAQ section explaining the purpose of the Action Center.'],
+    question: 'What is the Action Center?',
+    paragraphs: ['A list of things to fix or do for the property you last opened, worked out from your live TriponX data.'],
     points: [],
   },
   {
     id: 'how-works',
-    question: 'How does the Action Centre work?',
+    question: 'How does the Action Center work?',
     paragraphs: [
-      "The Action Center analyzes the property's performance over the last 30 days and identifies areas requiring attention.",
-      'It recommends customized tasks such as:',
+      'Each time you open it or click Refresh, it reads your property’s content score and today’s bookings and lists:',
     ],
     points: [
-      'Running special discounts.',
-      'Improving content score.',
-      'Setting up hourly rooms.',
-      'Improving property visibility.',
-      'Enhancing the guest booking experience.',
+      'Listing details that are missing or incomplete (photos, amenities, property details, policies).',
+      'Guests due to check in or check out today.',
+      'Bookings still waiting for payment.',
     ],
-    note: 'The recommendations are based on data-backed insights comparing the property performance with competitors.',
+    note: 'Priority follows how much a gap costs your content score: bigger gaps are marked High.',
   },
   {
     id: 'act-on-all',
-    question: 'Do I need to act upon all the tasks highlighted in the Action Centre?',
+    question: 'Do I need to act upon all the tasks?',
     paragraphs: [
-      'The platform recommends completing all tasks, including low-priority tasks. However, high-priority tasks should be addressed immediately because they can have a significant impact on business performance.',
+      'Completing every task keeps your listing complete and your guests looked after. Start with the High priority ones.',
     ],
     points: [],
   },
   {
     id: 'status-refresh',
-    question: 'Why is there no change in the status of the tasks I already acted upon?',
-    paragraphs: ['The platform mentions that task status updates can take up to 24 hours to refresh.'],
+    question: 'When does a task disappear?',
+    paragraphs: ['As soon as the underlying data changes: click Refresh after you fix something and the task is re-checked.'],
     points: [],
   },
 ];

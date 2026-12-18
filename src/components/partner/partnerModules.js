@@ -2,7 +2,7 @@
 // `to`      — a built page; without it the module opens the "Coming soon" page (/list-property/module/<id>).
 // `hrefFor` — builds a link from the current route (Home/Bookings point at the open property's views).
 // `also`    — extra paths that keep the module highlighted (property pages belong to Home).
-// Modules are static placeholders for now; each one gets its real page one by one.
+// `note`    — why a module is not available yet (shown on the "Coming soon" page).
 import {
   BedDouble,
   Building2,
@@ -18,7 +18,8 @@ import {
 import { PARTNER_PATHS, currentPropertyId, moduleSoonPath, propertyDetailsPath, propertyOverviewPath } from './paths.js';
 
 export const MORE_MODULES = [
-  { id: 'margin-offers', label: 'Margin Offers', to: PARTNER_PATHS.marginOffers },
+  // No offers / promotions backend yet: opens the "Coming soon" page.
+  { id: 'margin-offers', label: 'Margin Offers', note: 'Creating promotional offers for your property is not available on TriponX yet.' },
   { id: 'reports', label: 'Reports', to: PARTNER_PATHS.reports },
   { id: 'action-center', label: 'Action Center', to: PARTNER_PATHS.actionCenter },
 ].map((m) => ({ ...m, href: m.to ?? moduleSoonPath(m.id), soon: !m.to }));

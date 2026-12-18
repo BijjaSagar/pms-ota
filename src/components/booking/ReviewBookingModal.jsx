@@ -170,6 +170,7 @@ export function ReviewBookingModal({ booking, onClose, onSubmitted }) {
             onChange={(e) => setFeedback(e.target.value)}
             style={{ padding: '8px 10px', borderRadius: 8, border: '1px solid var(--line, #d5ddd8)', resize: 'vertical' }}
           />
+          <small style={{ color: 'var(--muted)' }}>{feedback.length} / 2000 characters</small>
         </label>
 
         <div className="modal-actions">

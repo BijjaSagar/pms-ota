@@ -1,7 +1,7 @@
 // Partner Hub > a property > Bookings: every booking made for the property on TriponX (from the API),
 // with arrivals / in-house / 30-day numbers, search & filters, payment details, the hotelier voucher,
 // and the stay actions: Check in, Check out, Mark no-show, Cancel (the server decides what is allowed).
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useSearchParams } from 'react-router-dom';
 import {
@@ -52,6 +52,8 @@ const ACTIONS = {
   'no-show': { label: 'No-show', Icon: UserX, confirm: 'Mark this booking as a no-show? The guest did not arrive.' },
   cancel: { label: 'Cancel', Icon: CircleX, confirm: 'Cancel this booking? The guest will see it as cancelled.', reason: true },
 };
+/** Only actions this screen knows how to show (a newer server may send others). */
+const knownActions = (booking) => (Array.isArray(booking?.actions) ? booking.actions : []).filter((a) => Object.hasOwn(ACTIONS, a));
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 /** Days from the hotel's today to the check-in day (0 = arriving today). */
@@ -144,9 +146,9 @@ function BookingRow({ booking, onPaymentDetails, onVoucher, onAction, busy }) {
       </td>
       <td data-label="Status">
         <Status status={booking.status} />
-        {booking.actions.length > 0 && (
+        {knownActions(booking).length > 0 && (
           <div className="bk-row-actions bk-stay-actions">
-            {booking.actions.map((action) => {
+            {knownActions(booking).map((action) => {
               const { label, Icon } = ACTIONS[action];
               return (
                 <button key={action} type="button" className={`bk-pay-btn bk-act-btn ${action === 'cancel' || action === 'no-show' ? 'is-danger' : ''}`}
@@ -308,6 +310,7 @@ function PaymentModal({ booking, property, onClose }) {
 
 function VoucherDrawer({ booking, property, onClose }) {
   const [pdfBusy, setPdfBusy] = useState(false);
+  const [pdfError, setPdfError] = useState('');
 
   useEffect(() => {
     const previousOverflow = document.body.style.overflow;
@@ -326,8 +329,11 @@ function VoucherDrawer({ booking, property, onClose }) {
   const voucher = buildVoucher(booking, property);
   const savePdf = async () => {
     setPdfBusy(true);
+    setPdfError('');
     try {
       await downloadVoucherPdf(booking, property);
+    } catch {
+      setPdfError('We could not create the PDF. Please try again.');
     } finally {
       setPdfBusy(false);
     }
@@ -354,6 +360,7 @@ function VoucherDrawer({ booking, property, onClose }) {
             <Download size={14} aria-hidden="true" />{pdfBusy ? 'Preparing…' : 'PDF'}
           </button>
         </div>
+        {pdfError ? <p className="field-error" role="alert">{pdfError}</p> : null}
 
         <div className="bk-voucher-drawer-body">
           <div className="bk-hvoucher">
@@ -446,12 +453,9 @@ function VoucherDrawer({ booking, property, onClose }) {
                 <div><dt>Property taxes</dt><dd>{inr(voucher.propertyTaxes)}</dd></div>
                 <div><dt>Service charges</dt><dd>{inr(voucher.serviceCharges)}</dd></div>
                 <div className="is-group"><dt>a) Property gross charges</dt><dd>{inr(voucher.propertyGrossCharges)}</dd></div>
-                <div><dt>TriponX commission</dt><dd>{inr(voucher.commission)}</dd></div>
-                <div><dt>GST on commission</dt><dd>{inr(voucher.gstOnCommission)}</dd></div>
-                <div className="is-group"><dt>b) TriponX commission (incl GST)</dt><dd>{inr(voucher.commissionInclGst)}</dd></div>
-                <div><dt>TCS (payable to property)</dt><dd>{inr(voucher.tcs)}</dd></div>
-                <div><dt>TDS (payable to property)</dt><dd>{inr(voucher.tds)}</dd></div>
-                <div className="is-total"><dt>Payable to property</dt><dd>{inr(voucher.payableToProperty)}</dd></div>
+                <div><dt>b) TriponX commission (service fee)</dt><dd>− {inr(voucher.commission)}</dd></div>
+                <div><dt>c) TDS withheld (0.1% of sale value excl. GST &amp; service fee, u/s 194-O)</dt><dd>− {inr(voucher.tds)}</dd></div>
+                <div className="is-total"><dt>Payable to property (gross − b − c)</dt><dd>{inr(voucher.payableToProperty)}</dd></div>
               </dl>
             </section>
 
@@ -534,15 +538,23 @@ export function PropertyBookings({ property }) {
   const [acting, setActing] = useState(false);
   const [actionError, setActionError] = useState('');
 
+  // Only the newest request may update the list (switching property, refresh after an action …).
+  const loadRequestRef = useRef(0);
   const load = useCallback(async () => {
+    const requestId = ++loadRequestRef.current;
     setLoadError('');
     try {
-      setData(await listPropertyBookings(property.id));
+      const next = await listPropertyBookings(property.id);
+      if (requestId === loadRequestRef.current) setData(next);
     } catch (problem) {
-      setLoadError(problem.message);
+      if (requestId === loadRequestRef.current) setLoadError(problem.message);
     }
   }, [property.id]);
-  useEffect(() => { setData(null); load(); }, [load]);
+  useEffect(() => {
+    setData(null);
+    load();
+    return () => { loadRequestRef.current += 1; };
+  }, [load]);
 
   // Each booking with its day offset from the hotel's today (0 = arriving today).
   const all = useMemo(() => {

@@ -25,4 +25,4 @@ export const showMetric = (value, money = false) => (value === null ? '–' : (m
 export const pendingSections = (p) => PROPERTY_INFO_SECTIONS.filter((s) => !p.completedSections.includes(s.id));
 export const contentScore = (p) => Math.round(((PROPERTY_INFO_SECTIONS.length - pendingSections(p).length) / PROPERTY_INFO_SECTIONS.length) * 100);
 
-export const nameOf = (p) => p.propertyName ?? `New ${p.typeLabel.toLowerCase()}`;
+export const nameOf = (p) => p?.propertyName || p?.basic?.propertyName || `New ${String(p?.typeLabel ?? 'property').toLowerCase()}`;

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { Download, Info, QrCode, RefreshCw } from 'lucide-react';
 import { currentPropertyId } from './paths.js';
@@ -93,18 +93,26 @@ export function PropertyRatingsReviews({ property }) {
   const [replyBusy, setReplyBusy] = useState(false);
   const [replyError, setReplyError] = useState('');
   const [pdfBusy, setPdfBusy] = useState(false);
+  const [pdfError, setPdfError] = useState('');
+  // Only the newest load may update the screen (switching property, Refresh, after a reply …).
+  const loadRequestRef = useRef(0);
+  useEffect(() => () => { loadRequestRef.current += 1; }, []); // unmounted: ignore late answers
 
   const load = useCallback(async () => {
     if (!id) return;
+    const requestId = ++loadRequestRef.current;
+    const stale = () => requestId !== loadRequestRef.current;
     setLoading(true);
     setLoadError('');
     try {
       const payload = await getPropertyReviews(id);
+      if (stale()) return;
       setData(payload);
     } catch (problem) {
+      if (stale()) return;
       setLoadError(problem?.message || 'Could not load ratings and reviews.');
     } finally {
-      setLoading(false);
+      if (!stale()) setLoading(false);
     }
   }, [id]);
 
@@ -226,6 +234,7 @@ export function PropertyRatingsReviews({ property }) {
 
   const convertToPdf = async () => {
     setPdfBusy(true);
+    setPdfError('');
     try {
       let qrDataUrl = '';
       try {
@@ -241,6 +250,8 @@ export function PropertyRatingsReviews({ property }) {
         reviews: filteredReviews,
         qrDataUrl,
       });
+    } catch {
+      setPdfError('We could not create the PDF. Please try again.');
     } finally {
       setPdfBusy(false);
     }
@@ -289,6 +300,9 @@ export function PropertyRatingsReviews({ property }) {
         </div>
       </header>
 
+      {pdfError && (
+        <div className="pi-notice is-error" role="alert"><span>{pdfError}</span></div>
+      )}
       {loadError && (
         <div className="pi-notice is-error" role="alert">
           <span>{loadError}</span>

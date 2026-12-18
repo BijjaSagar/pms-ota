@@ -8,7 +8,8 @@ import {
 } from '../data/partner.js';
 
 const API_PREFIX = /^\/api\/v1/;
-const base = (id) => `/partner/properties/${id}`;
+const enc = (segment) => encodeURIComponent(String(segment));
+const base = (id) => `/partner/properties/${enc(id)}`;
 const text = (v) => (v == null ? '' : String(v));
 const yesNo = (v) => (v === true ? 'yes' : v === false ? 'no' : '');
 const optional = (v) => { const t = String(v ?? '').trim(); return t || undefined; };
@@ -32,8 +33,19 @@ export const listProperties = (account) => partnerApi.get('/partner/properties')
 });
 export const createProperty = (type) => partnerApi.post('/partner/properties', { type });
 export const getProperty = (id) => partnerApi.get(base(id));
-export const deleteProperty = (id) => partnerApi.del(base(id));
+export const deleteProperty = (id) => partnerApi.del(base(id)).then((result) => {
+  // Keep the cached list in step, so moving between modules doesn't flash the deleted property back.
+  if (listCache.items) listCache = { ...listCache, items: listCache.items.filter((p) => p.id !== id) };
+  return result;
+});
 export const submitProperty = (id) => partnerApi.post(`${base(id)}/submit`);
+
+// ---------- core changes of a listed property (sent for TriponX review) ----------
+// On a LIVE / DEACTIVATED property a new name, type, star rating or address is not saved at once: the save answers
+// with `pendingChanges` ([{ id, section: 'BASIC_DETAILS' | 'LOCATION', proposed, previous, createdAt }]) and guests
+// keep seeing the approved details until TriponX approves.
+export const listChangeRequests = (id) => partnerApi.get(`${base(id)}/change-requests`);
+export const withdrawChangeRequest = (id, changeId) => partnerApi.del(`${base(id)}/change-requests/${enc(changeId)}`);
 
 // ---------- Property Information (works on listed properties too) ----------
 const info = (id) => `${base(id)}/information`;
@@ -43,10 +55,10 @@ export const saveInformationContacts = (id, body) => partnerApi.put(`${info(id)}
 export const saveInformationReach = (id, body) => partnerApi.put(`${info(id)}/reach`, body);
 export const getAmenities = (id) => partnerApi.get(`${info(id)}/amenities`);
 export const saveAmenityAnswers = (id, answers) => partnerApi.put(`${info(id)}/amenities`, { answers });
-export const saveRoomAmenities = (id, roomId, answers) => partnerApi.put(`${info(id)}/rooms/${roomId}/amenities`, { answers });
+export const saveRoomAmenities = (id, roomId, answers) => partnerApi.put(`${info(id)}/rooms/${enc(roomId)}/amenities`, { answers });
 export const createRestaurant = (id, body) => partnerApi.post(`${info(id)}/restaurants`, body);
-export const updateRestaurant = (id, restaurantId, body) => partnerApi.put(`${info(id)}/restaurants/${restaurantId}`, body);
-export const deleteRestaurant = (id, restaurantId) => partnerApi.del(`${info(id)}/restaurants/${restaurantId}`);
+export const updateRestaurant = (id, restaurantId, body) => partnerApi.put(`${info(id)}/restaurants/${enc(restaurantId)}`, body);
+export const deleteRestaurant = (id, restaurantId) => partnerApi.del(`${info(id)}/restaurants/${enc(restaurantId)}`);
 // ---------- rules & policies (each call answers with the whole Rules view) ----------
 export const getRules = (id) => partnerApi.get(`${info(id)}/rules`);
 export const saveGracePeriod = (id, body) => partnerApi.put(`${info(id)}/rules/grace-period`, body);
@@ -54,20 +66,20 @@ export const savePropertyRules = (id, body) => partnerApi.put(`${info(id)}/rules
 export const saveChildAge = (id, body) => partnerApi.put(`${info(id)}/rules/child-age`, body);
 export const savePostBooking = (id, body) => partnerApi.put(`${info(id)}/rules/post-booking`, body);
 export const createCancellationPolicy = (id, body) => partnerApi.post(`${info(id)}/cancellation-policies`, body);
-export const updateCancellationPolicy = (id, policyId, body) => partnerApi.put(`${info(id)}/cancellation-policies/${policyId}`, body);
-export const setCancellationPolicyActive = (id, policyId, active) => partnerApi.patch(`${info(id)}/cancellation-policies/${policyId}/status`, { active });
-export const setDefaultCancellationPolicy = (id, policyId) => partnerApi.put(`${info(id)}/cancellation-policies/${policyId}/default`, {});
-export const deleteCancellationPolicy = (id, policyId) => partnerApi.del(`${info(id)}/cancellation-policies/${policyId}`);
+export const updateCancellationPolicy = (id, policyId, body) => partnerApi.put(`${info(id)}/cancellation-policies/${enc(policyId)}`, body);
+export const setCancellationPolicyActive = (id, policyId, active) => partnerApi.patch(`${info(id)}/cancellation-policies/${enc(policyId)}/status`, { active });
+export const setDefaultCancellationPolicy = (id, policyId) => partnerApi.put(`${info(id)}/cancellation-policies/${enc(policyId)}/default`, {});
+export const deleteCancellationPolicy = (id, policyId) => partnerApi.del(`${info(id)}/cancellation-policies/${enc(policyId)}`);
 export const createNotice = (id, body) => partnerApi.post(`${info(id)}/notices`, body);
-export const updateNotice = (id, noticeId, body) => partnerApi.put(`${info(id)}/notices/${noticeId}`, body);
-export const setNoticeActive = (id, noticeId, active) => partnerApi.patch(`${info(id)}/notices/${noticeId}/status`, { active });
-export const deleteNotice = (id, noticeId) => partnerApi.del(`${info(id)}/notices/${noticeId}`);
+export const updateNotice = (id, noticeId, body) => partnerApi.put(`${info(id)}/notices/${enc(noticeId)}`, body);
+export const setNoticeActive = (id, noticeId, active) => partnerApi.patch(`${info(id)}/notices/${enc(noticeId)}/status`, { active });
+export const deleteNotice = (id, noticeId) => partnerApi.del(`${info(id)}/notices/${enc(noticeId)}`);
 export const getContentScore = (id) => partnerApi.get(`${info(id)}/content-score`);
 export const getInclusions = (id) => partnerApi.get(`${info(id)}/inclusions`);
-export const addPlanInclusion = (id, planId, body) => partnerApi.post(`${info(id)}/rate-plans/${planId}/inclusions`, body);
-export const setPlanInclusions = (id, planId, codes) => partnerApi.put(`${info(id)}/rate-plans/${planId}/inclusions`, { codes });
-export const updatePlanInclusion = (id, rowId, body) => partnerApi.patch(`${info(id)}/plan-inclusions/${rowId}`, body);
-export const deletePlanInclusion = (id, rowId) => partnerApi.del(`${info(id)}/plan-inclusions/${rowId}`);
+export const addPlanInclusion = (id, planId, body) => partnerApi.post(`${info(id)}/rate-plans/${enc(planId)}/inclusions`, body);
+export const setPlanInclusions = (id, planId, codes) => partnerApi.put(`${info(id)}/rate-plans/${enc(planId)}/inclusions`, { codes });
+export const updatePlanInclusion = (id, rowId, body) => partnerApi.patch(`${info(id)}/plan-inclusions/${enc(rowId)}`, body);
+export const deletePlanInclusion = (id, rowId) => partnerApi.del(`${info(id)}/plan-inclusions/${enc(rowId)}`);
 export const reportLocation = (id, message) => partnerApi.post(`${info(id)}/location-reports`, { message });
 
 // ---------- contact verification ----------
@@ -166,18 +178,18 @@ export function saveRoom(id, roomId, info) {
     // Only the room amenities this room provides.
     amenities: providedCodes(ROOM_AMENITY_ITEMS.map((item) => [item.id, info.amenities?.[item.id]])),
   };
-  return roomId ? partnerApi.put(`${base(id)}/rooms/${roomId}`, body) : partnerApi.post(`${base(id)}/rooms`, body);
+  return roomId ? partnerApi.put(`${base(id)}/rooms/${enc(roomId)}`, body) : partnerApi.post(`${base(id)}/rooms`, body);
 }
-export const deleteRoom = (id, roomId) => partnerApi.del(`${base(id)}/rooms/${roomId}`);
+export const deleteRoom = (id, roomId) => partnerApi.del(`${base(id)}/rooms/${enc(roomId)}`);
 
 /** Rooms & Rateplans: the full room body (beds, occupancy, charges) -> property detail. */
 export const saveRoomFull = (id, roomId, body) => (roomId
-  ? partnerApi.put(`${base(id)}/rooms/${roomId}`, body)
+  ? partnerApi.put(`${base(id)}/rooms/${enc(roomId)}`, body)
   : partnerApi.post(`${base(id)}/rooms`, body));
-export const setRoomStatus = (id, roomId, active) => partnerApi.put(`${base(id)}/rooms/${roomId}/status`, { active });
-export const createRatePlan = (id, roomId, body) => partnerApi.post(`${base(id)}/rooms/${roomId}/rate-plans`, body);
-export const updateRatePlan = (id, roomId, planId, body) => partnerApi.patch(`${base(id)}/rooms/${roomId}/rate-plans/${planId}`, body);
-export const deleteRatePlan = (id, roomId, planId) => partnerApi.del(`${base(id)}/rooms/${roomId}/rate-plans/${planId}`);
+export const setRoomStatus = (id, roomId, active) => partnerApi.put(`${base(id)}/rooms/${enc(roomId)}/status`, { active });
+export const createRatePlan = (id, roomId, body) => partnerApi.post(`${base(id)}/rooms/${enc(roomId)}/rate-plans`, body);
+export const updateRatePlan = (id, roomId, planId, body) => partnerApi.patch(`${base(id)}/rooms/${enc(roomId)}/rate-plans/${enc(planId)}`, body);
+export const deleteRatePlan = (id, roomId, planId) => partnerApi.del(`${base(id)}/rooms/${enc(roomId)}/rate-plans/${enc(planId)}`);
 
 // ---------- photos & videos (saved as they are added) ----------
 const mediaFromApi = (m) => ({ ...m, tag: m.tag ?? '', width: m.width ?? 0, height: m.height ?? 0 });
@@ -193,10 +205,30 @@ export function photosFromApi(p) {
 
 export const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 export const IMAGE_ACCEPT = IMAGE_TYPES.join(',');
-export const VIDEO_ACCEPT = 'video/mp4,video/quicktime,video/webm';
-export const DOCUMENT_ACCEPT = `application/pdf,${IMAGE_ACCEPT}`;
+export const VIDEO_TYPES = ['video/mp4', 'video/quicktime', 'video/webm'];
+export const VIDEO_ACCEPT = VIDEO_TYPES.join(',');
+// Legal / bank documents: PDF, JPG or PNG only.
+export const DOCUMENT_TYPES = ['application/pdf', 'image/jpeg', 'image/png'];
+export const DOCUMENT_ACCEPT = [...DOCUMENT_TYPES, '.pdf', '.jpg', '.jpeg', '.png'].join(',');
 export const IMAGE_MAX_BYTES = 10 * 1024 * 1024;
 export const VIDEO_MAX_BYTES = 100 * 1024 * 1024;
+export const DOCUMENT_MAX_BYTES = 10 * 1024 * 1024;
+
+const DOCUMENT_EXT = /\.(pdf|jpe?g|png)$/i;
+/** '' when the file can be uploaded as a document, else what is wrong with it. */
+export function documentFileProblem(file) {
+  if (!file) return 'Choose a file.';
+  if (!DOCUMENT_TYPES.includes(file.type) || !DOCUMENT_EXT.test(file.name ?? '')) return 'Upload a PDF, JPG or PNG file.';
+  if (!file.size) return 'That file is empty.';
+  if (file.size > DOCUMENT_MAX_BYTES) return 'The document must be 10 MB or smaller.';
+  return '';
+}
+/** '' when the file is an mp4 / mov / webm video within the size cap. */
+export function videoFileProblem(file) {
+  if (!file || !VIDEO_TYPES.includes(file.type)) return 'Upload an MP4, MOV or WebM video.';
+  if (file.size > VIDEO_MAX_BYTES) return 'Videos can be up to 100 MB.';
+  return '';
+}
 
 function formWith(file, fields = {}) {
   const form = new FormData();
@@ -206,11 +238,11 @@ function formWith(file, fields = {}) {
 }
 export const uploadImage = (id, file, use) => partnerApi.post(`${base(id)}/images`, undefined, { form: formWith(file, { use }) });
 export const uploadVideo = (id, file) => partnerApi.post(`${base(id)}/videos`, undefined, { form: formWith(file) });
-export const setImageTag = (id, mediaId, tag) => partnerApi.patch(`${base(id)}/media/${mediaId}`, { tag });
+export const setImageTag = (id, mediaId, tag) => partnerApi.patch(`${base(id)}/media/${enc(mediaId)}`, { tag });
 export const setCover = (id, mediaId) => partnerApi.put(`${base(id)}/cover`, { mediaId });
-export const deleteMedia = (id, mediaId) => partnerApi.del(`${base(id)}/media/${mediaId}`);
+export const deleteMedia = (id, mediaId) => partnerApi.del(`${base(id)}/media/${enc(mediaId)}`);
 /** Tag, caption, roomTypeId / restaurantId (null unlinks). */
-export const updateMedia = (id, mediaId, body) => partnerApi.patch(`${base(id)}/media/${mediaId}`, body);
+export const updateMedia = (id, mediaId, body) => partnerApi.patch(`${base(id)}/media/${enc(mediaId)}`, body);
 export const reorderMedia = (id, ids) => partnerApi.put(`${base(id)}/media-order`, { ids });
 
 // ---------- policies ----------
@@ -260,18 +292,47 @@ export const savePropertyPreferences = (id, body) => partnerApi.put(`${settingsP
 export const requestSettingsCode = (id, purpose) => partnerApi.post(`${settingsPath(id)}/code`, { purpose });
 // Answers { token, settings }: the token is shown only this once.
 export const createApiToken = (id, body) => partnerApi.post(`${settingsPath(id)}/api-tokens`, body);
-export const revokeApiToken = (id, tokenId) => partnerApi.del(`${settingsPath(id)}/api-tokens/${tokenId}`);
+export const revokeApiToken = (id, tokenId) => partnerApi.del(`${settingsPath(id)}/api-tokens/${enc(tokenId)}`);
 export const setVccPassword = (id, body) => partnerApi.put(`${settingsPath(id)}/vcc-password`, body);
 export const deactivateProperty = (id, reason) => partnerApi.post(`${settingsPath(id)}/deactivate`, reason ? { reason } : {});
 export const reactivateProperty = (id) => partnerApi.post(`${settingsPath(id)}/reactivate`, {});
-export const uploadDocument = (id, type, file) => partnerApi.upload(`${base(id)}/documents/${type}`, formWith(file));
-export const deleteDocument = (id, type) => partnerApi.del(`${base(id)}/documents/${type}`);
+export const uploadDocument = (id, type, file) => partnerApi.upload(`${base(id)}/documents/${enc(type)}`, formWith(file));
+export const deleteDocument = (id, type) => partnerApi.del(`${base(id)}/documents/${enc(type)}`);
 
 // ---------- private files: fetched with the token and shown as blob: URLs ----------
-export async function loadFile(path) {
-  const response = await partnerApi.raw(path.replace(API_PREFIX, ''));
+export async function loadFile(path, { signal } = {}) {
+  const response = await partnerApi.raw(path.replace(API_PREFIX, ''), { signal });
   if (!(response instanceof Response)) throw new Error('This file could not be loaded.');
   return response.blob();
+}
+
+// path -> { url, refs, promise, controller }: every component showing the same file shares one fetch and one
+// blob: URL. The URL is revoked (and an unfinished fetch aborted) when the last user lets go of it.
+const privateCache = new Map();
+
+function acquirePrivateUrl(path) {
+  let entry = privateCache.get(path);
+  if (!entry) {
+    const controller = new AbortController();
+    entry = { url: '', refs: 0, controller, promise: null };
+    entry.promise = loadFile(path, { signal: controller.signal }).then((blob) => {
+      entry.url = URL.createObjectURL(blob);
+      return entry.url;
+    });
+    // A failed fetch is not kept: the next user tries again.
+    entry.promise.catch(() => { if (privateCache.get(path) === entry && !entry.url) privateCache.delete(path); });
+    privateCache.set(path, entry);
+  }
+  entry.refs += 1;
+  return entry;
+}
+
+function releasePrivateUrl(path, entry) {
+  entry.refs -= 1;
+  if (entry.refs > 0) return;
+  if (privateCache.get(path) === entry) privateCache.delete(path);
+  if (entry.url) URL.revokeObjectURL(entry.url);
+  else entry.controller.abort();
 }
 
 /** blob: URL of a private file ('' while loading or when it failed); revoked when no longer used. */
@@ -280,15 +341,11 @@ export function usePrivateUrl(path) {
   useEffect(() => {
     if (!path) return undefined;
     let active = true;
-    let url = '';
-    loadFile(path)
-      .then((blob) => {
-        if (!active) return;
-        url = URL.createObjectURL(blob);
-        setState({ path, url, failed: false });
-      })
-      .catch(() => { if (active) setState({ path, url: '', failed: true }); });
-    return () => { active = false; if (url) URL.revokeObjectURL(url); };
+    const entry = acquirePrivateUrl(path);
+    entry.promise
+      .then((url) => { if (active) setState({ path, url, failed: false }); })
+      .catch((error) => { if (active && error?.name !== 'AbortError') setState({ path, url: '', failed: true }); });
+    return () => { active = false; releasePrivateUrl(path, entry); };
   }, [path]);
   return state.path === path ? state : { path, url: '', failed: false };
 }

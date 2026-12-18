@@ -18,6 +18,8 @@ function PriceChip({ active, onClick, label, price, title }) {
   );
 }
 
+export const SPECIAL_REQUESTS_MAX = 500;
+
 export function ExtrasCard({ addonIds, onToggleAddon, earlyCheckIn, lateCheckOut, onEarly, onLate, nights, guests, arrivalTime, specialRequests, onChange }) {
   const listed = addons.filter((a) => a.inAddonList !== false);
   const early = getAddon(EARLY_CHECK_IN_ID);
@@ -46,8 +48,9 @@ export function ExtrasCard({ addonIds, onToggleAddon, earlyCheckIn, lateCheckOut
       <div className="co-extras-grid">
         <SelectField label="Arriving around" value={arrivalTime} onChange={(e) => onChange('arrivalTime', e.target.value)}
           options={arrivalOptions.map((t) => [t, t])} />
-        <TextField as="textarea" rows={3} label="Note to the hotel" value={specialRequests}
-          onChange={(e) => onChange('specialRequests', e.target.value)} placeholder="e.g. celebrating an anniversary, quiet room please" />
+        <TextField as="textarea" rows={3} label="Note to the hotel" value={specialRequests} maxLength={SPECIAL_REQUESTS_MAX}
+          onChange={(e) => onChange('specialRequests', e.target.value.slice(0, SPECIAL_REQUESTS_MAX))} placeholder="e.g. celebrating an anniversary, quiet room please"
+          hint={`${(specialRequests ?? '').length} / ${SPECIAL_REQUESTS_MAX} characters`} />
       </div>
     </section>
   );
