@@ -14,7 +14,8 @@ const sanitizeFilename = (name) =>
 export const pdfMoney = (value, currency = 'INR') => {
   const code = /^[A-Z]{3}$/.test(String(currency ?? '')) ? String(currency) : 'INR';
   const locale = code === 'INR' ? 'en-IN' : 'en-US';
-  return `${code} ${new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }).format(Number(value) || 0)}`;
+  // Exact amounts (rupees and paise), e.g. INR 6,960.00 / INR 309.60.
+  return `${code} ${new Intl.NumberFormat(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number(value) || 0)}`;
 };
 
 async function loadDoc(title) {

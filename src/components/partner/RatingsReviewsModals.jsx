@@ -114,6 +114,7 @@ export function ReplyModal({ review, busy, error, onClose, onSubmit, onDelete })
             placeholder="Thank the guest and share any action you are taking…"
             onChange={(event) => setText(event.target.value)}
           />
+          <small className="muted-xs">{text.length} / 2000 characters</small>
         </label>
         <div className="rr-modal-actions">
           {review.replied && onDelete && (

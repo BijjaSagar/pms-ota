@@ -3,7 +3,6 @@
 import { Search } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useCatalogue } from '../../lib/context/useCatalogue.js';
-import { amenityFilters, propertyTypeFilters } from '../../lib/data/hotels.js';
 import { formatCurrency } from '../../lib/utils/pricing.js';
 import '../../styles/hotels.css';
 
@@ -52,18 +51,24 @@ function ExpandableCheckRows({ options, selected, onToggle, counts }) {
 }
 
 export function FilterPanel({ filters, onChange, destination, onDestinationChange, className = '' }) {
-  // Counts over the whole catalogue: approved properties and the demo hotels.
+  // Counts over the whole catalogue (approved properties).
   const { hotels } = useCatalogue();
+  // Amenity options: the most common amenities of the stays really listed.
+  const amenityOptions = useMemo(() => {
+    const counts = new Map();
+    hotels.forEach((h) => (h.amenities ?? []).forEach((a) => counts.set(a, (counts.get(a) ?? 0) + 1)));
+    return [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 16).map(([a]) => a);
+  }, [hotels]);
   const { histogram, histMax, amenityCounts, propertyTypes } = useMemo(() => {
     const bars = Array.from({ length: BUCKETS }, (_, i) => hotels.filter((h) => bucketIndex(h.pricePerNight) === i).length);
     return {
       histogram: bars,
       histMax: Math.max(1, ...bars),
-      amenityCounts: Object.fromEntries(amenityFilters.map((a) => [a, hotels.filter((h) => h.amenities.includes(a)).length])),
-      // Demo types, plus the types of approved properties (e.g. "Hotel").
-      propertyTypes: [...new Set([...propertyTypeFilters, ...hotels.map((h) => h.propertyType)])],
+      amenityCounts: Object.fromEntries(amenityOptions.map((a) => [a, hotels.filter((h) => h.amenities.includes(a)).length])),
+      // Only types that really have stays.
+      propertyTypes: [...new Set(hotels.map((h) => h.propertyType).filter(Boolean))],
     };
-  }, [hotels]);
+  }, [hotels, amenityOptions]);
   const toggleIn = (key, value) => {
     const list = filters[key];
     onChange({ ...filters, [key]: list.includes(value) ? list.filter((x) => x !== value) : [...list, value] });
@@ -143,7 +148,7 @@ export function FilterPanel({ filters, onChange, destination, onDestinationChang
 
       <div className="card">
         <h2 className="h-filter">What matters to you</h2>
-        <ExpandableCheckRows options={amenityFilters} selected={filters.amenities} onToggle={(v) => toggleIn('amenities', v)} counts={amenityCounts} />
+        <ExpandableCheckRows options={amenityOptions} selected={filters.amenities} onToggle={(v) => toggleIn('amenities', v)} counts={amenityCounts} />
       </div>
 
       <div className="card">

@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useRef, useState } from 'react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
-import { ArrowRight, BadgePercent, Briefcase, Building2, Check, Headphones, ChevronDown, CreditCard, Heart, Info, Globe, Hotel, House, Lock, LogIn, LogOut, Menu, UserRound, X } from 'lucide-react';
+import { BadgePercent, Briefcase, Building2, Headphones, ChevronDown, CreditCard, Heart, Info, Globe, Hotel, House, Lock, LogIn, LogOut, Menu, UserRound, X } from 'lucide-react';
 import { Logo } from './Icons.jsx';
 import { useWishlist } from '../lib/context/useWishlist.js';
 import { useAuth } from '../lib/context/useAuth.js';
@@ -276,36 +276,20 @@ export function EmptyState({ icon: Icon = Info, title, text, action }) {
 }
 
 // ---------- Footer (pms-ota content, TriponX styling) ----------
+// The old newsletter form is gone: there is no newsletter backend, and "You're subscribed" sent nothing.
 const FOOTER_COLUMNS = [
-  { title: 'Explore', links: [['Udaipur', '/hotels?destination=Udaipur'], ['Goa', '/hotels?destination=Goa'], ['Jaipur', '/hotels?destination=Jaipur'], ['Kerala', '/hotels?destination=Kerala'], ['Rishikesh', '/hotels?destination=Rishikesh']] },
-  { title: 'Company', links: [['Our story', '/#why-triponx'], ['Journal', '/#destinations'], ['Careers', '/#why-triponx'], ['Press', '/#concierge']] },
-  { title: 'Support', links: [['Contact concierge', '/#concierge'], ['Booking help', '/#help-support'], ['Cancellation policy', '/#help-support'], ['Accessibility', '/#help-support']] },
+  { title: 'Explore', links: [['All stays', '/hotels'], ['Offers', '/#offers'], ['Destinations', '/#destinations'], ['Wishlist', '/wishlist']] },
+  { title: 'Company', links: [['Why TriponX', '/#why-triponx'], ['List your property', '/list-property']] },
+  { title: 'Support', links: [['Booking help', '/#help-support'], ['Cancellation policy', '/#help-support'], ['My trips', '/trips']] },
 ];
 
 export function Footer() {
-  const [email, setEmail] = useState('');
-  const [subscribed, setSubscribed] = useState(false);
-  const subscribe = (e) => {
-    e.preventDefault();
-    if (/^\S+@\S+\.\S{2,}$/.test(email.trim())) { setSubscribed(true); setEmail(''); }
-  };
   return (
     <footer className="site-footer">
       <div className="container footer-grid">
         <div className="footer-brand-col">
           <Brand />
           <p className="muted footer-blurb">Curated hotels, villas and stays, booked the calm way.</p>
-          <p className="footer-h">Newsletter</p>
-          <p className="muted-sm">New openings and quiet escapes, once a month.</p>
-          {subscribed ? (
-            <p className="footer-thanks"><Check size={16} />You're subscribed. See you next month.</p>
-          ) : (
-            <form className="footer-news" onSubmit={subscribe}>
-              <label htmlFor="newsletter-email" className="sr-only">Email address</label>
-              <input id="newsletter-email" type="email" placeholder="you@email.com" value={email} onChange={(e) => setEmail(e.target.value)} />
-              <button type="submit" className="btn btn-primary btn-sm" aria-label="Subscribe to newsletter"><ArrowRight size={16} /></button>
-            </form>
-          )}
         </div>
         {FOOTER_COLUMNS.map((col) => (
           <div key={col.title} className="footer-col">
@@ -316,7 +300,7 @@ export function Footer() {
         <div className="footer-bottom span-all">
           <p className="muted-xs">© {new Date().getFullYear()} TriponX. All rights reserved.</p>
           <p className="muted-xs footer-credit">Designed and Developed by <strong>Triounity Technologies</strong></p>
-          <p className="muted-xs footer-secure"><Lock size={12} />Secure payments · GST invoices · 24/7 concierge</p>
+          <p className="muted-xs footer-secure"><Lock size={12} />Secure sign-in · encrypted connection</p>
         </div>
       </div>
     </footer>

@@ -133,7 +133,7 @@ function Properties() {
   const showSummary = view === ACTIVE && shown.length > 0;
 
   const onDelete = async (property) => {
-    const name = property.propertyName ?? `this ${property.typeLabel.toLowerCase()} draft`;
+    const name = property.propertyName ?? `this ${String(property.typeLabel ?? 'property').toLowerCase()} draft`;
     if (!window.confirm(`Delete ${name}? Everything saved in it, with its photos and documents, will be removed.`)) return;
     setDeleting(property.id);
     setError('');

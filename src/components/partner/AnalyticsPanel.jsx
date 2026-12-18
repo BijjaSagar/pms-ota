@@ -1,7 +1,8 @@
 import { Download } from 'lucide-react';
-import { formatAnalyticsValue } from '../../lib/data/analytics.js';
+import { formatAnalyticsValue, isMissingFigure } from '../../lib/data/analytics.js';
 
 const compactValue = (sectionId, value) => {
+  if (isMissingFigure(value)) return 'N/A';
   const num = Number(value) || 0;
   if (sectionId === 'revenue') {
     return num >= 1000 ? `INR ${(num / 1000).toFixed(1)}k` : `INR ${Math.round(num)}`;
@@ -25,6 +26,11 @@ function WeeklyChart({ model }) {
         <div>
           <h3>Our Property vs Competitor Avg</h3>
           <p>Live {model.section.label.toLowerCase()} trend compared against the peer average.</p>
+          {model.insufficientCompetitorData ? (
+            <p className="an-insufficient" role="note">
+              Insufficient data: competitor figures are shown once at least {model.competitorMeta?.minCohort ?? 5} comparable properties are available.
+            </p>
+          ) : null}
         </div>
         <div className="an-legend" aria-label="Chart legend">
           <span>

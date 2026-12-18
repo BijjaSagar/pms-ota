@@ -13,7 +13,7 @@ export const savePropertyReviewReply = (propertyId, reviewId, replyText) =>
   );
 
 export const deletePropertyReviewReply = (propertyId, reviewId) =>
-  partnerApi.delete(
+  partnerApi.del(
     `${partnerBase(propertyId)}/${encodeURIComponent(reviewId)}/reply`,
   );
 

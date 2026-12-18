@@ -31,10 +31,11 @@ export function Gallery({ images, name, photosLink, variant = 'grid' }) {
       if (event.key === 'ArrowLeft') previous();
     };
     document.addEventListener('keydown', handleKey);
+    const previousOverflow = document.body.style.overflow; // another dialog may already have locked scrolling
     document.body.style.overflow = 'hidden';
     return () => {
       document.removeEventListener('keydown', handleKey);
-      document.body.style.overflow = '';
+      document.body.style.overflow = previousOverflow;
     };
   }, [isOpen, close, next, previous]);
 

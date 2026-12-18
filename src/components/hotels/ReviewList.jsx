@@ -2,13 +2,6 @@
 import { Star } from 'lucide-react';
 import '../../styles/hotel-details.css';
 
-const FALLBACK_ASPECTS = [
-  { label: 'Location', score: 4.9 },
-  { label: 'Cleanliness', score: 5.0 },
-  { label: 'Service', score: 4.9 },
-  { label: 'Value', score: 4.7 },
-];
-
 const ratingWord = (r) =>
   r >= 4.8 ? 'Exceptional' : r >= 4.5 ? 'Excellent' : r >= 3.5 ? 'Very Good' : 'Good';
 
@@ -22,10 +15,10 @@ export function ReviewList({ reviews, rating, reviewCount, aspectRatings }) {
       </div>
     );
   }
-  const aspects =
-    Array.isArray(aspectRatings) && aspectRatings.length > 0
-      ? aspectRatings
-      : FALLBACK_ASPECTS;
+  // Aspect scores only when guests actually rated them (catalogue aspectRatings); otherwise no bars.
+  const aspects = Array.isArray(aspectRatings)
+    ? aspectRatings.filter((a) => a && typeof a.score === 'number' && a.score > 0)
+    : [];
   return (
     <>
       <div className="row-gap-20 center wrap mb-20">
@@ -37,6 +30,7 @@ export function ReviewList({ reviews, rating, reviewCount, aspectRatings }) {
           </p>
         </div>
       </div>
+      {aspects.length > 0 && (
       <div className="aspects">
         {aspects.map(({ label, score }) => (
           <div key={label}>
@@ -50,6 +44,7 @@ export function ReviewList({ reviews, rating, reviewCount, aspectRatings }) {
           </div>
         ))}
       </div>
+      )}
       <div className="grid-auto-280 gap-14">
         {reviews.map((rv) => (
           <figure key={rv.id} className="card review">

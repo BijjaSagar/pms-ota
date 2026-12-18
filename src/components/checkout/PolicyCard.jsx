@@ -34,7 +34,7 @@ export function PolicyCard({ hotel, room, checkIn }) {
             {[
               ['Check-in', policies.checkIn], ['Check-out', policies.checkOut], ['Cancellation', policies.cancellation],
               ['Children', policies.children], ['Pets', policies.pets],
-              ['Payment', 'Major cards and PayPal accepted. No card is charged in this demo.'],
+              ['Payment', 'Pay by card, or at the hotel where offered. Online card payment is not live yet, so no card is charged.'],
             ].map(([k, v]) => (
               <div key={k}><dt className="mini-label">{k.toUpperCase()}</dt><dd>{v}</dd></div>
             ))}

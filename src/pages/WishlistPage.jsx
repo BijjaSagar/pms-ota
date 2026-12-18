@@ -11,7 +11,7 @@ import { formatCurrency } from '../lib/utils/pricing.js';
 import '../styles/account.css';
 
 function ListTile({ wishlist, onDelete }) {
-  // Saved stays can be approved partner properties or demo hotels.
+  // Saved stays that are no longer listed are skipped.
   const { getHotelById: byId } = useCatalogue();
   const items = wishlist.hotelIds.map(byId).filter(Boolean);
   const pics = items.slice(0, 3);

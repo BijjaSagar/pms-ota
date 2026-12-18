@@ -10,6 +10,7 @@ import RulesCancellationPoliciesTab from './RulesCancellationPoliciesTab.jsx';
 import RulesPropertyRulesTab, { checkRulesForm, formToBody, rulesToForm } from './RulesPropertyRulesTab.jsx';
 import RulesNoticesTab from './RulesNoticesTab.jsx';
 import RulesChildAgeTab from './RulesChildAgeTab.jsx';
+import { showFromTop } from '../../lib/utils/showFromTop.js';
 import RulesPostBookingTab from './RulesPostBookingTab.jsx';
 import RulesFaqPanel from './RulesFaqPanel.jsx';
 import '../../styles/partner-rules-policies.css';

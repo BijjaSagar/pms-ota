@@ -25,6 +25,7 @@ import PartnerModuleSoonPage from './pages/PartnerModuleSoonPage.jsx';
 import NotFoundPage from './pages/NotFoundPage.jsx';
 import { PARTNER_PATH } from './lib/context/AuthProvider.jsx';
 import { RequireAuth } from './components/auth/RequireAuth.jsx';
+import { ErrorBoundary } from './components/ErrorBoundary.jsx';
 
 // Booking and personal pages need an account; signed-out visitors see a sign-in card (no auto popup).
 function Protected() {
@@ -45,7 +46,13 @@ function ScrollToTop() {
   // Section links (/#offers): scroll every time they are clicked, even if the hash is unchanged.
   useEffect(() => {
     if (!hash) return;
-    const target = document.querySelector(hash);
+    // getElementById, not querySelector: a hash like "#1" or "#a%20b" is not a valid CSS selector.
+    let target = null;
+    try {
+      target = document.getElementById(decodeURIComponent(hash.slice(1)));
+    } catch {
+      target = null; // malformed %-escape
+    }
     if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
     else window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
   }, [hash, key]);
@@ -65,7 +72,10 @@ function AppLayout() {
       <ScrollToTop />
       {siteChrome && <Header />}
       <main id="main-content" key={pathname} className="page-main">
-        <Outlet />
+        {/* One boundary per page: main is keyed by pathname, so a crash resets when the visitor moves on. */}
+        <ErrorBoundary>
+          <Outlet />
+        </ErrorBoundary>
       </main>
       {siteChrome && <Footer />}
       {!isPartner && <MobileNav />}

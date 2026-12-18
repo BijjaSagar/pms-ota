@@ -67,95 +67,12 @@ const countryOptions = [
   { name: "Brazil", code: "+55" },
   { name: "South Africa", code: "+27" }
 ];
-const sampleProfile = {
-  firstName: "Alex",
-  middleName: "Jordan",
-  lastName: "Morgan",
-  gender: "Female",
-  dob: "1992-06-18",
-  nationality: "Indian",
-  maritalStatus: "Single",
-  cityOfResidence: "Mumbai",
-  state: "Maharashtra",
-  mobileCountryCode: "+91",
-  mobile: "98765 43210",
-  email: "alex.morgan@example.com",
-  photoUrl: "",
-  document: {
-    type: "Passport",
-    number: "M1234567",
-    expiry: "2031-08-22",
-    fileName: ""
-  }
-};
-const initialCoTravellers = [
-  {
-    id: "ct-1",
-    firstName: "Priya",
-    middleName: "Anita",
-    lastName: "Morgan",
-    gender: "Female",
-    dob: "1990-03-12",
-    nationality: "Indian",
-    relationship: "Spouse",
-    mealPreference: "Vegetarian",
-    countryName: "India",
-    countryCode: "+91",
-    mobile: "98111 22334",
-    email: "priya.morgan@example.com"
-  },
-  {
-    id: "ct-2",
-    firstName: "Noah",
-    middleName: "",
-    lastName: "Morgan",
-    gender: "Male",
-    dob: "2016-11-05",
-    nationality: "Indian",
-    relationship: "Child",
-    mealPreference: "No preference",
-    countryName: "India",
-    countryCode: "+91",
-    mobile: "98222 33445",
-    email: "noah.morgan@example.com"
-  }
-];
-const initialDevices = [
-  {
-    id: "device-1",
-    type: "mobile",
-    name: "iPhone 15 Pro \xB7 Safari",
-    loggedIn: true,
-    location: "Mumbai, India",
-    loginTime: "Today, 09:42 AM",
-    current: true
-  },
-  {
-    id: "device-2",
-    type: "desktop",
-    name: "MacBook Air \xB7 Chrome",
-    loggedIn: true,
-    location: "Mumbai, India",
-    loginTime: "Yesterday, 08:15 PM"
-  },
-  {
-    id: "device-3",
-    type: "mobile",
-    name: "OnePlus 12 \xB7 Chrome",
-    loggedIn: true,
-    location: "Pune, India",
-    loginTime: "12 Oct 2026, 06:30 PM"
-  }
-];
 export {
   countryOptions,
   documentTypeOptions,
   genderOptions,
-  initialCoTravellers,
-  initialDevices,
   maritalStatusOptions,
   mealPreferenceOptions,
   nationalityOptions,
-  relationshipOptions,
-  sampleProfile
+  relationshipOptions
 };

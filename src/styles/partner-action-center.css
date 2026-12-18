@@ -33,6 +33,7 @@
 .ac-chip { padding: 4px 9px; border-radius: 999px; font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: .04em; }
 .ac-priority.high { background: #fff1e8; color: #8a4a24; }
 .ac-priority.medium { background: var(--tone-sand); color: var(--sand-ink); }
+.ac-priority.low { background: var(--mist); color: #365461; }
 .ac-status { background: var(--mist); color: #365461; }
 .ac-status.in-progress { background: var(--tone-sand); color: var(--sand-ink); }
 .ac-status.completed { background: var(--sage); color: var(--accent-dark); }

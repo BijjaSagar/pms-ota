@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { digitsOnly, upperAlnum } from '../../lib/utils/validation.js';
 import {
   ArrowLeft,
   ArrowRight,
@@ -16,7 +17,7 @@ import {
 } from 'lucide-react';
 import {
   DOCUMENT_ACCEPT,
-  IMAGE_MAX_BYTES,
+  documentFileProblem,
   confirmFinance,
   deleteDocument,
   formErrors,
@@ -245,14 +246,19 @@ export default function FinancialBankDetailsWorkspace({ property, onPropertyChan
   const [activity, setActivity] = useState(null);
   const [activityError, setActivityError] = useState(false);
 
+  // Only the newest activity request may update the list (saves refresh it while one may still run).
+  const activityRequestRef = useRef(0);
   const refreshActivity = () => {
+    const requestId = ++activityRequestRef.current;
     setActivityError(false);
     getFinanceActivity(property.id)
-      .then((next) => setActivity(next.events))
-      .catch(() => setActivityError(true));
+      .then((next) => { if (requestId === activityRequestRef.current) setActivity(next.events); })
+      .catch(() => { if (requestId === activityRequestRef.current) setActivityError(true); });
   };
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  useEffect(refreshActivity, [property.id]);
+  useEffect(() => {
+    refreshActivity();
+    return () => { activityRequestRef.current += 1; };
+  }, [property.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     let active = true;
@@ -454,8 +460,9 @@ export default function FinancialBankDetailsWorkspace({ property, onPropertyChan
   };
 
   const pickDocument = async (type, file) => {
-    if (file.size > IMAGE_MAX_BYTES) {
-      setStatus({ type: 'error', message: 'The document must be 10 MB or smaller.' });
+    const problem = documentFileProblem(file);
+    if (problem) {
+      setStatus({ type: 'error', message: problem });
       return;
     }
     setBusyDocument(type);
@@ -579,9 +586,9 @@ export default function FinancialBankDetailsWorkspace({ property, onPropertyChan
                 <div className="fbd-form-grid">
                   <Field label={FIELD_LABELS.accountHolder} error={errors.accountHolder} hint="Exactly as on the bank account."><input value={form.accountHolder} onChange={(event) => setField('accountHolder', event.target.value)} maxLength={150} autoComplete="off" /></Field>
                   <Field label={FIELD_LABELS.bankName} error={errors.bankName}><input value={form.bankName} onChange={(event) => setField('bankName', event.target.value)} maxLength={100} autoComplete="off" /></Field>
-                  <Field label={FIELD_LABELS.accountNumber} error={errors.accountNumber} hint={legal.accountLast4 ? `Saved account ends with ${legal.accountLast4}. Leave blank to keep it.` : ''}><input inputMode="numeric" value={form.accountNumber} onChange={(event) => setField('accountNumber', event.target.value.replace(/[^\d\s]/g, ''))} maxLength={22} autoComplete="off" placeholder={legal.accountLast4 ? `•••• ${legal.accountLast4}` : ''} /></Field>
-                  <Field label={FIELD_LABELS.confirmAccount} error={errors.confirmAccount}><input inputMode="numeric" value={form.confirmAccount} onChange={(event) => setField('confirmAccount', event.target.value.replace(/[^\d\s]/g, ''))} maxLength={22} autoComplete="off" disabled={!form.accountNumber} onPaste={(event) => event.preventDefault()} /></Field>
-                  <Field label={FIELD_LABELS.ifsc} error={errors.ifsc} full><input value={form.ifsc} onChange={(event) => setField('ifsc', event.target.value.toUpperCase())} maxLength={13} autoComplete="off" placeholder="HDFC0001234" /></Field>
+                  <Field label={FIELD_LABELS.accountNumber} error={errors.accountNumber} hint={legal.accountLast4 ? `Saved account ends with ${legal.accountLast4}. Leave blank to keep it.` : ''}><input inputMode="numeric" value={form.accountNumber} onChange={(event) => setField('accountNumber', digitsOnly(event.target.value, 18))} maxLength={18} autoComplete="off" placeholder={legal.accountLast4 ? `•••• ${legal.accountLast4}` : ''} /></Field>
+                  <Field label={FIELD_LABELS.confirmAccount} error={errors.confirmAccount}><input inputMode="numeric" value={form.confirmAccount} onChange={(event) => setField('confirmAccount', digitsOnly(event.target.value, 18))} maxLength={18} autoComplete="off" disabled={!form.accountNumber} onPaste={(event) => event.preventDefault()} /></Field>
+                  <Field label={FIELD_LABELS.ifsc} error={errors.ifsc} full><input value={form.ifsc} onChange={(event) => setField('ifsc', upperAlnum(event.target.value, 11))} maxLength={11} autoComplete="off" placeholder="HDFC0001234" /></Field>
                 </div>
                 {codeStep ? (
                   <BankChangeCode
@@ -604,13 +611,13 @@ export default function FinancialBankDetailsWorkspace({ property, onPropertyChan
             {view && phase.id === 'tax' ? (
               <div className="fbd-form-grid">
                 <Field label={FIELD_LABELS.legalName} error={errors.legalName} full><input value={form.legalName} onChange={(event) => setField('legalName', event.target.value)} maxLength={150} autoComplete="organization" /></Field>
-                <Field label={FIELD_LABELS.pan} error={errors.pan} hint={legal.panLast4 ? `Saved PAN ends with ${legal.panLast4}. Leave blank to keep it.` : ''}><input value={form.pan} onChange={(event) => setField('pan', event.target.value.toUpperCase())} maxLength={12} autoComplete="off" placeholder={legal.panLast4 ? `•••••• ${legal.panLast4}` : 'AAPFU0939F'} /></Field>
+                <Field label={FIELD_LABELS.pan} error={errors.pan} hint={legal.panLast4 ? `Saved PAN ends with ${legal.panLast4}. Leave blank to keep it.` : ''}><input value={form.pan} onChange={(event) => setField('pan', upperAlnum(event.target.value, 10))} maxLength={10} autoComplete="off" placeholder={legal.panLast4 ? `•••••• ${legal.panLast4}` : 'AAPFU0939F'} /></Field>
                 <Field
                   label={`${FIELD_LABELS.hotelPan} (optional)`}
                   error={errors.hotelPan}
                   hint={form.removeHotelPan ? 'The saved hotel PAN will be removed when you save.' : legal.hotelPanLast4 ? `Saved hotel PAN ends with ${legal.hotelPanLast4}.` : 'Only if the hotel has its own PAN.'}
                 >
-                  <input value={form.hotelPan} onChange={(event) => setField('hotelPan', event.target.value.toUpperCase())} maxLength={12} autoComplete="off" placeholder={legal.hotelPanLast4 ? `•••••• ${legal.hotelPanLast4}` : ''} disabled={form.removeHotelPan} />
+                  <input value={form.hotelPan} onChange={(event) => setField('hotelPan', upperAlnum(event.target.value, 10))} maxLength={10} autoComplete="off" placeholder={legal.hotelPanLast4 ? `•••••• ${legal.hotelPanLast4}` : ''} disabled={form.removeHotelPan} />
                   {legal.hotelPanLast4 ? (
                     <button type="button" className="fbd-link-btn" onClick={(event) => { event.preventDefault(); setForm((current) => ({ ...current, hotelPan: '', removeHotelPan: !current.removeHotelPan })); }}>
                       {form.removeHotelPan ? 'Keep the saved hotel PAN' : 'Remove the saved hotel PAN'}
@@ -620,7 +627,7 @@ export default function FinancialBankDetailsWorkspace({ property, onPropertyChan
                 <Field label={FIELD_LABELS.hasGst} error={errors.hasGst} full><YesNo value={form.hasGst} onChange={(value) => setField('hasGst', value)} /></Field>
                 {form.hasGst === 'yes' ? (
                   <>
-                    <Field label={FIELD_LABELS.gstin} error={errors.gstin} hint={legal.gstinLast4 ? `Saved GSTIN ends with ${legal.gstinLast4}. Leave blank to keep it.` : 'Characters 3 to 12 must be your PAN.'}><input value={form.gstin} onChange={(event) => setField('gstin', event.target.value.toUpperCase())} maxLength={18} autoComplete="off" placeholder={legal.gstinLast4 ? `••••••••••• ${legal.gstinLast4}` : '27AAPFU0939F1ZV'} /></Field>
+                    <Field label={FIELD_LABELS.gstin} error={errors.gstin} hint={legal.gstinLast4 ? `Saved GSTIN ends with ${legal.gstinLast4}. Leave blank to keep it.` : 'Characters 3 to 12 must be your PAN.'}><input value={form.gstin} onChange={(event) => setField('gstin', upperAlnum(event.target.value, 15))} maxLength={15} autoComplete="off" placeholder={legal.gstinLast4 ? `••••••••••• ${legal.gstinLast4}` : '27AAPFU0939F1ZV'} /></Field>
                     <Field label={FIELD_LABELS.gstEntityName} error={errors.gstEntityName}><input value={form.gstEntityName} onChange={(event) => setField('gstEntityName', event.target.value)} maxLength={150} autoComplete="organization" /></Field>
                   </>
                 ) : null}
@@ -630,7 +637,7 @@ export default function FinancialBankDetailsWorkspace({ property, onPropertyChan
             {view && phase.id === 'compliance' ? (
               <div className="fbd-form-grid">
                 <Field label={FIELD_LABELS.hasTan} error={errors.hasTan}><YesNo value={form.hasTan} onChange={(value) => setField('hasTan', value)} /></Field>
-                {form.hasTan === 'yes' ? <Field label={FIELD_LABELS.tanNumber} error={errors.tanNumber}><input value={form.tanNumber} onChange={(event) => setField('tanNumber', event.target.value.toUpperCase())} maxLength={12} autoComplete="off" placeholder="PNEL12345C" /></Field> : <span className="fbd-grid-gap" aria-hidden="true" />}
+                {form.hasTan === 'yes' ? <Field label={FIELD_LABELS.tanNumber} error={errors.tanNumber}><input value={form.tanNumber} onChange={(event) => setField('tanNumber', upperAlnum(event.target.value, 10))} maxLength={10} autoComplete="off" placeholder="PNEL12345C" /></Field> : <span className="fbd-grid-gap" aria-hidden="true" />}
                 <Field label={FIELD_LABELS.msmeRegistered} error={errors.msmeRegistered} full><YesNo value={form.msmeRegistered} onChange={(value) => setField('msmeRegistered', value)} /></Field>
                 {form.msmeRegistered === 'yes' ? (
                   <>

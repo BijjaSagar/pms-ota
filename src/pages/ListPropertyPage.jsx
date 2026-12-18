@@ -11,7 +11,6 @@ import { PARTNER_SUPPORT_EMAIL, PartnerTopBar } from '../components/partner/Part
 import { PARTNER_PATHS } from '../components/partner/paths.js';
 import { PartnerCredit } from '../components/partner/PartnerCredit.jsx';
 import { useAuth } from '../lib/context/useAuth.js';
-import { getHotelBySlug, hotels } from '../lib/data/hotels.js';
 import { PARTNER_FAQS, PARTNER_STATS } from '../lib/data/partner.js';
 import { AuthLoading } from '../components/auth/RequireAuth.jsx';
 import '../styles/account.css';
@@ -32,12 +31,14 @@ const BENEFITS = [
   { Icon: ShieldCheck, title: 'Protected bookings', text: 'Verified guests, secure payments and support for you and your guests, 24/7.' },
 ];
 
+const HERO_IMAGE = 'https://images.unsplash.com/photo-1724947053227-2335bf21d0ae?auto=format&fit=crop&w=1400&q=80';
+
 export default function ListPropertyPage() {
   const { isAuthenticated, authReady } = useAuth();
   const [openFaq, setOpenFaq] = useState(0);
 
-  // A villa photo suits owners better than a city street; fall back to any hotel image.
-  const heroImage = (getHotelBySlug('casa-azul-goa') ?? hotels[0])?.images?.[0];
+  // Decorative photo (pool with loungers); not a listing.
+  const heroImage = HERO_IMAGE;
 
   useEffect(() => {
     const prev = document.title;

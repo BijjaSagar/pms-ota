@@ -7,7 +7,7 @@ import {
 } from 'lucide-react';
 import { MASTER_LISTS, masterLabel } from '../../lib/data/partner.js';
 import {
-  IMAGE_ACCEPT, IMAGE_MAX_BYTES, IMAGE_TYPES, VIDEO_ACCEPT, VIDEO_MAX_BYTES,
+  IMAGE_ACCEPT, IMAGE_MAX_BYTES, IMAGE_TYPES, VIDEO_ACCEPT, VIDEO_MAX_BYTES, VIDEO_TYPES,
   deleteMedia, getAmenities, loadMasters, reorderMedia, setCover, updateMedia,
   uploadImage, uploadVideo, usePrivateUrl,
 } from '../../lib/api/properties.js';
@@ -18,7 +18,6 @@ import {
 
 const MAX_IMAGES = 50;
 const MAX_VIDEOS = 5;
-const VIDEO_TYPES = ['video/mp4', 'video/quicktime', 'video/webm'];
 const NONE = '';
 const areaValue = (item) => (item.roomTypeId ? `room:${item.roomTypeId}` : item.restaurantId ? `restaurant:${item.restaurantId}` : NONE);
 const areaBody = (value) => ({
@@ -30,21 +29,23 @@ const landscape = (item) => item.kind === 'image' && (item.width ?? 0) > (item.h
 const mb = (bytes) => `${Math.round(bytes / 1024 / 1024)} MB`;
 
 function MediaThumb({ item, className = '' }) {
-  const { url, failed } = usePrivateUrl(item?.url);
+  // Videos are not downloaded just for a thumbnail: show a poster until the partner opens the preview.
+  const isVideo = item?.kind === 'video';
+  const { url, failed } = usePrivateUrl(isVideo ? '' : item?.url);
   if (!item) return <span className={`pvm-thumb is-fallback ${className}`} />;
-  if (failed || !url) {
+  if (isVideo) {
     return (
-      <span className={`pvm-thumb is-fallback ${className}`} aria-busy={!failed}>
-        {item.kind === 'video' ? <Video size={20} aria-hidden="true" /> : <ImageIcon size={20} aria-hidden="true" />}
-        <small>{failed ? 'Could not load' : 'Loading…'}</small>
+      <span className={`pvm-thumb is-video is-fallback ${className}`}>
+        <Video size={20} aria-hidden="true" />
+        <span className="pvm-video-badge"><Video size={13} aria-hidden="true" />Video</span>
       </span>
     );
   }
-  if (item.kind === 'video') {
+  if (failed || !url) {
     return (
-      <span className={`pvm-thumb is-video ${className}`}>
-        <video src={url} preload="metadata" muted playsInline />
-        <span className="pvm-video-badge"><Video size={13} aria-hidden="true" />Video</span>
+      <span className={`pvm-thumb is-fallback ${className}`} aria-busy={!failed}>
+        <ImageIcon size={20} aria-hidden="true" />
+        <small>{failed ? 'Could not load' : 'Loading…'}</small>
       </span>
     );
   }

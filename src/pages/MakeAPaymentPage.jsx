@@ -12,16 +12,18 @@ function findBooking(bookings, value) {
   const lower = value.toLowerCase();
   const digits = value.replace(/\D/g, '');
   return bookings.find((booking) => {
-    const referenceMatch = booking.reference.toLowerCase() === lower;
-    const emailMatch = booking.email.toLowerCase() === lower || booking.guest.email.toLowerCase() === lower;
-    const phoneMatch = digits.length >= 7 && booking.guest.phone.replace(/\D/g, '').endsWith(digits);
+    const referenceMatch = String(booking.reference ?? '').toLowerCase() === lower;
+    const emailMatch = String(booking.email ?? '').toLowerCase() === lower || String(booking.guest?.email ?? '').toLowerCase() === lower;
+    const phoneMatch = digits.length >= 7 && String(booking.guest?.phone ?? '').replace(/\D/g, '').endsWith(digits);
     return referenceMatch || emailMatch || phoneMatch;
   });
 }
 
 function BookingResult({ booking }) {
-  const { hotel, room, search, price, reference, paymentMode } = booking;
-  const pending = paymentMode === 'later';
+  const { hotel, room, search, price, reference } = booking;
+  // Only the server's payment status says a booking is paid (a "pay now" booking stays pending until the
+  // gateway confirms it).
+  const pending = booking.paymentStatus !== 'paid';
   return (
     <section className="card found" role="status" aria-live="polite">
       <div className="found-photo"><img src={hotel.images[0]} alt={`${hotel.name} in ${hotel.location.city}`} /></div>

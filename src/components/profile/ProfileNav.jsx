@@ -1,12 +1,11 @@
 // Profile sections from pms-ota (ProfileNav.tsx) as a TriponX pill segmented control.
-import { KeyRound, MonitorSmartphone, UserRound, Users } from 'lucide-react';
+import { MonitorSmartphone, UserRound, Users } from 'lucide-react';
 
-// section ids: 'profile' | 'travellers' | 'devices' | 'password'
+// section ids: 'profile' | 'travellers' | 'devices' (travellers sign in with a code, so there is no password to reset)
 const items = [
   { id: 'profile', label: 'My profile', icon: UserRound },
   { id: 'travellers', label: 'Co-travellers', icon: Users },
   { id: 'devices', label: 'Logged-in devices', icon: MonitorSmartphone },
-  { id: 'password', label: 'Reset password', icon: KeyRound },
 ];
 
 export function ProfileNav({ active, onChange }) {

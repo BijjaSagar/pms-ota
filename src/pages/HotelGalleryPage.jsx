@@ -9,7 +9,7 @@ import '../styles/hotel-details.css';
 
 export default function HotelGalleryPage() {
   const { slug } = useParams();
-  // Approved partner properties (from the API) and the demo hotels.
+  // Approved partner properties (from the API).
   const { getHotelBySlug, ready } = useCatalogue();
   const hotel = slug ? getHotelBySlug(slug) : undefined;
   if (!hotel && !ready) return <AuthLoading label="Loading photos…" />;

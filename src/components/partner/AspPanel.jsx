@@ -1,5 +1,5 @@
 import { ChevronLeft, ChevronRight, Download, TrendingUp } from 'lucide-react';
-import { formatAnalyticsValue } from '../../lib/data/analytics.js';
+import { INSUFFICIENT_DATA, formatAnalyticsValue } from '../../lib/data/analytics.js';
 
 function AspSummary({ model }) {
   const days = model.aspDays ?? [];
@@ -18,7 +18,7 @@ function AspSummary({ model }) {
       </div>
       <div>
         <span>Competitor median</span>
-        <strong>{avgMedian > 0 ? formatAnalyticsValue('asp', avgMedian) : '–'}</strong>
+        <strong>{model.insufficientCompetitorData ? INSUFFICIENT_DATA : avgMedian > 0 ? formatAnalyticsValue('asp', avgMedian) : '–'}</strong>
       </div>
       <div>
         <span>Best rate day</span>
@@ -119,9 +119,11 @@ export function AspPanel({
                       <span className="an-compare-line">
                         <i style={{ width: `${ratio}%` }} />
                       </span>
-                      {day.competitorMedian > 0
-                        ? formatAnalyticsValue('asp', day.competitorMedian)
-                        : '–'}
+                      {day.competitorMedian === null
+                        ? INSUFFICIENT_DATA
+                        : day.competitorMedian > 0
+                          ? formatAnalyticsValue('asp', day.competitorMedian)
+                          : '–'}
                     </td>
                     <td data-label="Competitor prices">
                       <div className="an-competitor-prices">

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { BedDouble, CreditCard, Download, Eye, RefreshCw, RotateCcw, Tag, Target } from 'lucide-react';
 import { currentPropertyId, propertyAnalyticsSectionPath } from './paths.js';
@@ -48,6 +48,9 @@ export function PropertyAnalytics({ property }) {
   const [loadError, setLoadError] = useState('');
   const [pdfBusy, setPdfBusy] = useState(false);
   const [csvBusy, setCsvBusy] = useState(false);
+  const [pdfError, setPdfError] = useState('');
+  // Only the newest load may update the screen (filter changes and Refresh can overlap).
+  const loadRequestRef = useRef(0);
 
   const activeSection =
     ANALYTICS_SECTIONS.find((section) => section.id === params.get('section'))?.id ??
@@ -58,6 +61,8 @@ export function PropertyAnalytics({ property }) {
   const load = useCallback(
     async (signal) => {
       if (!id) return;
+      const requestId = ++loadRequestRef.current;
+      const stale = () => signal?.aborted || requestId !== loadRequestRef.current;
       setLoading(true);
       setLoadError('');
       try {
@@ -72,13 +77,13 @@ export function PropertyAnalytics({ property }) {
           },
           signal ? { signal } : undefined,
         );
-        if (signal?.aborted) return;
+        if (stale()) return;
         setPayload(data);
       } catch (problem) {
-        if (signal?.aborted || problem?.name === 'AbortError') return;
+        if (stale() || problem?.name === 'AbortError') return;
         setLoadError(problem?.message || 'Unable to load analytics right now.');
       } finally {
-        if (!signal?.aborted) setLoading(false);
+        if (!stale()) setLoading(false);
       }
     },
     [id, filters.duration, filters.brand, filters.comparison, filters.dateType, weekOffset],
@@ -166,6 +171,7 @@ export function PropertyAnalytics({ property }) {
   const convertToPdf = async () => {
     if (!payload) return;
     setPdfBusy(true);
+    setPdfError('');
     try {
       await downloadAnalyticsPdf({
         propertyName,
@@ -173,6 +179,8 @@ export function PropertyAnalytics({ property }) {
         activeSectionId: activeSection,
         models,
       });
+    } catch {
+      setPdfError('We could not create the PDF. Please try again.');
     } finally {
       setPdfBusy(false);
     }
@@ -236,6 +244,12 @@ export function PropertyAnalytics({ property }) {
         </button>
       </section>
 
+      {pdfError && (
+        <div className="pi-notice is-error" role="alert">
+          <span>{pdfError}</span>
+        </div>
+      )}
+
       {loadError && (
         <div className="pi-notice is-error" role="alert">
           <span>{loadError}</span>
@@ -265,7 +279,7 @@ export function PropertyAnalytics({ property }) {
               </span>
               <span className="an-kpi-foot">
                 <span className="an-growth">{payload ? formatGrowth(card.growth) : '–'}</span>
-                <span>{payload ? `${card.competitorShare}% share` : 'Loading…'}</span>
+                <span>{!payload ? 'Loading…' : card.competitorShare === null ? 'Insufficient data' : `${card.competitorShare}% share`}</span>
               </span>
             </Link>
           );

@@ -228,7 +228,10 @@ function drawBenchmark(doc, model, y, width, margin, pageHeight) {
   const next = ensure(doc, y, 18, pageHeight, margin);
   const cursorY = drawSection(doc, 'Competitor benchmarking', next.y);
   setInk(doc, 8, 'normal');
-  const message = `${model.section.label}: ${model.displayValue}, ${model.growth}% growth and ${model.competitorShare}% competitor market share. Compared with ${model.comparisonLabel.toLowerCase()}.`;
+  const share = model.competitorShare === null || model.competitorShare === undefined
+    ? 'competitor market share: insufficient data'
+    : `${model.competitorShare}% competitor market share`;
+  const message = `${model.section.label}: ${model.displayValue}, ${model.growth}% growth and ${share}. Compared with ${model.comparisonLabel.toLowerCase()}.`;
   doc.text(doc.splitTextToSize(message, width - margin * 2), margin, cursorY + 1);
   return cursorY + 12;
 }

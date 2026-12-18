@@ -1,6 +1,6 @@
 // Partner Hub: page content, and the lists and form checks of the "Add a property" wizard.
 // The checks follow the API's rules (pms-ota-backend: partner/properties/dto/requests.dto.ts).
-import { isValidEmail, isValidPhone } from '../utils/validation.js';
+import { isValidEmail, isValidLandline, mobileFieldError, sanitizeMobileInput } from '../utils/validation.js';
 
 export const PROPERTY_INFO_SECTIONS = [
   { id: 'basic', label: 'Basic info' },
@@ -47,24 +47,13 @@ export function propertyNameError(value) {
 export const MOBILE_LENGTH = 10;
 
 // Only used to tidy a number stored as "+91 98765 43210" (profile / old draft) when the form loads.
+// Shared rules: lib/utils/validation.js (sanitizeMobileInput / mobileFieldError).
 export function sanitizeMobile(value, { keepLast = false } = {}) {
-  let digits = String(value ?? '').replace(/\D/g, '');
-  // Pasted with a country code / trunk zero: +91 98765 43210, 091…, 098765 43210 -> 9876543210
-  if (digits.length === MOBILE_LENGTH + 2 && digits.startsWith('91')) digits = digits.slice(2);
-  else if (digits.length === MOBILE_LENGTH + 3 && digits.startsWith('091')) digits = digits.slice(3);
-  else if (digits.length === MOBILE_LENGTH + 1 && digits.startsWith('0')) digits = digits.slice(1);
-  return keepLast ? digits.slice(-MOBILE_LENGTH) : digits.slice(0, MOBILE_LENGTH);
+  if (!keepLast) return sanitizeMobileInput(value);
+  return String(value ?? '').replace(/\D/g, '').slice(-MOBILE_LENGTH);
 }
 
-export function mobileError(value) {
-  const digits = String(value ?? '').trim();
-  if (!digits) return 'Enter your mobile number.';
-  if (!/^\d+$/.test(digits)) return 'Mobile number can contain digits only.';
-  if (digits.length !== MOBILE_LENGTH) return `Mobile number must be ${MOBILE_LENGTH} digits.`;
-  if (!/^[6-9]/.test(digits)) return 'Enter a valid mobile number. It should start with 6, 7, 8 or 9.';
-  if (/^(\d)\1{9}$/.test(digits)) return 'Enter a valid mobile number.';
-  return '';
-}
+export const mobileError = (value) => mobileFieldError(value);
 
 export function validateBasicInfo(info) {
   const errors = {};
@@ -88,7 +77,7 @@ export function validateBasicInfo(info) {
   const mobileProblem = mobileError(info.mobile);
   if (mobileProblem) errors.mobile = mobileProblem;
   else if (!info.mobileVerified) errors.mobile = 'Verify your mobile number.';
-  if (info.landline.trim() && !(/^[+\d\s()-]{7,25}$/.test(info.landline.trim()) && isValidPhone(info.landline))) errors.landline = 'Enter a valid landline number.';
+  if (info.landline.trim() && !isValidLandline(info.landline)) errors.landline = 'Enter a valid landline number.';
   return errors;
 }
 
@@ -379,7 +368,6 @@ export function validatePoliciesInfo(info = {}) {
 }
 
 export const PARTNER_STATS = [
-  { value: '2M+', label: 'Monthly travellers' },
   { value: '0', label: 'Sign-up fee' },
   { value: '48 hrs', label: 'To go live' },
   { value: 'Weekly', label: 'Payouts' },

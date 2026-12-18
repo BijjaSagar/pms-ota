@@ -10,11 +10,11 @@ import { Modal } from '../Layout.jsx';
 import { OtpInput, emptyOtp } from '../auth/OtpInput.jsx';
 import { useAuth } from '../../lib/context/useAuth.js';
 import { OTP_LENGTH } from '../../lib/utils/otp.js';
+import { EMAIL_MAX, OTP_RE, isValidEmail } from '../../lib/utils/validation.js';
 import { PASSWORD_MAX, PASSWORD_MIN, PASSWORD_RULES, isStrongPassword } from '../../lib/utils/password.js';
 import { revealFirstError } from '../../lib/utils/revealError.js';
 import '../../styles/auth.css';
 
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const RESEND_SECONDS = 60;
 const PASSWORD_HINT = `Use ${PASSWORD_MIN}-${PASSWORD_MAX} characters with a letter, a number and a special character, and no spaces.`;
 
@@ -99,7 +99,7 @@ function OtpDialog({ purpose, destination, resendAfter, onVerify, onResend, onCl
     e.preventDefault();
     if (busy) return;
     const value = code.join('');
-    if (value.length !== OTP_LENGTH) { setError(`Enter the ${OTP_LENGTH}-digit code.`); return; }
+    if (!OTP_RE.test(value)) { setError(`Enter the ${OTP_LENGTH}-digit code.`); return; }
     setBusy(true);
     try {
       await onVerify(value);
@@ -130,7 +130,7 @@ function OtpDialog({ purpose, destination, resendAfter, onVerify, onResend, onCl
         <p className="auth-sub">Enter the {OTP_LENGTH}-digit code sent to <strong>{destination}</strong>.</p>
         <OtpInput key={otpKey} value={code} onChange={(next) => { setCode(next); setError(''); }} invalid={Boolean(error)} />
         {error && <p className="field-error auth-center" role="alert">{error}</p>}
-        <button type="submit" className="btn btn-dark btn-block auth-cta" disabled={busy} aria-busy={busy}>
+        <button type="submit" className="btn btn-dark btn-block auth-cta" disabled={busy || !OTP_RE.test(code.join(''))} aria-busy={busy}>
           {busy ? 'Checking…' : purpose === 'signin' ? 'Verify & sign in' : 'Verify'}
         </button>
         <div className="auth-otp-links">
@@ -168,7 +168,7 @@ export function PartnerAuthCard() {
     e.preventDefault();
     if (busy) return;
     const er = {};
-    if (!EMAIL_RE.test(form.identifier.trim())) er.identifier = 'Enter the email address you signed up with.';
+    if (!isValidEmail(form.identifier)) er.identifier = 'Enter the email address you signed up with.';
     if (!form.password) er.password = 'Enter your password.';
     if (Object.keys(er).length) { fail(er); return; }
     setBusy(true);
@@ -197,8 +197,8 @@ export function PartnerAuthCard() {
     if (busy) return;
     const er = {};
     const fullName = form.name.trim().replace(/\s+/g, ' ');
-    if (fullName.length < 2 || !/^[\p{L}\p{M}][\p{L}\p{M} .'-]*$/u.test(fullName)) er.name = 'Enter your full name (letters only).';
-    if (!EMAIL_RE.test(form.email.trim())) er.email = 'Enter a valid email address.';
+    if (fullName.length < 2 || fullName.length > 60 || !/^[\p{L}\p{M}][\p{L}\p{M} .'-]*$/u.test(fullName)) er.name = 'Enter your full name (letters, spaces, . \' - only; 2-60 characters).';
+    if (!isValidEmail(form.email)) er.email = 'Enter a valid email address.';
     if (!isStrongPassword(form.newPassword)) er.newPassword = PASSWORD_HINT;
     if (!form.confirm) er.confirm = 'Confirm your password.';
     else if (form.confirm !== form.newPassword) er.confirm = 'Passwords do not match.';
@@ -208,12 +208,14 @@ export function PartnerAuthCard() {
     try {
       const sent = await partner.signup({ fullName, email, password: form.newPassword, confirmPassword: form.confirm });
       setErrors({});
+      // signupId ties the code to this sign-up attempt: verify and resend must send it back.
+      const signupId = sent?.signupId;
       setOtp({
         purpose: 'signup',
-        destination: sent.destination || email,
-        resendAfter: sent.resendAfterSeconds,
-        onVerify: (code) => partner.verifySignup(email, code), // account created + signed in
-        onResend: () => partner.resendOtp('signup', { email }),
+        destination: sent?.destination || email,
+        resendAfter: sent?.resendAfterSeconds,
+        onVerify: (code) => partner.verifySignup(email, code, signupId), // account created + signed in
+        onResend: () => partner.resendOtp('signup', { email, signupId }),
       });
     } catch (err) {
       fail(formErrors(err));
@@ -226,7 +228,7 @@ export function PartnerAuthCard() {
   const forgot = async (e) => {
     e.preventDefault();
     if (busy) return;
-    if (!EMAIL_RE.test(form.email.trim())) { fail({ email: 'Enter a valid email address.' }); return; }
+    if (!isValidEmail(form.email)) { fail({ email: 'Enter a valid email address.' }); return; }
     const email = form.email.trim().toLowerCase();
     setBusy(true);
     try {
@@ -301,7 +303,7 @@ export function PartnerAuthCard() {
 
       {view === 'signin' && (
         <form className="auth-form" onSubmit={signIn} noValidate>
-          <Field label="Email address" type="email" inputMode="email" placeholder="Enter your email address" autoComplete="username"
+          <Field label="Email address" type="email" inputMode="email" placeholder="Enter your email address" autoComplete="username" maxLength={EMAIL_MAX}
             value={form.identifier} onChange={set('identifier')} error={errors.identifier} />
           <PasswordField label="Password" placeholder="Enter your password" autoComplete="current-password"
             value={form.password} onChange={set('password')} error={errors.password} />
@@ -316,9 +318,9 @@ export function PartnerAuthCard() {
 
       {view === 'signup' && (
         <form className="auth-form" onSubmit={signUp} noValidate>
-          <Field label="Your name" placeholder="First and last name" autoComplete="name" maxLength={100}
+          <Field label="Your name" placeholder="First and last name" autoComplete="name" maxLength={60}
             value={form.name} onChange={set('name')} error={errors.name} />
-          <Field label="Email address" type="email" inputMode="email" placeholder="Enter your email address" autoComplete="email"
+          <Field label="Email address" type="email" inputMode="email" placeholder="Enter your email address" autoComplete="email" maxLength={EMAIL_MAX}
             value={form.email} onChange={set('email')} error={errors.email} hint="We will send a confirmation code to your email." />
           <PasswordField label="Password" placeholder={`Enter at least ${PASSWORD_MIN} characters`} autoComplete="new-password"
             value={form.newPassword} onChange={set('newPassword')} error={errors.newPassword}
@@ -335,7 +337,7 @@ export function PartnerAuthCard() {
 
       {view === 'forgot' && (
         <form className="auth-form" onSubmit={forgot} noValidate>
-          <Field label="Email address" type="email" inputMode="email" placeholder="Enter your email address" autoComplete="email"
+          <Field label="Email address" type="email" inputMode="email" placeholder="Enter your email address" autoComplete="email" maxLength={EMAIL_MAX}
             value={form.email} onChange={set('email')} error={errors.email} />
           {errors.form && <p className="field-error" role="alert">{errors.form}</p>}
           <button type="submit" className="btn btn-dark btn-block auth-cta" disabled={busy} aria-busy={busy}>{busy ? 'Sending…' : 'Send code'}</button>

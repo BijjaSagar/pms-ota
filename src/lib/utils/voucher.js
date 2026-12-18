@@ -1,13 +1,61 @@
 import { OTA_CONTACT, formatStayDate } from '../data/sampleBookings.js';
 
+// Payout figures follow the backend ledger (partner-payments.utils.ts computeLedgerFigures):
+//   commission = the booking's service fee (never more than the gross),
+//   TDS base   = hotel sale value = gross − GST (property taxes) − TriponX service fee
+//                (never negative; missing parts count as 0),
+//   TDS        = 0.1% of the TDS base (u/s 194-O, from 1 Oct 2024), rounded to the paisa,
+//   payable    = gross − commission − TDS.
+//   e.g. 6,960 = 6,000 sale + 720 GST + 240 fee → TDS 6.00, payable 6,714.00.
+// The backend rate is configurable (PAYMENTS_TDS_RATE); when the API sends the ledger
+// figures for a booking, those are shown as they are, so they always win.
 export const VOUCHER_RATES = {
-  commission: 0.15,
-  gstOnCommission: 0.18,
-  tcs: 0.01,
-  tds: 0.02,
+  tds: 0.001,
 };
 
+const RATE_SCALE = 1_000_000;
+
 const amountOf = (value) => Math.round(Number(value) || 0);
+const toPaise = (value) => Math.round((Number(value) || 0) * 100);
+const fromPaise = (paise) => paise / 100;
+/** round(paise × rate), half up, with the rate as integer parts-per-million (no float drift). */
+const applyRate = (paise, rate) => {
+  const ppm = Math.round(rate * RATE_SCALE);
+  return Number((BigInt(paise) * BigInt(ppm) * 2n + BigInt(RATE_SCALE)) / (2n * BigInt(RATE_SCALE)));
+};
+
+/** Hotel sale value in paise: gross − GST − TriponX service fee, never negative. */
+export function tdsBasePaise(gross, propertyTaxes, serviceFee) {
+  const grossPaise = Math.max(0, toPaise(gross));
+  const base = grossPaise - Math.max(0, toPaise(propertyTaxes)) - Math.max(0, toPaise(serviceFee));
+  return Math.min(grossPaise, Math.max(0, base));
+}
+
+/** Same rules as the backend: unpaid cancelled / no-show and refunded cancellations earn nothing. */
+function ledgerFigures(booking, serviceFee, propertyTaxes) {
+  const ledger = booking.ledger ?? booking.payout;
+  if (ledger && ['commissionAmount', 'taxWithheldAmount', 'payableAmount'].every((k) => ledger[k] != null && Number.isFinite(Number(ledger[k])))) {
+    return {
+      commission: Number(ledger.commissionAmount),
+      tds: Number(ledger.taxWithheldAmount),
+      payableToProperty: Number(ledger.payableAmount),
+    };
+  }
+  const grossPaise = toPaise(booking.amount);
+  const paymentState = booking.payment?.state;
+  const unpaidVoid = (booking.status === 'Cancelled' || booking.status === 'No-show') && paymentState === 'Awaiting';
+  const refunded = booking.status === 'Cancelled' && paymentState === 'Refunded';
+  const effectiveGross = unpaidVoid || refunded ? 0 : grossPaise;
+  const commission = effectiveGross <= 0 ? 0 : Math.min(effectiveGross, toPaise(serviceFee));
+  const tds = effectiveGross <= 0
+    ? 0
+    : applyRate(tdsBasePaise(booking.amount, propertyTaxes, serviceFee), VOUCHER_RATES.tds);
+  return {
+    commission: fromPaise(commission),
+    tds: fromPaise(tds),
+    payableToProperty: fromPaise(Math.max(0, effectiveGross - commission - tds)),
+  };
+}
 
 export function buildVoucher(booking, property) {
   const rawRooms = booking.rooms?.length
@@ -67,12 +115,7 @@ export function buildVoucher(booking, property) {
 
   const adultCount = rooms.reduce((total, room) => total + amountOf(room.adults), 0) || amountOf(booking.adults);
   const childCount = rooms.reduce((total, room) => total + amountOf(room.kids), 0) || amountOf(booking.kids);
-  const commission = amountOf(propertyGrossCharges * VOUCHER_RATES.commission);
-  const gstOnCommission = amountOf(commission * VOUCHER_RATES.gstOnCommission);
-  const commissionInclGst = commission + gstOnCommission;
-  const tcs = amountOf(commission * VOUCHER_RATES.tcs);
-  const tds = amountOf(commission * VOUCHER_RATES.tds);
-  const payableToProperty = propertyGrossCharges - commissionInclGst + tcs + tds;
+  const { commission, tds, payableToProperty } = ledgerFigures(booking, sourceCharges.serviceCharges, sourceCharges.propertyTaxes);
 
   return {
     booking,
@@ -111,9 +154,6 @@ export function buildVoucher(booking, property) {
     promotion,
     propertyGrossCharges,
     commission,
-    gstOnCommission,
-    commissionInclGst,
-    tcs,
     tds,
     payableToProperty,
     grandTotal: propertyGrossCharges,

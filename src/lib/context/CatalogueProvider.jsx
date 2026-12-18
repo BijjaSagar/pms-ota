@@ -1,20 +1,22 @@
 // Loads the hotel catalogue once for the whole app.
-// hotels = approved Partner Hub properties (from the API, newest first), then the demo hotels
-// (lib/data/hotels.js). If the API can't be reached, the demo hotels are still shown.
+// hotels = approved Partner Hub properties from the API (newest first). Only real listings are shown:
+// the old demo hotels are no longer mixed in, so an unreachable API shows an empty list with `error` set.
+// refresh() loads it again (checkout uses it when the server says a price changed).
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { fetchHotels } from '../api/catalogue.js';
-import { hotels as demoHotels } from '../data/hotels.js';
 import { CatalogueContext } from './catalogue-context.js';
 
 export function CatalogueProvider({ children }) {
   const [live, setLive] = useState([]);
   const [ready, setReady] = useState(false);
   const [error, setError] = useState('');
+  const [version, setVersion] = useState(0);
 
   useEffect(() => {
     const controller = new AbortController();
+    setReady(false);
     fetchHotels(controller.signal)
-      .then((found) => setLive(found))
+      .then((found) => { setLive(found); setError(''); })
       .catch((problem) => {
         if (problem?.name !== 'AbortError') setError(problem.message);
       })
@@ -22,15 +24,16 @@ export function CatalogueProvider({ children }) {
         if (!controller.signal.aborted) setReady(true);
       });
     return () => controller.abort();
-  }, []);
+  }, [version]);
 
-  const hotels = useMemo(() => [...live, ...demoHotels], [live]);
+  const refresh = useCallback(() => setVersion((v) => v + 1), []);
+  const hotels = live;
   const getHotelBySlug = useCallback((slug) => hotels.find((hotel) => hotel.slug === slug), [hotels]);
   const getHotelById = useCallback((id) => hotels.find((hotel) => hotel.id === id), [hotels]);
 
   const value = useMemo(
-    () => ({ hotels, liveHotels: live, ready, error, getHotelBySlug, getHotelById }),
-    [hotels, live, ready, error, getHotelBySlug, getHotelById],
+    () => ({ hotels, liveHotels: live, ready, error, getHotelBySlug, getHotelById, refresh }),
+    [hotels, live, ready, error, getHotelBySlug, getHotelById, refresh],
   );
   return <CatalogueContext.Provider value={value}>{children}</CatalogueContext.Provider>;
 }

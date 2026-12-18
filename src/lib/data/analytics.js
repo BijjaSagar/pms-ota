@@ -88,7 +88,13 @@ export const analyticsFilterLabels = (filters) => ({
   'Date Type': filterLabel(ANALYTICS_FILTER_OPTIONS.dateType, filters.dateType),
 });
 
+// Competitor figures are null when the peer cohort is too small to share (competitorMeta.sufficientData = false).
+export const INSUFFICIENT_DATA = 'Insufficient data';
+export const isMissingFigure = (value) => value === null || (typeof value === 'number' && Number.isNaN(value));
+const figureOrNull = (value) => (value === null || value === undefined ? null : Number(value) || 0);
+
 export const formatAnalyticsValue = (sectionId, value) => {
+  if (isMissingFigure(value)) return INSUFFICIENT_DATA;
   const num = Number(value) || 0;
   if (sectionId === 'revenue') {
     if (num >= 100000) return `INR ${(num / 100000).toFixed(2)} Lakhs`;
@@ -117,6 +123,16 @@ export function buildLiveAnalyticsModels(payload, filters) {
   const aspWeek = payload?.aspWeek ?? { id: 'current', label: 'Current 7 days', from: '', to: '' };
   const aspDays = Array.isArray(payload?.aspDays) ? payload.aspDays : [];
   const competitorMeta = payload?.competitorMeta ?? { count: 0, scope: 'none', names: [] };
+  const insufficient = competitorMeta.sufficientData === false;
+  // Keep null competitor figures as null (never 0) so every view can say "Insufficient data".
+  const cleanRows = (rows) => (Array.isArray(rows) ? rows.map((row) => (
+    row && 'competitor' in row ? { ...row, competitor: insufficient ? null : figureOrNull(row.competitor) } : row
+  )) : []);
+  const cleanDays = (days) => (Array.isArray(days) ? days.map((day) => ({
+    ...day,
+    competitorMedian: insufficient ? null : figureOrNull(day.competitorMedian),
+    competitors: Array.isArray(day.competitors) ? day.competitors : [],
+  })) : []);
 
   return Object.fromEntries(
     ANALYTICS_SECTIONS.map((meta) => {
@@ -132,7 +148,7 @@ export function buildLiveAnalyticsModels(payload, filters) {
         previousValue: 0,
       };
       const value = Number(kpi.value) || 0;
-      const competitorAverage = Number(kpi.competitorAverage) || 0;
+      const competitorAverage = insufficient ? null : figureOrNull(kpi.competitorAverage);
       return [
         meta.id,
         {
@@ -144,12 +160,15 @@ export function buildLiveAnalyticsModels(payload, filters) {
           displayCompetitorAverage: formatAnalyticsValue(meta.id, competitorAverage),
           competitorMeta,
           growth: Number(kpi.growth) || 0,
-          competitorShare: Number(kpi.competitorShare) || 0,
+          competitorShare: insufficient ? null : figureOrNull(kpi.competitorShare),
+          insufficientCompetitorData: insufficient,
           comparisonLabel,
-          weekly: Array.isArray(apiSection?.weekly) ? apiSection.weekly : [],
-          breakdowns: Array.isArray(apiSection?.breakdowns) ? apiSection.breakdowns : [],
+          weekly: cleanRows(apiSection?.weekly),
+          breakdowns: Array.isArray(apiSection?.breakdowns)
+            ? apiSection.breakdowns.map((group) => ({ ...group, rows: cleanRows(group?.rows) }))
+            : [],
           aspWeek: apiSection?.aspWeek ?? aspWeek,
-          aspDays: Array.isArray(apiSection?.aspDays) ? apiSection.aspDays : aspDays,
+          aspDays: cleanDays(Array.isArray(apiSection?.aspDays) ? apiSection.aspDays : aspDays),
         },
       ];
     }),

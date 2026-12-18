@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
   AlertCircle, CheckCircle2, ChevronLeft, ChevronRight, Clock3, CreditCard, Download,
-  FileText, Landmark, Receipt, RefreshCw, Search, SlidersHorizontal, Users, Wallet,
+  FileText, HandCoins, Landmark, Receipt, RefreshCw, Search, SlidersHorizontal, Users, Wallet,
 } from 'lucide-react';
 import {
   exportPartnerEarnings,
@@ -16,9 +16,9 @@ import {
   EMPTY_EARNINGS_SUMMARY, EMPTY_PAYOUTS_SUMMARY,
   INITIAL_EARNINGS_FILTERS, INITIAL_PAYOUT_FILTERS,
   PAYMENT_METHODS, PAYMENT_STATUSES, PAYMENT_TABS, PAYMENT_VIEWS,
-  PAGE_SIZE, toEarningsApiParams, toPayoutsApiParams,
+  PAGE_SIZE, inrExact, toEarningsApiParams, toPayoutsApiParams,
 } from '../../lib/data/paymentsData.js';
-import { formatStayDate, inr } from '../../lib/data/sampleBookings.js';
+import { formatStayDate } from '../../lib/data/sampleBookings.js';
 import {
   downloadDetailedStatementPdf, downloadPaymentsPdf, downloadPayoutReportPdf, pdfMoney,
 } from '../../lib/utils/paymentPdf.js';
@@ -46,17 +46,21 @@ function StatusChip({ status }) {
       ? 'settled'
       : status === 'Pending' || status === 'Pending Payment'
         ? 'pending'
-        : status === 'Refunded'
-          ? 'refunded'
-          : status === 'Cancelled' || status === 'Failed' || status === 'No-show'
-            ? 'failed'
-            : 'neutral';
+        : status === 'Payment due'
+          ? 'due'
+          : status === 'Past due'
+            ? 'overdue'
+            : status === 'Refunded'
+              ? 'refunded'
+              : status === 'Cancelled' || status === 'Failed' || status === 'No-show'
+                ? 'failed'
+                : 'neutral';
   return <span className={`pm-status is-${tone}`}>{status}</span>;
 }
 
-function MetricCard({ icon: Icon, label, value, note }) {
+function MetricCard({ icon: Icon, label, value, note, tone }) {
   return (
-    <article className="pm-metric">
+    <article className={tone ? `pm-metric is-${tone}` : 'pm-metric'}>
       <div className="pm-metric-top">
         <span className="pm-metric-label">{label}</span>
         <span className="pm-metric-icon"><Icon size={16} aria-hidden="true" /></span>
@@ -93,12 +97,12 @@ function SettlementSplit({ summary, open, onToggle }) {
     <div className="pm-split">
       <button type="button" className="pm-split-head" aria-expanded={open} onClick={onToggle}>
         <span><Landmark size={14} aria-hidden="true" /> Payment Settled breakdown</span>
-        <strong>{inr(summary.settled)} <span>{open ? 'Hide details' : 'View Details'}</span></strong>
+        <strong>{inrExact(summary.settled)} <span>{open ? 'Hide details' : 'View Details'}</span></strong>
       </button>
       {open ? (
         <div className="pm-split-body">
-          <span>Amount Transferred <strong>{inr(summary.transferred)}</strong></span>
-          <span>Amount Adjusted <strong>{inr(summary.adjusted)}</strong></span>
+          <span>Amount Transferred <strong>{inrExact(summary.transferred)}</strong></span>
+          <span>Amount Adjusted <strong>{inrExact(summary.adjusted)}</strong></span>
         </div>
       ) : null}
     </div>
@@ -229,11 +233,19 @@ function PayoutFilters({ filters, setFilters, query, setQuery, hasActive, onClea
 
 function EarningsSummary({ summary, open, onToggle }) {
   return (
-    <section className="pm-summary" aria-label="Earnings summary">
-      <MetricCard icon={Users} label="Net Bookings" value={summary.netBookings} note="Eligible bookings" />
-      <MetricCard icon={Wallet} label="Payable to Property" value={inr(summary.payable)} note="After deductions" />
-      <MetricCard icon={CheckCircle2} label="Payment Settled" value={inr(summary.settled)} note="Completed transfers" />
-      <MetricCard icon={Clock3} label="Payment Pending" value={inr(summary.pending)} note="Awaiting transfer" />
+    <section className="pm-summary pm-summary-five" aria-label="Earnings summary">
+      <MetricCard icon={Users} label="Net Bookings" value={summary.netBookings} note="Eligible bookings · excl. cancelled" />
+      <MetricCard icon={Wallet} label="Payable to Property" value={inrExact(summary.payable)} note="After deductions" />
+      <MetricCard icon={CheckCircle2} label="Payment Settled" value={inrExact(summary.settled)} note="Completed transfers" />
+      <MetricCard icon={Clock3} label="Payment Pending" value={inrExact(summary.pending)} note="Awaiting transfer" />
+      {/* Pay-at-hotel stays: the hotel collected the payment; commission + TDS is payable to TriponX. */}
+      <MetricCard
+        icon={HandCoins}
+        label="Payable to TriponX"
+        value={inrExact(summary.dueFromProperty)}
+        note="Commission & TDS on pay-at-hotel bookings"
+        tone={Number(summary.dueFromProperty) > 0 ? 'owed' : undefined}
+      />
       <SettlementSplit summary={summary} open={open} onToggle={onToggle} />
     </section>
   );
@@ -244,7 +256,7 @@ function PayoutSummary({ summary, open, onToggle }) {
     <section className="pm-summary pm-summary-three" aria-label="Payout summary">
       <MetricCard icon={Receipt} label="Payments Made" value={summary.paymentsMade} note="Settlement records" />
       <MetricCard icon={Users} label="Bookings Count" value={summary.bookingsCount} note="Bookings covered" />
-      <MetricCard icon={Landmark} label="Payment Settled" value={inr(summary.settled)} note="Total settled" />
+      <MetricCard icon={Landmark} label="Payment Settled" value={inrExact(summary.settled)} note="Total settled" />
       <SettlementSplit summary={summary} open={open} onToggle={onToggle} />
     </section>
   );
@@ -273,15 +285,20 @@ function BookingTable({ rows }) {
                   <span className="pm-cell-sub">{row.paymentMethodDetail}</span>
                 ) : null}
               </td>
-              <td data-label="Booking Amount">{inr(row.bookingAmount)}</td>
-              <td data-label="Payable to Property">{inr(row.payable)}</td>
+              <td data-label="Booking Amount">{inrExact(row.bookingAmount)}</td>
+              <td data-label="Payable to Property">
+                {inrExact(row.payable)}
+                {/* Pay-at-hotel: the property collected the money and owes TriponX its commission + TDS. */}
+                {Number(row.collectedByProperty) > 0 ? <span className="pm-cell-sub">Collected at hotel: {inrExact(row.collectedByProperty)}</span> : null}
+                {Number(row.dueFromProperty) > 0 ? <span className="pm-cell-sub">Payable to TriponX: {inrExact(row.dueFromProperty)}</span> : null}
+              </td>
               <td data-label="Payment Status">
                 <StatusChip status={row.paymentStatus} />
                 <span className="pm-cell-sub">
                   {row.paymentNote
                     || (row.paymentStatus === 'Pending'
                       ? (row.dueDate ? `Due ${safeStayDate(row.dueDate)}` : 'Pending settlement')
-                      : `${inr(row.transferred)} transferred · ${inr(row.adjusted)} adjusted`)}
+                      : `${inrExact(row.transferred)} transferred · ${inrExact(row.adjusted)} adjusted`)}
                 </span>
               </td>
             </tr>
@@ -311,9 +328,9 @@ function PayoutTable({ rows, onReport, pdfBusy }) {
               </td>
               <td data-label="Payment Date">{safeStayDate(payout.date)}</td>
               <td data-label="Number of Bookings">{payout.bookings}</td>
-              <td data-label="Payments Settled">{inr(payout.settled)}</td>
-              <td data-label="Amount Transferred">{inr(payout.transferred)}</td>
-              <td data-label="Amount Adjusted">{inr(payout.adjusted)}</td>
+              <td data-label="Payments Settled">{inrExact(payout.settled)}</td>
+              <td data-label="Amount Transferred">{inrExact(payout.transferred)}</td>
+              <td data-label="Amount Adjusted">{inrExact(payout.adjusted)}</td>
               <td data-label="Reports">
                 <button type="button" className="pm-link" disabled={pdfBusy} onClick={() => onReport(payout)}>
                   <FileText size={13} aria-hidden="true" /> Reports
@@ -341,7 +358,7 @@ function OldBookingTable({ rows }) {
               <td data-label="Guest">{row.guest}</td>
               <td data-label="Check-in">{safeStayDate(row.checkIn)}</td>
               <td data-label="Method">{row.paymentMethod || 'Pay at Hotel'}</td>
-              <td data-label="Amount">{inr(row.payable)}</td>
+              <td data-label="Amount">{inrExact(row.payable)}</td>
               <td data-label="Status"><StatusChip status={row.paymentStatus} /></td>
             </tr>
           ))}
@@ -364,7 +381,7 @@ function OldPayoutTable({ rows }) {
               <td data-label="Payment Reference">{payout.reference}</td>
               <td data-label="Payment Date">{safeStayDate(payout.date)}</td>
               <td data-label="Bookings">{payout.bookings}</td>
-              <td data-label="Settled">{inr(payout.settled)}</td>
+              <td data-label="Settled">{inrExact(payout.settled)}</td>
               <td data-label="Status"><StatusChip status={payout.status || 'Settled'} /></td>
             </tr>
           ))}
@@ -458,6 +475,11 @@ export function PartnerPaymentsDashboard({ propertyId, propertyName } = {}) {
     )
       .then((res) => {
         if (controller.signal.aborted) return;
+        // A page past the end (rows removed, filters changed elsewhere): go back to the last page that has rows.
+        if (earningsPage > 1 && !(Array.isArray(res.items) && res.items.length)) {
+          setEarningsPage(Math.max(1, Math.min(earningsPage - 1, res.pagination?.totalPages ?? 1)));
+          return;
+        }
         setEarningsState({
           loading: false,
           error: '',
@@ -496,6 +518,10 @@ export function PartnerPaymentsDashboard({ propertyId, propertyName } = {}) {
     )
       .then((res) => {
         if (controller.signal.aborted) return;
+        if (payoutPage > 1 && !(Array.isArray(res.items) && res.items.length)) {
+          setPayoutPage(Math.max(1, Math.min(payoutPage - 1, res.pagination?.totalPages ?? 1)));
+          return;
+        }
         setPayoutsState({
           loading: false,
           error: '',
@@ -552,25 +578,29 @@ export function PartnerPaymentsDashboard({ propertyId, propertyName } = {}) {
         title: 'Net Earnings Report',
         subtitle: `${propLabel}Booking-wise earnings and payable amounts · ${earningsFilters.range}${truncNote}`,
         summary: [
-          { label: 'Net bookings', value: summary.netBookings },
+          { label: 'Net bookings (eligible)', value: summary.netBookings },
           { label: 'Payable to property', value: pdfMoney(summary.payable, currency) },
           { label: 'Payment settled', value: pdfMoney(summary.settled, currency) },
           { label: 'Payment pending', value: pdfMoney(summary.pending, currency) },
+          { label: 'Payable to TriponX (commission & TDS, pay-at-hotel)', value: pdfMoney(summary.dueFromProperty, currency) },
         ],
         columns: [
-          { key: 'id', label: 'Booking ID', width: 1.4 },
-          { key: 'guest', label: 'Guest', width: 1.4 },
-          { key: 'stay', label: 'Stay', width: 1.5 },
-          { key: 'paymentMethod', label: 'Method', width: 1.1 },
+          { key: 'id', label: 'Booking ID', width: 1.3 },
+          { key: 'guest', label: 'Guest', width: 1.2 },
+          { key: 'stay', label: 'Stay', width: 1.3 },
+          { key: 'paymentMethod', label: 'Method', width: 1 },
           { key: 'bookingAmount', label: 'Booking amount', width: 1.2 },
-          { key: 'payable', label: 'Payable', width: 1.2 },
-          { key: 'paymentStatus', label: 'Payment status', width: 1.1 },
+          { key: 'payable', label: 'Payable', width: 1.1 },
+          { key: 'dueFromProperty', label: 'Payable to TriponX', width: 1.1 },
+          { key: 'paymentStatus', label: 'Payment status', width: 1.6 },
         ],
         rows: items.map((row) => ({
           ...row,
           paymentMethod: row.paymentMethod || 'Pay at Hotel',
           bookingAmount: pdfMoney(row.bookingAmount, row.currency || currency),
           payable: pdfMoney(row.payable, row.currency || currency),
+          dueFromProperty: pdfMoney(row.dueFromProperty, row.currency || currency),
+          paymentStatus: row.paymentNote ? `${row.paymentStatus} · ${row.paymentNote}` : row.paymentStatus,
         })),
         filename: 'net-earnings-report.pdf',
       });

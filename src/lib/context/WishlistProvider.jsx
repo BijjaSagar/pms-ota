@@ -41,7 +41,7 @@ function cityMatchesHotelName(cityName, hotel) {
   return hotelCity.includes(target) || hotelCountry.includes(target) || hotelName.includes(target);
 }
 function WishlistProvider({ children }) {
-  // Approved properties from the API plus the demo hotels.
+  // Approved properties from the API.
   const { hotels } = useCatalogue();
   const [ids, setIds] = useState(createInitialIds);
   const [wishlists, setWishlists] = useState(createInitialWishlists);

@@ -1,114 +1,61 @@
+// Partner Hub > Reports. Each category is built from a live API (see components/partner/Reports.jsx);
+// categories without a data source (offers, PLB, VDI, invoices, advance payments) are not offered.
 export const REPORT_CATEGORIES = [
-  { id: 'inventory', label: 'Inventory', description: 'Room inventory and availability reports.' },
-  { id: 'rates', label: 'Rates', description: 'Room pricing and rate-related reports.' },
-  { id: 'offers', label: 'Offers', description: 'Promotional offer reports.' },
-  { id: 'bookings', label: 'Bookings', description: 'Booking-related reports.' },
-  { id: 'plb', label: 'PLB', description: 'PLB-related reports.' },
-  { id: 'vdi', label: 'VDI', description: 'VDI-related reports.' },
-  { id: 'invoices', label: 'Invoices', description: 'Invoice reports.' },
-  { id: 'advance-payment', label: 'Advance Payment', description: 'Advance payment reports.' },
+  { id: 'inventory', label: 'Inventory', description: 'Rooms to sell, sold and available per night.', filters: ['dates', 'roomType'] },
+  { id: 'rates', label: 'Rates', description: 'Nightly rates per room type, rate plan and sales category.', filters: ['dates', 'roomType', 'channel'] },
+  { id: 'bookings', label: 'Bookings', description: 'Bookings by check-in or booking date.', filters: ['dates', 'roomType', 'dateType', 'status'] },
+  { id: 'earnings', label: 'Net earnings', description: 'Booking-wise payable amounts and settlement status.', filters: ['range'] },
+  { id: 'payouts', label: 'Payouts', description: 'Settlements transferred to your bank account.', filters: ['range'] },
 ];
 
-export const ROOM_TYPE_OPTIONS = [
-  'Family Studio',
-  'Deluxe King',
-  'Premier Room',
-  'Executive Suite',
+/** Longest window for a nightly (inventory / rates) report. */
+export const MAX_NIGHTLY_REPORT_DAYS = 92;
+/** Longest window for a bookings report. */
+export const MAX_BOOKING_REPORT_DAYS = 366;
+
+export const ALL_ROOM_TYPES = 'All room types';
+
+export const BOOKING_DATE_TYPES = [
+  { id: 'checkIn', label: 'Check-in date' },
+  { id: 'bookedOn', label: 'Booking date' },
 ];
 
-export const REPORT_TYPE_OPTIONS = [
-  'All',
-  'Availability',
-  'Sold rooms',
-  'Blocked inventory',
+export const BOOKING_REPORT_STATUSES = ['All', 'Confirmed', 'Pending', 'Checked-in', 'Completed', 'No-show', 'Cancelled'];
+
+export const PAYMENT_RANGES = [
+  { id: 'month_till_date', label: 'This month till date' },
+  { id: 'last_7_days', label: 'Last 7 days' },
+  { id: 'last_30_days', label: 'Last 30 days' },
+  { id: 'this_week', label: 'This week' },
+  { id: 'all_time', label: 'All time' },
 ];
 
 export const INITIAL_REPORT_FILTERS = {
   startDate: '',
   endDate: '',
-  roomType: 'Family Studio',
-  reportType: 'All',
+  roomType: ALL_ROOM_TYPES,
+  channel: 'B2C',
+  dateType: 'checkIn',
+  status: 'All',
+  range: 'month_till_date',
 };
-
-export const REPORT_COLUMNS_BY_CATEGORY = {
-  inventory: [
-    { key: 'date', label: 'Date' },
-    { key: 'roomType', label: 'Room Type' },
-    { key: 'inventory', label: 'Inventory' },
-    { key: 'sold', label: 'Sold' },
-    { key: 'blocked', label: 'Blocked' },
-    { key: 'available', label: 'Available' },
-  ],
-  rates: [
-    { key: 'date', label: 'Date' },
-    { key: 'roomType', label: 'Room Type' },
-    { key: 'plan', label: 'Plan' },
-    { key: 'baseRate', label: 'Base Rate' },
-    { key: 'weekendRate', label: 'Weekend Rate' },
-    { key: 'available', label: 'Available' },
-  ],
-  offers: [
-    { key: 'offerName', label: 'Offer Name' },
-    { key: 'roomType', label: 'Room Type' },
-    { key: 'bookingValidity', label: 'Booking Validity' },
-    { key: 'checkinValidity', label: 'Checkin Validity' },
-    { key: 'status', label: 'Status' },
-    { key: 'offerInfo', label: 'Offer Info' },
-  ],
-  bookings: [
-    { key: 'bookingId', label: 'Booking ID' },
-    { key: 'guest', label: 'Guest' },
-    { key: 'roomType', label: 'Room Type' },
-    { key: 'checkIn', label: 'Check-in' },
-    { key: 'checkOut', label: 'Check-out' },
-    { key: 'status', label: 'Status' },
-    { key: 'amount', label: 'Amount' },
-  ],
-  plb: [
-    { key: 'date', label: 'Date' },
-    { key: 'roomType', label: 'Room Type' },
-    { key: 'plan', label: 'Plan' },
-    { key: 'rooms', label: 'PLB Rooms' },
-    { key: 'released', label: 'Released Rooms' },
-    { key: 'amount', label: 'Amount' },
-  ],
-  vdi: [
-    { key: 'date', label: 'Date' },
-    { key: 'roomType', label: 'Room Type' },
-    { key: 'directBookings', label: 'Direct Bookings' },
-    { key: 'vdiBookings', label: 'VDI Bookings' },
-    { key: 'commission', label: 'Commission' },
-    { key: 'netRevenue', label: 'Net Revenue' },
-  ],
-  invoices: [
-    { key: 'invoiceNo', label: 'Invoice No.' },
-    { key: 'date', label: 'Date' },
-    { key: 'guest', label: 'Guest' },
-    { key: 'amount', label: 'Amount' },
-    { key: 'status', label: 'Status' },
-    { key: 'download', label: 'Download' },
-  ],
-  'advance-payment': [
-    { key: 'paymentId', label: 'Payment ID' },
-    { key: 'date', label: 'Date' },
-    { key: 'guest', label: 'Guest' },
-    { key: 'roomType', label: 'Room Type' },
-    { key: 'amount', label: 'Amount' },
-    { key: 'status', label: 'Status' },
-    { key: 'method', label: 'Method' },
-  ],
-};
-
-export const reportColumnsFor = (categoryId) => REPORT_COLUMNS_BY_CATEGORY[categoryId] ?? REPORT_COLUMNS_BY_CATEGORY.inventory;
 
 export const reportCategoryById = (id) => REPORT_CATEGORIES.find((category) => category.id === id) ?? REPORT_CATEGORIES[0];
 
-export function validateReportFilters(filters) {
+const DAY_MS = 24 * 60 * 60 * 1000;
+export const daysBetween = (from, to) => Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / DAY_MS) + 1;
+
+export function validateReportFilters(category, filters) {
   const errors = {};
+  if (!category.filters.includes('dates')) return errors;
   if (!filters.startDate) errors.startDate = 'Select a start date.';
   if (!filters.endDate) errors.endDate = 'Select an end date.';
-  if (filters.startDate && filters.endDate && filters.endDate < filters.startDate) {
-    errors.endDate = 'End date must be on or after the start date.';
+  if (filters.startDate && filters.endDate) {
+    if (filters.endDate < filters.startDate) errors.endDate = 'End date must be on or after the start date.';
+    else {
+      const max = category.id === 'bookings' ? MAX_BOOKING_REPORT_DAYS : MAX_NIGHTLY_REPORT_DAYS;
+      if (daysBetween(filters.startDate, filters.endDate) > max) errors.endDate = `Choose at most ${max} days.`;
+    }
   }
   return errors;
 }

@@ -1,6 +1,7 @@
-import { PartnerShell } from '../components/partner/PartnerShell.jsx';
-import { MarginOffers } from '../components/partner/MarginOffers.jsx';
+// Margin offers / promotions have no backend yet: the old URL opens the "Coming soon" page.
+import { Navigate } from 'react-router-dom';
+import { moduleSoonPath } from '../components/partner/paths.js';
 
 export default function PartnerMarginOffersPage() {
-  return <PartnerShell title="Promotions"><MarginOffers /></PartnerShell>;
+  return <Navigate to={moduleSoonPath('margin-offers')} replace />;
 }

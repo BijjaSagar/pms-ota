@@ -78,7 +78,7 @@ export default function ConfirmationPage() {
   const next = [
     { Icon: Mail, title: 'Check your inbox', text: `Your confirmation is on its way to ${booking.email}.` },
     { Icon: Sparkles, title: `${hotel.name} is expecting you`, text: `Check-in ${hotel.policies.checkIn.toLowerCase()}. ${hotel.policies.cancellation}` },
-    { Icon: Phone, title: 'Need a change?', text: 'Call the concierge on +1 (800) 555-0182 (7 AM – 11 PM ET) with your reference.' },
+    { Icon: Phone, title: 'Need a change?', text: 'Open My trips to see or cancel this booking with your reference.' },
   ];
 
   const photo = hotel.images?.[0] || room.image;
