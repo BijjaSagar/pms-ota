@@ -21,6 +21,10 @@ export const getPropertyAnalytics = (propertyId, params = {}, opts) =>
 export const exportPropertyAnalytics = (propertyId, params = {}, opts) =>
   partnerApi.get(`${partnerBase(propertyId)}/export${buildQuery(params)}`, opts);
 
+/** Partner Hub home cards: today + last 7 days (room nights, revenue, ASP, check-ins, visits, conversion). */
+export const getPropertyOverview = (propertyId, opts) =>
+  partnerApi.get(`${partnerBase(propertyId)}/overview`, opts);
+
 export const listPropertyCompetitors = (propertyId, opts) =>
   partnerApi.get(`${partnerBase(propertyId)}/competitors`, opts);
 
