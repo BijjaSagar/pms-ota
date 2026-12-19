@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { NavLink, useLocation, useParams, useSearchParams } from 'react-router-dom';
+import { ChevronDown } from 'lucide-react';
 import { MORE_MODULES, PARTNER_MODULES, PROPERTY_LIST_MODULES } from './partnerModules.js';
 import {
   PARTNER_PATHS, currentPropertyId, moduleSoonPath,
@@ -149,7 +150,13 @@ export function PartnerModuleNav() {
                   aria-controls={config.id}
                   onClick={() => setOpenFlyout((current) => (current === id ? null : id))}>
                   <span className="pmn-icon"><Icon size={22} strokeWidth={1.8} aria-hidden="true" /></span>
-                  <span className="pmn-label">{label}</span>
+                  <span className="pmn-label">
+                    {label}
+                    {id !== 'more' ? (
+                      <ChevronDown size={14} strokeWidth={2.4} aria-hidden="true"
+                        className={`pmn-caret ${openFlyout === id ? 'is-open' : ''}`} />
+                    ) : null}
+                  </span>
                 </button>
               </div>
             );

@@ -8,6 +8,7 @@ import {
 import {
   createRatePlan, deleteRatePlan, deleteRoom, getProperty, loadMasters, saveRoomAmenities, saveRoomFull, setRoomStatus, updateRatePlan,
 } from '../../lib/api/properties.js';
+import { PageHeadAside } from './PageHeadAside.jsx';
 
 // Rooms & Rateplans of a property, all saved on the server: rooms (with beds,
 // occupancy and charges), their on/off switch, and extra rate plans
@@ -402,18 +403,13 @@ export default function RoomsRateplansWorkspace({ property, onPropertyChange }) 
 
   return (
     <div className="rrw-root">
-      <header className="rrw-header">
-        <div>
-          <span className="rrw-eyebrow"><BedDouble size={14} aria-hidden="true" /> Property information</span>
-          <h2>Rooms &amp; Rateplans</h2>
-          <p>Manage room categories, availability, amenities and the plans guests can book.</p>
-        </div>
+      <PageHeadAside>
         <div className="rrw-header-actions">
           <button type="button" className="rrw-create-btn" onClick={() => openRoom(null)} disabled={!mastersReady}>
             <Plus size={16} aria-hidden="true" /> Create New Room
           </button>
         </div>
-      </header>
+      </PageHeadAside>
 
       {notice && <div className={`rrw-notice ${notice.kind}`} role="status">{notice.text}</div>}
 

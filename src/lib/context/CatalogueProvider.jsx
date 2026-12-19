@@ -15,7 +15,8 @@ export function CatalogueProvider({ children }) {
   useEffect(() => {
     const controller = new AbortController();
     setReady(false);
-    fetchHotels(controller.signal)
+    // A refresh() (version > 0) must not get the browser's cached copy back.
+    fetchHotels(controller.signal, { fresh: version > 0 })
       .then((found) => { setLive(found); setError(''); })
       .catch((problem) => {
         if (problem?.name !== 'AbortError') setError(problem.message);

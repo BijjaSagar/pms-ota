@@ -8,6 +8,7 @@ import {
   addPlanInclusion, createRatePlan, deletePlanInclusion, deleteRatePlan, getInclusions, loadMasters,
   setPlanInclusions, updatePlanInclusion, updateRatePlan,
 } from '../../lib/api/properties.js';
+import { PageHeadAside } from './PageHeadAside.jsx';
 
 // Inclusions & Packages, saved on the server. Rooms and their rate plans are
 // the property's own (Rooms & Rateplans); each plan offers inclusions from
@@ -305,14 +306,7 @@ export default function InclusionsPackagesWorkspace({ property, onPropertyChange
 
   return (
     <div className="ipw-root">
-      <header className="ipw-header">
-        <div className="ipw-heading">
-          <span className="ipw-heading-icon"><Gift size={20} aria-hidden="true" /></span>
-          <div>
-            <h2>Inclusions and Packages</h2>
-            <p>What guests get with each rate plan, and packages with their own price.</p>
-          </div>
-        </div>
+      <PageHeadAside>
         <div className="ipw-actions">
           <button type="button" className="ipw-btn is-primary" onClick={() => openPackage(null, null)} disabled={!rooms.length}>
             <Plus size={15} aria-hidden="true" /> Create A Package
@@ -321,7 +315,7 @@ export default function InclusionsPackagesWorkspace({ property, onPropertyChange
             <Plus size={15} aria-hidden="true" /> Offer an Inclusion
           </button>
         </div>
-      </header>
+      </PageHeadAside>
 
       {notice ? <div className={`ipw-notice ${notice.kind}`} role="status">{notice.text}</div> : null}
 

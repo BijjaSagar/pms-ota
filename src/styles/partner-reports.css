@@ -130,3 +130,11 @@
 .rp-table th, .rp-table td { padding: 9px 12px; text-align: left; border-bottom: 1px solid var(--line); white-space: nowrap; }
 .rp-table th { font-size: 12px; font-weight: 700; color: var(--muted); background: var(--bg); }
 .rp-table tbody tr:last-child td { border-bottom: 0; }
+
+/* Property picker (top of the filters) and the server-computed summary above the table. */
+.rp-property-field { max-width: 420px; margin-bottom: 14px; }
+.rp-property-field > span { display: inline-flex; align-items: center; gap: 6px; }
+.rp-summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin: 0; }
+.rp-summary > div { display: grid; gap: 4px; min-width: 0; padding: 12px 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--bg); }
+.rp-summary dt { font-size: 11.5px; font-weight: 600; color: var(--muted); }
+.rp-summary dd { margin: 0; font-size: 18px; font-weight: 800; letter-spacing: -.01em; color: var(--ink); overflow-wrap: anywhere; }
