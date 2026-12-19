@@ -17,9 +17,10 @@ import { useTrips } from '../lib/context/useTrips.js';
 import { findCoupon } from '../lib/data/offers.js';
 import { createBooking } from '../lib/utils/booking.js';
 import { formatCurrency } from '../lib/utils/pricing.js';
-import {
-  GSTIN_RE, MOBILE_ERROR, NAME_ERROR, isValidEmail, isValidIndianMobile, isValidPersonName, sanitizeMobileInput,
-} from '../lib/utils/validation.js';
+import { sanitizeMobileInput } from '../lib/utils/validation.js';
+import { validateCheckout } from '../lib/utils/checkoutValidation.js';
+import { LuxeCheckout } from '../components/checkout/LuxeCheckout.jsx';
+import { DesignSwitch, useDesign } from '../components/hotels/DesignSwitch.jsx';
 import { revealFirstError } from '../lib/utils/revealError.js';
 import '../styles/checkout.css';
 
@@ -46,6 +47,9 @@ export default function CheckoutPage() {
   const [saving, setSaving] = useState(false);
   const [submitError, setSubmitError] = useState('');
   const { addBooking } = useTrips();
+  const [design, setDesign] = useDesign();
+  const [wantsGst, setWantsGst] = useState(Boolean(guest.gstNumber || guest.gstBusinessName));
+  const [submitted, setSubmitted] = useState(false);
 
   if (unavailable) {
     return <EmptyBookingState title="This room is no longer available" description="The stay you picked can no longer be booked at this price. Choose a room again to see the current rates." />;
@@ -88,22 +92,8 @@ export default function CheckoutPage() {
   const removeCoupon = () => { setAppliedCouponCode(''); setCouponInput(''); setCouponError(''); };
 
   const validate = () => {
-    const next = {};
-    if (!form.firstName.trim()) next.firstName = 'Please enter the guest first name.';
-    else if (!isValidPersonName(form.firstName)) next.firstName = NAME_ERROR;
-    if (!form.lastName.trim()) next.lastName = 'Please enter the guest last name.';
-    else if (!isValidPersonName(form.lastName)) next.lastName = NAME_ERROR;
-    if (!form.email.trim()) next.email = 'Please enter your email address.';
-    else if (!isValidEmail(form.email)) next.email = 'Please enter a valid email address.';
-    if (!form.phone.trim()) next.phone = 'Please enter a mobile number.';
-    else if (!isValidIndianMobile(form.phone)) next.phone = MOBILE_ERROR;
-    if (form.gstNumber.trim() && !GSTIN_RE.test(form.gstNumber.trim())) next.gstNumber = 'Enter a valid 15-character GSTIN.';
-    if (form.gstNumber.trim() && form.gstBusinessName.trim().length < 2) next.gstBusinessName = 'Enter the registered business name.';
-    if (form.additionalGuests.some((g) => !g.firstName.trim() || !g.lastName.trim())) {
-      next.additionalGuests = 'Add a first and last name for every additional guest.';
-    } else if (form.additionalGuests.some((g) => !isValidPersonName(g.firstName) || !isValidPersonName(g.lastName))) {
-      next.additionalGuests = `Guest names: ${NAME_ERROR}`;
-    }
+    // Same rules on both designs (lib/utils/checkoutValidation.js); Luxe also requires GST fields once ticked.
+    const next = validateCheckout({ ...form, wantsGst: design === 'luxe' && wantsGst });
     setErrors(next);
     return Object.keys(next).length === 0;
   };
@@ -112,8 +102,18 @@ export default function CheckoutPage() {
     event?.preventDefault();
     if (saving || stayLoading) return;
     setSubmitError('');
+    setSubmitted(true);
     if (!validate()) {
-      revealFirstError(document, { focus: '[aria-invalid="true"]' });
+      if (design === 'luxe') {
+        // The problem list at the top of the form names every field; take the guest there.
+        requestAnimationFrame(() => {
+          const panel = document.getElementById('lc-problems');
+          panel?.scrollIntoView({ block: 'start', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+          panel?.focus({ preventScroll: true });
+        });
+      } else {
+        revealFirstError(document, { focus: '[aria-invalid="true"]' });
+      }
       return;
     }
     updateGuest(form);
@@ -161,11 +161,27 @@ export default function CheckoutPage() {
     { mode: 'later', title: 'Pay at the property', sub: 'Confirm now and settle the full amount when you arrive.', tag: 'Nothing today' },
   ];
   const isNow = paymentMode === 'now';
+  const designSwitch = <DesignSwitch value={design} onChange={setDesign} />;
+
+  if (design === 'luxe') {
+    return (
+      <LuxeCheckout hotel={selectedHotel} room={selectedRoom} search={search} form={form} errors={errors} setErrors={setErrors}
+        setField={setField} addGuest={addGuest} removeGuest={removeGuest} updateAdditionalGuest={updateAdditionalGuest}
+        wantsGst={wantsGst} setWantsGst={setWantsGst} addonIds={addonIds} toggleAddon={toggleAddon}
+        earlyCheckIn={earlyCheckIn} setEarlyCheckIn={setEarlyCheckIn} lateCheckOut={lateCheckOut} setLateCheckOut={setLateCheckOut}
+        paymentMode={paymentMode} setPaymentMode={setPaymentMode} couponInput={couponInput} setCouponInput={setCouponInput}
+        couponError={couponError} setCouponError={setCouponError} applyCoupon={applyCoupon} removeCoupon={removeCoupon}
+        price={price} bookingAddons={bookingAddons} foundCoupon={foundCoupon} nights={nights} guests={guests}
+        saving={saving} stayLoading={stayLoading} submitError={submitError} submitted={submitted} onSubmit={submit}
+        designSwitch={designSwitch} />
+    );
+  }
 
   return (
     <form className="container-narrow checkout-layout co-checkout" onSubmit={submit} noValidate>
       <div className="checkout-main">
         <div className="co-intro">
+          <div className="co-design-row">{designSwitch}</div>
           <Stepper steps={STEPS} current={1} />
           <h1 className="h1-lg">Almost there</h1>
           <p className="section-sub">One page, two minutes. We only ask what {selectedHotel.name} needs.</p>

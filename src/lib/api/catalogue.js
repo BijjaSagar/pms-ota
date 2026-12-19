@@ -9,7 +9,14 @@ function withUrls(hotel) {
   return {
     ...hotel,
     images,
-    rooms: hotel.rooms.map((room) => ({ ...room, image: toUrl(room.image) ?? images[0] ?? null })),
+    // The same photos with their category (room name / tag) for the guest gallery.
+    photos: (hotel.photos ?? hotel.images.map((url) => ({ url, category: 'Property', caption: null })))
+      .map((photo) => ({ ...photo, url: toUrl(photo.url) })),
+    rooms: hotel.rooms.map((room) => ({
+      ...room,
+      image: toUrl(room.image) ?? images[0] ?? null,
+      images: (room.images ?? []).map(toUrl),
+    })),
   };
 }
 

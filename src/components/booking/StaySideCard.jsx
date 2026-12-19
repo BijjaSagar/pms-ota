@@ -3,6 +3,7 @@
 import { BedDouble, Maximize, ShieldCheck, Users } from 'lucide-react';
 import { cancellationDeadline, formatDate } from '../../lib/utils/date.js';
 import { PriceBreakdown } from './PriceBreakdown.jsx';
+import { MEAL_LABELS } from '../../lib/utils/ratePlans.js';
 import '../../styles/checkout.css';
 
 const ratingWord = (r) => (r >= 4.8 ? 'Exceptional' : 'Excellent');
@@ -18,7 +19,7 @@ export function StaySideCard({ hotel, room, search, price, addons, totalLabel, t
         <img className="sum-thumb" src={room.image || hotel.images[0]} alt="" loading="lazy" decoding="async" />
         <div className="co-min">
           <p className="h-room">{hotel.name}</p>
-          <p className="muted-sm mb-6">{room.name}{room.breakfast ? ' · breakfast incl.' : ''}</p>
+          <p className="muted-sm mb-6">{room.name} · {room.ratePlanName ?? MEAL_LABELS[room.ratePlan ?? 'EP']}</p>
           {hotel.reviewCount > 0
             ? <span className="score">{hotel.rating.toFixed(1)} ★ {ratingWord(hotel.rating)}</span>
             : <span className="muted-xs">New on TriponX</span>}
