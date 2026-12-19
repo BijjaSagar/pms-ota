@@ -163,3 +163,4 @@
   body { background: #fff !important; }
   .card { box-shadow: none !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; background: #fff !important; border: 1px solid #ddd !important; }
 }
+.co-design-row { display: flex; justify-content: flex-end; margin-bottom: 10px; }

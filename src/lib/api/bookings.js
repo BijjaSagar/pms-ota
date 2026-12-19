@@ -78,6 +78,8 @@ function guestBody(guest = {}) {
 function toBookingBody({ hotel, room, search, guest, price, paymentLast4, addons, earlyCheckIn, lateCheckOut, couponCode, paymentMode }) {
   return {
     paymentMode,
+    // The rate plan chosen on the hotel page (Luxe design); room only (EP) when not set.
+    ...(room?.ratePlan ? { ratePlan: room.ratePlan } : {}),
     search: {
       checkIn: search.checkIn,
       checkOut: search.checkOut,

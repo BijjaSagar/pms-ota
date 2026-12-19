@@ -21,6 +21,8 @@ import { calculatePrice, formatCurrency, TAX_RATE } from '../lib/utils/pricing.j
 import { PortalModal } from '../components/profile/PortalModal.jsx';
 import NotFoundPage from './NotFoundPage.jsx';
 import { stayOfferDiscount } from '../lib/utils/offers.js';
+import { LuxeStay } from '../components/hotels/LuxeStay.jsx';
+import { DesignSwitch, useDesign } from '../components/hotels/DesignSwitch.jsx';
 import '../styles/hotel-details.css';
 
 const pct = (r) => `${Math.round(r * 100)}%`;
@@ -30,10 +32,11 @@ const POPULAR_SHOWN = 8;
 export default function HotelDetailsPage() {
   const { slug } = useParams();
   const navigate = useNavigate();
-  const { search, selectedHotel, selectedRoom, selectRoom } = useBooking();
+  const { search, selectedHotel, selectedRoom, selectRoom, updateSearch } = useBooking();
+  const [design, setDesign] = useDesign();
   const { isSaved, toggleWishlist } = useWishlist();
   // Approved partner properties (from the API).
-  const { getHotelBySlug, ready } = useCatalogue();
+  const { getHotelBySlug, ready, hotels } = useCatalogue();
   const [shared, setShared] = useState(false);
   const [allAmenities, setAllAmenities] = useState(false);
   const closeAmenities = useCallback(() => setAllAmenities(false), []);
@@ -141,8 +144,26 @@ export default function HotelDetailsPage() {
   const goodToKnow = [policies.cancellation, policies.children, policies.pets]
     .filter(Boolean);
 
+  const designSwitch = <DesignSwitch value={design} onChange={setDesign} />;
+
+  if (design === 'luxe') {
+    // Up to three other stays in the same city.
+    const similar = hotels
+      .filter((h) => h.id !== hotel.id && h.location?.city === hotel.location?.city && h.rooms?.length)
+      .slice(0, 3);
+    return (
+      <LuxeStay
+        hotel={hotel} search={search} updateSearch={updateSearch} activeRoom={activeRoom} price={price}
+        nights={nights} nightsText={nightsText} saved={saved} onToggleSave={() => toggleWishlist(hotel.id)}
+        onShare={handleShare} shared={shared} closedForBookings={closedForBookings} guestsOverCapacity={guestsOverCapacity}
+        onChooseRoom={(room) => selectRoom(hotel, room)} onReserve={handleReserve} designSwitch={designSwitch} similar={similar}
+      />
+    );
+  }
+
   return (
     <div className="container stay-wrap">
+      <div className="design-switch-row hd-design-switch">{designSwitch}</div>
       <div className="section-head">
         <div>
           <div className="row-gap-8 wrap mb-12">

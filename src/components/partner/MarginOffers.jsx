@@ -4,7 +4,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
-  AlertCircle, BadgePercent, Building2, CalendarRange, CheckCircle2, Pause, Pencil, Play, Plus, RefreshCw, Trash2, X,
+  AlertCircle, BadgePercent, Building2, CalendarRange, CheckCircle2, Clock, Pause, Pencil, Play, Plus, RefreshCw, Trash2, X,
 } from 'lucide-react';
 import { createOffer, deleteOffer, listOffers, setOfferStatus, updateOffer } from '../../lib/api/offers.js';
 import { cachedProperties, listProperties } from '../../lib/api/properties.js';
@@ -33,6 +33,10 @@ const emptyForm = (today) => ({
   stayTo: shiftIso(today, 29),
   allRooms: true,
   roomTypeIds: [],
+  // Booking window (optional): when guests must book to get the offer.
+  limitBooking: false,
+  bookFrom: '',
+  bookTo: '',
 });
 
 function checkForm(form, limits) {
@@ -48,6 +52,14 @@ function checkForm(form, limits) {
   else if (form.stayFrom && form.stayTo < form.stayFrom) errors.stayTo = 'The last night must be on or after the first night.';
   else if (nightsIn(form.stayFrom, form.stayTo) > limits.maxDays) errors.stayTo = `An offer can cover at most ${limits.maxDays} nights.`;
   if (!form.allRooms && form.roomTypeIds.length === 0) errors.roomTypeIds = 'Pick at least one room type, or choose all room types.';
+  if (form.limitBooking) {
+    if (!form.bookFrom && !form.bookTo) errors.bookTo = 'Choose a booking start or end date, or turn the booking window off.';
+    if (form.bookFrom && form.stayTo && form.bookFrom > form.stayTo) errors.bookFrom = 'Bookings must open on or before the last night of the stay.';
+    if (form.bookTo) {
+      if (form.bookFrom && form.bookTo < form.bookFrom) errors.bookTo = 'The booking end must be on or after the booking start.';
+      else if (form.stayTo && form.bookTo > form.stayTo) errors.bookTo = 'Bookings must close on or before the last night of the stay.';
+    }
+  }
   return errors;
 }
 
@@ -60,6 +72,9 @@ function OfferEditor({ data, editing, saving, serverError, onCancel, onSave }) {
       stayTo: editing.stayTo,
       allRooms: editing.allRooms,
       roomTypeIds: editing.roomTypeIds,
+      limitBooking: Boolean(editing.bookFrom || editing.bookTo),
+      bookFrom: editing.bookFrom ?? '',
+      bookTo: editing.bookTo ?? '',
     }
     : emptyForm(data.today)));
   const [showErrors, setShowErrors] = useState(false);
@@ -86,6 +101,8 @@ function OfferEditor({ data, editing, saving, serverError, onCancel, onSave }) {
       stayFrom: form.stayFrom,
       stayTo: form.stayTo,
       roomTypeIds: form.allRooms ? [] : form.roomTypeIds,
+      bookFrom: form.limitBooking && form.bookFrom ? form.bookFrom : null,
+      bookTo: form.limitBooking && form.bookTo ? form.bookTo : null,
     });
   };
 
@@ -141,6 +158,33 @@ function OfferEditor({ data, editing, saving, serverError, onCancel, onSave }) {
           {errorFor('stayTo', 'Last night') ? <em className="mo-error" role="alert">{errorFor('stayTo', 'Last night')}</em> : null}
         </label>
 
+        <fieldset className="mo-field mo-span-2 mo-booking">
+          <legend>Booking window</legend>
+          <label className="mo-check">
+            <input type="checkbox" checked={form.limitBooking} onChange={(event) => set('limitBooking', event.target.checked)} />
+            <span>Only for guests who book between certain dates <small>(e.g. an early-bird sale)</small></span>
+          </label>
+          {form.limitBooking ? (
+            <div className="mo-booking-row">
+              <label className="mo-field">
+                <span>Book from <small>optional</small></span>
+                <input type="date" value={form.bookFrom} min={editing?.bookFrom && editing.bookFrom < data.today ? undefined : data.today}
+                  max={form.stayTo || undefined} aria-invalid={Boolean(errorFor('bookFrom', 'Book from'))}
+                  onChange={(event) => set('bookFrom', event.target.value)} />
+                {errorFor('bookFrom', 'Book from') ? <em className="mo-error" role="alert">{errorFor('bookFrom', 'Book from')}</em> : null}
+              </label>
+              <label className="mo-field">
+                <span>Book by <small>optional</small></span>
+                <input type="date" value={form.bookTo} min={form.bookFrom || data.today} max={form.stayTo || undefined}
+                  aria-invalid={Boolean(errorFor('bookTo', 'Book by'))} onChange={(event) => set('bookTo', event.target.value)} />
+                {errorFor('bookTo', 'Book by') ? <em className="mo-error" role="alert">{errorFor('bookTo', 'Book by')}</em> : null}
+              </label>
+            </div>
+          ) : (
+            <p className="mo-hint">Off: guests get the offer whenever they book.</p>
+          )}
+        </fieldset>
+
         <fieldset className="mo-field mo-span-2 mo-rooms">
           <legend>Room types</legend>
           <label className="mo-check">
@@ -166,7 +210,8 @@ function OfferEditor({ data, editing, saving, serverError, onCancel, onSave }) {
         <span>
           {pct > 0 && nights > 0
             ? <>Guests save <strong>{pct}%</strong> on the room rate for <strong>{nights} {nights === 1 ? 'night' : 'nights'}</strong>
-              {form.stayFrom && form.stayTo ? <> ({prettyDate(form.stayFrom)} – {prettyDate(form.stayTo)})</> : null}. A ₹2,000 room shows as <strong>₹{Math.round(2000 * (1 - pct / 100)).toLocaleString('en-IN')}</strong>.</>
+              {form.stayFrom && form.stayTo ? <> ({prettyDate(form.stayFrom)} – {prettyDate(form.stayTo)})</> : null}. A ₹2,000 room shows as <strong>₹{Math.round(2000 * (1 - pct / 100)).toLocaleString('en-IN')}</strong>.
+              {form.limitBooking && (form.bookFrom || form.bookTo) ? <> Only for bookings made {form.bookFrom ? <>from <strong>{prettyDate(form.bookFrom)}</strong></> : null}{form.bookFrom && form.bookTo ? ' ' : null}{form.bookTo ? <>until <strong>{prettyDate(form.bookTo)}</strong></> : null}.</> : null}</>
             : 'Choose a discount and dates to see what guests get.'}
         </span>
       </div>
@@ -199,6 +244,12 @@ function OfferCard({ offer, busy, onEdit, onToggle, onDelete }) {
         <p className="mo-offer-meta">
           <span><CalendarRange size={14} aria-hidden="true" />{prettyDate(offer.stayFrom)} – {prettyDate(offer.stayTo)} · {offer.nights} {offer.nights === 1 ? 'night' : 'nights'}</span>
           <span><Building2 size={14} aria-hidden="true" />{offer.allRooms ? 'All room types' : offer.rooms.join(', ') || 'No room types'}</span>
+          {offer.bookFrom || offer.bookTo ? (
+            <span><Clock size={14} aria-hidden="true" />
+              {offer.bookFrom && offer.bookTo ? `Book ${prettyDate(offer.bookFrom)} – ${prettyDate(offer.bookTo)}`
+                : offer.bookFrom ? `Bookable from ${prettyDate(offer.bookFrom)}` : `Book by ${prettyDate(offer.bookTo)}`}
+            </span>
+          ) : null}
         </p>
       </div>
       <div className="mo-offer-actions">
@@ -322,13 +373,16 @@ export function MarginOffers() {
     }
   };
 
+  // Tabs: Active = live + scheduled (guests can get them now or soon); Inactive = paused + ended.
+  const [tab, setTab] = useState('active');
   const groups = useMemo(() => {
     const offers = data?.offers ?? [];
     return {
-      current: offers.filter((o) => o.state !== 'ended'),
-      ended: offers.filter((o) => o.state === 'ended'),
+      active: offers.filter((o) => o.state === 'live' || o.state === 'scheduled'),
+      inactive: offers.filter((o) => o.state === 'paused' || o.state === 'ended'),
     };
   }, [data]);
+  const shown = groups[tab];
   const atLimit = (data?.offers?.length ?? 0) >= (data?.limits?.maxOffers ?? 20);
 
   return (
@@ -378,7 +432,18 @@ export function MarginOffers() {
 
       {!data && loading ? <div className="mo-empty" role="status">Loading offers…</div> : null}
 
-      {data && groups.current.length === 0 && !editor ? (
+      {data && (data.offers.length > 0 || tab === 'inactive') ? (
+        <div className="mo-tabs" role="tablist" aria-label="Offers">
+          {[['active', 'Active offers'], ['inactive', 'Inactive offers']].map(([id, label]) => (
+            <button type="button" role="tab" key={id} id={`mo-tab-${id}`} aria-selected={tab === id} aria-controls="mo-tabpanel"
+              className={`mo-tab ${tab === id ? 'is-on' : ''}`} onClick={() => setTab(id)}>
+              {label}<span className="mo-tab-count">{groups[id].length}</span>
+            </button>
+          ))}
+        </div>
+      ) : null}
+
+      {data && data.offers.length === 0 && !editor ? (
         <div className="mo-empty">
           <span className="mo-empty-icon"><BadgePercent size={24} aria-hidden="true" /></span>
           <h3>No offers yet</h3>
@@ -387,22 +452,18 @@ export function MarginOffers() {
         </div>
       ) : null}
 
-      {data && groups.current.length > 0 ? (
-        <section className="mo-list" aria-label="Your offers">
-          {groups.current.map((offer) => (
+      {data && data.offers.length > 0 ? (
+        <section className="mo-list" id="mo-tabpanel" role="tabpanel" aria-labelledby={`mo-tab-${tab}`}>
+          {shown.length === 0 ? (
+            <p className="mo-tab-empty">
+              {tab === 'active'
+                ? 'No active offers. Resume a paused one from Inactive offers, or create a new one.'
+                : 'No paused or ended offers.'}
+            </p>
+          ) : shown.map((offer) => (
             <OfferCard key={offer.id} offer={offer} busy={busyId === offer.id || saving}
               onEdit={() => { setServerError(null); setNotice(''); setEditor({ offer }); }}
               onToggle={() => toggle(offer)} onDelete={() => remove(offer)} />
-          ))}
-        </section>
-      ) : null}
-
-      {data && groups.ended.length > 0 ? (
-        <section className="mo-list" aria-label="Ended offers">
-          <h3 className="mo-list-title">Ended</h3>
-          {groups.ended.map((offer) => (
-            <OfferCard key={offer.id} offer={offer} busy={busyId === offer.id}
-              onEdit={() => {}} onToggle={() => {}} onDelete={() => remove(offer)} />
           ))}
         </section>
       ) : null}
