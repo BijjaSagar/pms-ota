@@ -42,7 +42,8 @@ export function fieldMessage(error, field, label) {
   return /^[A-Z]/.test(msg) ? msg : `${label} ${msg}`.replace(/\s+/g, ' ');
 }
 
-async function send(path, { method = 'GET', body, token, form, signal, headers: extraHeaders } = {}) {
+// `cache: 'no-store'` skips the browser's HTTP cache (e.g. a re-check after the server said a price changed).
+async function send(path, { method = 'GET', body, token, form, signal, cache, headers: extraHeaders } = {}) {
   const headers = { ...(extraHeaders ?? {}), Accept: 'application/json' };
   if (token) headers.Authorization = `Bearer ${token}`;
   let payload;
@@ -51,7 +52,7 @@ async function send(path, { method = 'GET', body, token, form, signal, headers: 
 
   let response;
   try {
-    response = await fetch(`${BASE}${path}`, { method, headers, body: payload, credentials: 'include', signal });
+    response = await fetch(`${BASE}${path}`, { method, headers, body: payload, credentials: 'include', signal, ...(cache ? { cache } : {}) });
   } catch (error) {
     if (error?.name === 'AbortError') throw error;
     throw new ApiError(0);

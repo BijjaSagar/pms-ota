@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { PageHeadSlotContext } from './PageHeadAside.jsx';
 import { useSearchParams } from 'react-router-dom';
 import { Clock3, Info, RefreshCw } from 'lucide-react';
 import { getInformation, getProperty } from '../../lib/api/properties.js';
@@ -26,12 +27,6 @@ import '../../styles/partner-content-score.css';
 import '../../styles/partner-financial-bank-details.css';
 import '../../styles/partner-property-settings.css';
 import '../../styles/partner-pending-changes.css';
-
-const show = (value) => {
-  if (value === undefined || value === null) return '—';
-  const text = String(value).trim();
-  return text || '—';
-};
 
 /**
  * Loads the whole property (the list only has a summary) and its Property
@@ -70,6 +65,7 @@ export function PropertyInformation({ property: summary }) {
     showFromTop(bodyRef.current);
   }, [section.id, tab]);
   const { detail, information, error, loading, reload, setDetail, setInformation } = usePropertyInformation(summary.id);
+  const [headSlot, setHeadSlot] = useState(null);
   // Summary first (status, cover, stats), then everything the detail adds.
   const property = detail ? { ...summary, ...detail } : summary;
   const shared = { property, information, onPropertyChange: setDetail, onInformationChange: setInformation, onReload: reload };
@@ -78,14 +74,17 @@ export function PropertyInformation({ property: summary }) {
     <div className="pii-page">
       <header className="pii-head">
         <div>
-          <h1 className="pii-title">Property Information</h1>
+          {/* The section you are on is the page heading, as in Rates & Inventory. */}
+          <h1 className="pii-title">{section.label}</h1>
           <p className="pii-sub">
-            {show(information?.details.displayName || property.basic?.propertyName || property.propertyName)} · manage every part of this listing.
+            {section.description}.
             {information?.pendingChanges?.length ? <span className="pii-review-badge"><Clock3 size={12} aria-hidden="true" />Changes under review</span> : null}
           </p>
         </div>
+        <div className="pii-head-aside" ref={setHeadSlot} />
       </header>
 
+      <PageHeadSlotContext.Provider value={headSlot}>
       <section className="pii-content">
         <div className="pii-section-body" ref={bodyRef}>
           {!detail || !information ? (
@@ -111,6 +110,7 @@ export function PropertyInformation({ property: summary }) {
           )}
         </div>
       </section>
+      </PageHeadSlotContext.Provider>
     </div>
   );
 }

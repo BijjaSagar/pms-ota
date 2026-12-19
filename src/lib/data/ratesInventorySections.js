@@ -19,7 +19,7 @@ export const RATES_INVENTORY_SECTIONS = [
     id: 'default',
     label: 'Default Rates & Inventory',
     description: 'Define the fallback plan when no calendar rate applies.',
-    detail: 'Room-wise weekday and weekend rates, 1-guest rate, rooms to sell and minimum nights.',
+    detail: 'Applied automatically to any night you haven’t set on the calendar.',
     badge: 'Room-wise',
   },
   {

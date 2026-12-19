@@ -13,8 +13,9 @@ function withUrls(hotel) {
   };
 }
 
-export async function fetchHotels(signal) {
-  const hotels = await publicApi.get('/hotels', { signal });
+/** fresh: skip the browser's 60 s HTTP cache (after a price change or a new offer). */
+export async function fetchHotels(signal, { fresh = false } = {}) {
+  const hotels = await publicApi.get('/hotels', { signal, ...(fresh ? { cache: 'no-store' } : {}) });
   return hotels.map(withUrls);
 }
 

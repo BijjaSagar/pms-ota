@@ -20,6 +20,7 @@ import { formatDate, nightsBetween } from '../lib/utils/date.js';
 import { calculatePrice, formatCurrency, TAX_RATE } from '../lib/utils/pricing.js';
 import { PortalModal } from '../components/profile/PortalModal.jsx';
 import NotFoundPage from './NotFoundPage.jsx';
+import { stayOfferDiscount } from '../lib/utils/offers.js';
 import '../styles/hotel-details.css';
 
 const pct = (r) => `${Math.round(r * 100)}%`;
@@ -80,10 +81,17 @@ export default function HotelDetailsPage() {
   const nights = nightsBetween(search.checkIn, search.checkOut);
   const nightsText = `${nights} ${nights === 1 ? 'night' : 'nights'}`;
   const guestsOverCapacity = search.guests > activeRoom.maxGuests;
+  // The hotel's margin offer for these nights (same rule as the server price).
+  const offer = stayOfferDiscount(hotel, activeRoom, search.checkIn, search.checkOut, search.rooms);
   const price = calculatePrice(activeRoom, search.checkIn, search.checkOut, {
     rooms: search.rooms,
-    propertyDiscountRate: hotel.propertyDiscountRate,
+    propertyDiscount: offer.amount,
+    propertyDiscountPercent: offer.percent,
+    propertyDiscountLabel: offer.offer ? `${offer.offer.name} · ${offer.percent}% off` : null,
   });
+  const perNightAfterOffer = price.propertyDiscount > 0
+    ? Math.round((price.roomTotal - price.propertyDiscount) / Math.max(1, price.nights * price.rooms))
+    : activeRoom.pricePerNight;
   const saved = isSaved(hotel.id);
   const { policies } = hotel;
   // A new property may have no map pin.
@@ -281,8 +289,8 @@ export default function HotelDetailsPage() {
             <p className="muted-sm mb-18">
               Total for {nightsText} ·{' '}
               {/* Struck-through only for a real discount from the API. */}
-              {hotel.propertyDiscountRate > 0 && price.propertyDiscount > 0 ? <><s>{formatCurrency(activeRoom.pricePerNight)}</s>{' '}</> : null}
-              {formatCurrency(hotel.propertyDiscountRate > 0 && price.propertyDiscount > 0 ? Math.round(activeRoom.pricePerNight * (1 - hotel.propertyDiscountRate)) : activeRoom.pricePerNight)} / night
+              {price.propertyDiscount > 0 ? <><s>{formatCurrency(activeRoom.pricePerNight)}</s>{' '}</> : null}
+              {formatCurrency(perNightAfterOffer)} / night
             </p>
             <div className="date-box">
               <div><p className="mini-label">CHECK-IN</p><p className="date-v">{formatDate(search.checkIn, 'short')}</p></div>
@@ -295,7 +303,7 @@ export default function HotelDetailsPage() {
             <p className="hd-avail"><span>{activeRoom.bed} · up to {activeRoom.maxGuests} guests</span></p>
             <div className="breakdown">
               <div><span>{formatCurrency(price.nightlyRate)} × {nightsText}{price.rooms > 1 ? ` × ${price.rooms} rooms` : ''}</span><strong>{formatCurrency(price.roomTotal)}</strong></div>
-              {price.propertyDiscount > 0 && <div><span>Property discount ({pct(hotel.propertyDiscountRate)})</span><strong className="good">−{formatCurrency(price.propertyDiscount)}</strong></div>}
+              {price.propertyDiscount > 0 && <div><span>{price.propertyDiscountLabel ?? `Property discount (${price.propertyDiscountPercent}%)`}</span><strong className="good">−{formatCurrency(price.propertyDiscount)}</strong></div>}
               <div><span>Taxes (GST {pct(TAX_RATE)})</span><strong>{formatCurrency(price.taxes)}</strong></div>
               <div className="breakdown-total"><span>You pay</span><span>{formatCurrency(price.total)}</span></div>
             </div>

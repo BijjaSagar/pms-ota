@@ -1,23 +1,20 @@
-// Partner Hub > Reports. Every report is generated from live APIs and downloaded with downloadCsv
-// (which neutralises spreadsheet formulas):
-//   inventory / rates -> GET /partner/properties/:id/rates/calendar (31 nights per request)
-//   bookings          -> GET /partner/properties/:id/bookings
-//   earnings          -> GET /partner/payments/earnings/export
-//   payouts           -> GET /partner/payments/payouts/statement
+// Partner Hub > Reports. Every report is generated on the server from the same data the rest of the
+// Hub uses (GET /partner/reports/:category, lib/api/reports.js): rows, totals and filtering all
+// happen there. The CSV is written here with downloadCsv (which neutralises spreadsheet formulas).
 import { useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
-  AlertCircle, BedDouble, CalendarCheck, Download, FileText, Landmark, Search, Tag, Wallet,
+  AlertCircle, BedDouble, Building2, CalendarCheck, Download, FileText, Landmark, Search, Tag, Wallet,
 } from 'lucide-react';
 import {
   ALL_ROOM_TYPES, BOOKING_DATE_TYPES, BOOKING_REPORT_STATUSES, INITIAL_REPORT_FILTERS, PAYMENT_RANGES, REPORT_CATEGORIES,
-  daysBetween, reportCategoryById, validateReportFilters,
+  reportCategoryById, validateReportFilters,
 } from '../../lib/data/reports.js';
-import { getRateDefaults, getRatesCalendar, MAX_CALENDAR_DAYS } from '../../lib/api/rates.js';
-import { listPropertyBookings } from '../../lib/api/bookings.js';
-import { exportPartnerEarnings, getPartnerPayoutsStatement } from '../../lib/api/payments.js';
+import { getReport, getReportOptions } from '../../lib/api/reports.js';
+import { cachedProperties, listProperties } from '../../lib/api/properties.js';
+import { useAuth } from '../../lib/context/useAuth.js';
 import { downloadCsv } from '../../lib/utils/download.js';
-import { CURRENT_PROPERTY, PARTNER_PATHS, currentPropertyId } from './paths.js';
+import { CURRENT_PROPERTY, PARTNER_PATHS, currentPropertyId, rememberProperty } from './paths.js';
 import '../../styles/partner-reports.css';
 import '../../styles/partner.css';
 
@@ -29,7 +26,8 @@ const CATEGORY_ICONS = {
   payouts: Landmark,
 };
 
-const CHANNELS = ['B2C', 'MYBIZ', 'B2B', 'CORPORATE_REP', 'BUNDLES', 'GCC', 'POS', 'MY_PARTNER', 'MYPARTNER_CUG'];
+const FALLBACK_CHANNELS = ['B2C', 'MYBIZ', 'B2B', 'CORPORATE_REP', 'BUNDLES', 'GCC', 'POS', 'MY_PARTNER', 'MYPARTNER_CUG']
+  .map((code) => ({ code, label: code.replace(/_/g, ' ') }));
 const PREVIEW_ROWS = 50;
 
 const formatDate = (value) => {
@@ -37,139 +35,71 @@ const formatDate = (value) => {
   const [year, month, day] = String(value).slice(0, 10).split('-');
   return `${day}/${month}/${year}`;
 };
-const shiftIso = (iso, days) => {
-  const date = new Date(`${iso}T00:00:00Z`);
-  date.setUTCDate(date.getUTCDate() + days);
-  return date.toISOString().slice(0, 10);
-};
-const amount = (value) => (value === null || value === undefined || value === '' ? '' : Number(value).toFixed(2));
+const propertyLabel = (p) => p?.propertyName || p?.basic?.propertyName || p?.name || 'Untitled property';
 
-/** Nightly calendar for [from, to], in windows of MAX_CALENDAR_DAYS. */
-async function loadCalendarRange(propertyId, from, to, channel, signal) {
-  const windows = [];
-  for (let start = from; start <= to; start = shiftIso(start, MAX_CALENDAR_DAYS)) {
-    const last = shiftIso(start, MAX_CALENDAR_DAYS - 1);
-    const days = daysBetween(start, last < to ? last : to);
-    // One window at a time: keeps well inside the API's rate limits.
-    // eslint-disable-next-line no-await-in-loop
-    windows.push(await getRatesCalendar(propertyId, { from: start, days, channel }, { signal }));
-  }
-  return windows.flatMap((page) => page.rooms ?? []);
+/** A summary figure as the server describes it: { value, format: count | inr | percent }. */
+function formatStat({ value, format }) {
+  const n = Number(value) || 0;
+  if (format === 'inr') return `₹${n.toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
+  if (format === 'percent') return `${n.toLocaleString('en-IN', { maximumFractionDigits: 1 })}%`;
+  return n.toLocaleString('en-IN');
 }
 
-const REPORTS = {
-  async inventory({ propertyId, filters, signal }) {
-    const rooms = await loadCalendarRange(propertyId, filters.startDate, filters.endDate, 'B2C', signal);
-    const rows = rooms
-      .filter((room) => filters.roomType === ALL_ROOM_TYPES || room.name === filters.roomType)
-      .flatMap((room) => room.inventory.map((night) => [
-        night.date, room.name, night.rooms, night.sold, night.available, night.stopSell ? 'Yes' : 'No', night.minNights,
-        night.source === 'calendar' ? 'Calendar' : 'Default',
-      ]))
-      .sort((a, b) => a[0].localeCompare(b[0]) || a[1].localeCompare(b[1]));
-    return {
-      headers: ['Date', 'Room type', 'Rooms to sell', 'Sold', 'Available', 'Stop sell', 'Min nights', 'Source'],
-      rows,
-    };
-  },
-  async rates({ propertyId, filters, signal }) {
-    const rooms = await loadCalendarRange(propertyId, filters.startDate, filters.endDate, filters.channel, signal);
-    const rows = rooms
-      .filter((room) => filters.roomType === ALL_ROOM_TYPES || room.name === filters.roomType)
-      .flatMap((room) => room.plans.flatMap((plan) => plan.rates.map((night) => [
-        night.date, room.name, plan.name || plan.code, filters.channel.replace(/_/g, ' '),
-        amount(night.rate), amount(night.singleRate), amount(night.extraAdultRate), amount(night.childRate),
-        night.source === 'calendar' ? 'Calendar' : 'Default',
-      ])))
-      .sort((a, b) => a[0].localeCompare(b[0]) || a[1].localeCompare(b[1]) || a[2].localeCompare(b[2]));
-    return {
-      headers: ['Date', 'Room type', 'Rate plan', 'Sales category', '2 guests (INR)', '1 guest (INR)', 'Extra adult (INR)', 'Extra child (INR)', 'Source'],
-      rows,
-    };
-  },
-  async bookings({ propertyId, filters, signal }) {
-    const data = await listPropertyBookings(propertyId, { signal });
-    const rows = (data?.bookings ?? [])
-      .filter((b) => {
-        const date = String(b[filters.dateType] ?? '').slice(0, 10);
-        return date >= filters.startDate && date <= filters.endDate;
-      })
-      .filter((b) => filters.status === 'All' || b.status === filters.status)
-      .filter((b) => filters.roomType === ALL_ROOM_TYPES || b.roomType === filters.roomType || b.room === filters.roomType)
-      .map((b) => [
-        b.reference, b.bookedOn, b.guest?.name ?? '', b.room || b.roomType, b.plan, b.checkIn, b.checkOut, b.nights,
-        b.roomCount, b.adults, b.kids, b.status, b.payment?.mode ?? '', b.payment?.state ?? '', amount(b.amount),
-      ]);
-    return {
-      headers: ['Booking ID', 'Booked on', 'Guest', 'Room', 'Plan', 'Check-in', 'Check-out', 'Nights', 'Rooms', 'Adults', 'Children', 'Status', 'Payment mode', 'Payment', 'Amount (INR)'],
-      rows,
-    };
-  },
-  async earnings({ propertyId, filters, signal }) {
-    const data = await exportPartnerEarnings({ range: filters.range, propertyId }, { signal });
-    const rows = (data?.items ?? []).map((item) => [
-      item.id, item.pnr ?? '', item.guest, item.checkIn ?? '', item.checkOut ?? '', item.bookingStatus, item.bookingType,
-      amount(item.bookingAmount), amount(item.commissionAmount), amount(item.commissionGstAmount ?? 0), amount(item.taxWithheldAmount), amount(item.payable),
-      item.paymentMethod ?? '', amount(item.dueFromProperty ?? 0),
-      item.paymentStatus, item.paymentNote ?? '', item.dueDate ?? '', amount(item.transferred), amount(item.adjusted),
-      // Pay-at-hotel: the property's share it kept from the guest's payment.
-      amount(item.collectedAtHotel ? item.payable : 0),
-    ]);
-    // Summary line: the totals the dashboard shows (incl. commission, GST on commission and TDS
-    // payable to TriponX on pay-at-hotel bookings).
-    const summary = data?.summary;
-    if (summary) {
-      rows.push([
-        'TOTAL', '', `${summary.netBookings ?? 0} eligible bookings`, '', '', '', '',
-        '', '', '', '', amount(summary.payable),
-        '', amount(summary.dueFromProperty ?? 0),
-        '', 'Payable to TriponX = commission, GST on commission and TDS on pay-at-hotel bookings', '', amount(summary.transferred), amount(summary.adjusted),
-        amount(summary.collectedAtHotel ?? 0),
-      ]);
-    }
-    return {
-      headers: ['Booking ID', 'PNR', 'Guest', 'Check-in', 'Check-out', 'Booking status', 'Booking type', 'Booking amount (INR)', 'Commission (INR)', 'GST on commission (INR)', 'TDS u/s 194-O (INR)', 'Payable to property (INR)', 'Payment method', 'Payable to TriponX (INR)', 'Payment status', 'Payment note', 'Due date', 'Transferred (INR)', 'Adjusted (INR)', 'Collected at hotel (INR)'],
-      rows,
-    };
-  },
-  async payouts({ propertyId, filters, signal }) {
-    const data = await getPartnerPayoutsStatement({ range: filters.range, propertyId }, { signal });
-    const rows = (data?.items ?? []).map((item) => [
-      item.reference, item.date, item.bookings, amount(item.settled), amount(item.transferred), amount(item.adjusted),
-      item.status, item.utrReference ?? '',
-    ]);
-    return {
-      headers: ['Payout reference', 'Date', 'Bookings', 'Settled (INR)', 'Transferred (INR)', 'Adjusted (INR)', 'Status', 'UTR reference'],
-      rows,
-    };
-  },
-};
+/** The filters as query parameters for GET /partner/reports/:category. */
+function reportParams(category, propertyId, filters) {
+  const has = (filter) => category.filters.includes(filter);
+  return {
+    propertyId,
+    ...(has('dates') ? { from: filters.startDate, to: filters.endDate } : {}),
+    ...(has('roomType') && filters.roomTypeId ? { roomTypeId: filters.roomTypeId } : {}),
+    ...(has('channel') ? { channel: filters.channel } : {}),
+    ...(has('dateType') ? { dateType: filters.dateType } : {}),
+    ...(has('status') ? { status: filters.status } : {}),
+    ...(has('range') ? { range: filters.range } : {}),
+  };
+}
 
 export function Reports() {
   const [params, setParams] = useSearchParams();
   const category = reportCategoryById(params.get('category'));
   const categoryId = category.id;
-  const propertyId = currentPropertyId();
-  const hasProperty = propertyId && propertyId !== CURRENT_PROPERTY;
+  const { user } = useAuth();
+  const account = user?.id;
+  const [properties, setProperties] = useState(() => cachedProperties(account));
+  const [propertiesError, setPropertiesError] = useState('');
+  const [chosen, setChosen] = useState(() => currentPropertyId());
+  // The remembered property if it is still yours, else your first one.
+  const propertyId = properties?.some((p) => p.id === chosen) ? chosen : (properties?.[0]?.id ?? null);
+  const hasProperty = Boolean(propertyId) && propertyId !== CURRENT_PROPERTY;
+  const [options, setOptions] = useState(null);
   const [filters, setFilters] = useState(INITIAL_REPORT_FILTERS);
   const [errors, setErrors] = useState({});
   const [result, setResult] = useState(null); // { filters, headers, rows }
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState('');
-  const [roomTypes, setRoomTypes] = useState([]);
   const requestRef = useRef({ id: 0, controller: null });
 
-  // Room types for the filter, from the property's real rooms.
+  // Your properties, for the property picker.
+  useEffect(() => {
+    let active = true;
+    listProperties(account)
+      .then((found) => { if (active) { setProperties(found ?? []); setPropertiesError(''); } })
+      .catch((problem) => { if (active) setPropertiesError(problem?.message || 'Could not load your properties.'); });
+    return () => { active = false; };
+  }, [account]);
+
+  // Room types and sales categories for the chosen property, from the server.
   useEffect(() => {
     if (!hasProperty) return undefined;
     const controller = new AbortController();
-    getRateDefaults(propertyId, { signal: controller.signal })
-      .then((data) => setRoomTypes((data?.rooms ?? []).map((room) => room.name)))
-      .catch(() => { /* the filter falls back to "All room types" */ });
+    setOptions(null);
+    getReportOptions(propertyId, { signal: controller.signal })
+      .then((data) => setOptions(data))
+      .catch(() => { /* the filters fall back to "All room types" and the standard categories */ });
     return () => controller.abort();
   }, [propertyId, hasProperty]);
 
-  // Changing category drops the previous result and cancels a running search.
+  // Changing category or property drops the previous result and cancels a running search.
   useEffect(() => {
     requestRef.current.controller?.abort();
     requestRef.current.id += 1;
@@ -178,7 +108,12 @@ export function Reports() {
     setResult(null);
     setLoadError('');
     setLoading(false);
-  }, [categoryId]);
+  }, [categoryId, propertyId]);
+
+  const chooseProperty = (id) => {
+    setChosen(id);
+    rememberProperty(id);
+  };
 
   useEffect(() => () => requestRef.current.controller?.abort(), []);
 
@@ -213,12 +148,16 @@ export function Reports() {
     setLoading(true);
     setLoadError('');
     try {
-      const report = await REPORTS[categoryId]({ propertyId, filters: snapshot, signal: controller.signal });
+      const report = await getReport(categoryId, reportParams(category, propertyId, snapshot), { signal: controller.signal });
       if (stale()) return;
       setResult({ ...report, filters: snapshot });
     } catch (problem) {
       if (stale() || problem?.name === 'AbortError') return;
       setResult(null);
+      const fields = problem?.fieldErrors ?? {};
+      if (fields.from || fields.to) {
+        setErrors({ startDate: fields.from ? `Start date ${fields.from}.` : undefined, endDate: fields.to ? `End date ${fields.to}.` : undefined });
+      }
       setLoadError(problem?.message || 'Could not generate the report. Please try again.');
     } finally {
       if (!stale()) setLoading(false);
@@ -229,7 +168,10 @@ export function Reports() {
     if (!result?.rows.length) return;
     const f = result.filters;
     const period = category.filters.includes('dates') ? `${f.startDate}-to-${f.endDate}` : f.range;
-    downloadCsv(`${categoryId}-report-${period}.csv`, result.headers, result.rows);
+    const rows = result.summary?.length
+      ? [...result.rows, [], ...result.summary.map((stat) => [stat.label, formatStat(stat)])]
+      : result.rows;
+    downloadCsv(`${categoryId}-report-${period}.csv`, result.headers, rows);
   };
 
   const CategoryIcon = CATEGORY_ICONS[categoryId] ?? FileText;
@@ -241,7 +183,7 @@ export function Reports() {
       <header className="rp-head">
         <div>
           <h1 className="rp-title">Reports</h1>
-          <p className="rp-sub">Generate inventory, rate, booking and payment reports for this property from your live data.</p>
+          <p className="rp-sub">Generate inventory, rate, booking and payment reports for any of your properties, straight from your live data.</p>
         </div>
       </header>
 
@@ -265,10 +207,12 @@ export function Reports() {
         </aside>
 
         <div className="rp-content">
-          {!hasProperty ? (
+          {propertiesError ? (
+            <div className="pi-notice is-error" role="alert"><AlertCircle size={16} aria-hidden="true" /><span>{propertiesError}</span></div>
+          ) : properties && properties.length === 0 ? (
             <div className="pi-notice is-info" role="status">
               <AlertCircle size={16} aria-hidden="true" />
-              <span>Open one of your properties first, then come back to Reports. <Link to={PARTNER_PATHS.properties}>Your properties</Link></span>
+              <span>Add a property first, then come back to Reports. <Link to={PARTNER_PATHS.properties}>Your properties</Link></span>
             </div>
           ) : null}
 
@@ -279,6 +223,16 @@ export function Reports() {
             </div>
 
             <fieldset disabled={loading || !hasProperty} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
+              <label className="rp-field rp-property-field">
+                <span><Building2 size={13} aria-hidden="true" /> Property</span>
+                <select value={propertyId ?? ''} onChange={(event) => chooseProperty(event.target.value)}
+                  disabled={!properties?.length}>
+                  {!properties ? <option value="">Loading your properties…</option> : null}
+                  {(properties ?? []).map((p) => (
+                    <option key={p.id} value={p.id}>{propertyLabel(p)}{p.city || p.basic?.city ? ` · ${p.city || p.basic?.city}` : ''}</option>
+                  ))}
+                </select>
+              </label>
               <div className="rp-filter-grid">
                 {shows('dates') ? (
                   <fieldset className="rp-field rp-date-field">
@@ -314,8 +268,9 @@ export function Reports() {
                 {shows('roomType') ? (
                   <label className="rp-field">
                     <span>Room Type</span>
-                    <select value={filters.roomType} onChange={(event) => setField('roomType', event.target.value)}>
-                      {[ALL_ROOM_TYPES, ...roomTypes].map((option) => <option key={option} value={option}>{option}</option>)}
+                    <select value={filters.roomTypeId} onChange={(event) => setField('roomTypeId', event.target.value)}>
+                      <option value="">{ALL_ROOM_TYPES}</option>
+                      {(options?.roomTypes ?? []).map((room) => <option key={room.id} value={room.id}>{room.name}</option>)}
                     </select>
                   </label>
                 ) : null}
@@ -324,7 +279,7 @@ export function Reports() {
                   <label className="rp-field">
                     <span>Sales category</span>
                     <select value={filters.channel} onChange={(event) => setField('channel', event.target.value)}>
-                      {CHANNELS.map((option) => <option key={option} value={option}>{option.replace(/_/g, ' ')}</option>)}
+                      {(options?.channels ?? FALLBACK_CHANNELS).map((option) => <option key={option.code} value={option.code}>{option.label}</option>)}
                     </select>
                   </label>
                 ) : null}
@@ -375,10 +330,19 @@ export function Reports() {
               </div>
             ) : result ? (
               <div className="rp-result-table">
+                {result.summary?.length ? (
+                  <dl className="rp-summary">
+                    {result.summary.map((stat) => (
+                      <div key={stat.label}><dt>{stat.label}</dt><dd>{formatStat(stat)}</dd></div>
+                    ))}
+                  </dl>
+                ) : null}
                 <div className="rp-result-meta">
+                  <span>{propertyLabel(properties?.find((p) => p.id === result.propertyId))}</span>
                   {shows('dates') ? <span>{formatDate(result.filters.startDate)} – {formatDate(result.filters.endDate)}</span> : null}
                   {shows('range') ? <span>{PAYMENT_RANGES.find((r) => r.id === result.filters.range)?.label}</span> : null}
-                  {shows('roomType') ? <span>{result.filters.roomType}</span> : null}
+                  {shows('roomType') ? <span>{options?.roomTypes?.find((r) => r.id === result.filters.roomTypeId)?.name ?? ALL_ROOM_TYPES}</span> : null}
+                  {result.truncated ? <span>Large result: the server capped the rows; narrow the dates for the full list</span> : null}
                   <span>{result.rows.length} row{result.rows.length === 1 ? '' : 's'}</span>
                   {result.rows.length > PREVIEW_ROWS ? <span>Showing the first {PREVIEW_ROWS}; the CSV has all rows</span> : null}
                 </div>

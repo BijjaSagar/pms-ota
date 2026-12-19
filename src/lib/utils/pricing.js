@@ -13,7 +13,10 @@ function calculatePrice(room, checkIn, checkOut, options = {}) {
   const rooms = options.rooms ?? 1;
   const nightlyRate = room.pricePerNight;
   const roomTotal = nightlyRate * nights * rooms;
-  const propertyDiscount = Math.round(roomTotal * (options.propertyDiscountRate ?? 0));
+  // A margin offer's exact amount (lib/utils/offers.js) wins over a flat rate.
+  const propertyDiscount = Math.min(roomTotal, Math.max(0, Math.round(
+    typeof options.propertyDiscount === 'number' ? options.propertyDiscount : roomTotal * (options.propertyDiscountRate ?? 0),
+  )));
   const priceAfterDiscount = roomTotal - propertyDiscount;
   const addonsTotal = options.addonsTotal ?? 0;
   const taxable = priceAfterDiscount + addonsTotal;
@@ -31,6 +34,8 @@ function calculatePrice(room, checkIn, checkOut, options = {}) {
     nightlyRate,
     roomTotal,
     propertyDiscount,
+    propertyDiscountPercent: propertyDiscount > 0 ? (options.propertyDiscountPercent ?? Math.round((options.propertyDiscountRate ?? 0) * 100)) : 0,
+    propertyDiscountLabel: propertyDiscount > 0 ? (options.propertyDiscountLabel ?? null) : null,
     priceAfterDiscount,
     addonsTotal,
     couponCode: options.coupon?.code,

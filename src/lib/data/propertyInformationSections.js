@@ -7,7 +7,7 @@ export const PROPERTY_INFO_NAV_SECTIONS = [
   {
     id: 'rooms-rateplans',
     label: 'Rooms & Rateplans',
-    description: 'Room setup, meal plans and rates',
+    description: 'Manage room categories, availability, amenities and the plans guests can book',
   },
   {
     id: 'amenities-restaurants',
@@ -17,7 +17,7 @@ export const PROPERTY_INFO_NAV_SECTIONS = [
   {
     id: 'inclusions-packages',
     label: 'Inclusions & Packages',
-    description: 'Meals, add-ons and stay packages',
+    description: 'What guests get with each rate plan, and packages with their own price',
   },
   {
     id: 'photos-videos',
@@ -27,7 +27,7 @@ export const PROPERTY_INFO_NAV_SECTIONS = [
   {
     id: 'rules-policies',
     label: 'Rules & Policies',
-    description: 'Check-in, cancellation and stay rules',
+    description: 'Cancellation terms, stay rules, notices and guest policies, in one place',
   },
   {
     id: 'content-score',
@@ -37,12 +37,12 @@ export const PROPERTY_INFO_NAV_SECTIONS = [
   {
     id: 'financial-bank-details',
     label: 'Financial & Bank Details',
-    description: 'Tax, payout and bank information',
+    description: 'Complete the numbered phases to prepare payouts, tax reporting and compliance records',
   },
   {
     id: 'settings',
     label: 'Settings',
-    description: 'Property preferences and alerts',
+    description: 'Manage channel manager access, property status, alerts and VCC password protection',
   },
 ];
 

@@ -77,6 +77,10 @@
   content: ""; position: absolute; left: 16px; right: 16px; bottom: 0; height: 3px; border-radius: 3px 3px 0 0; background: var(--accent);
 }
 .pmn-flyout-wrap { position: relative; flex: 0 0 auto; display: flex; }
+.pmn-flyout-trigger .pmn-label { display: inline-flex; align-items: center; gap: 3px; }
+.pmn-caret { flex: 0 0 auto; opacity: .7; transition: transform .2s, opacity .2s; }
+.pmn-flyout-trigger:hover .pmn-caret, .pmn-item.is-active .pmn-caret { opacity: 1; }
+.pmn-caret.is-open { transform: rotate(180deg); opacity: 1; }
 .pmn-flyout-trigger { border: 0; background: transparent; font-family: inherit; cursor: pointer; }
 .pmn-flyout-trigger:hover { color: var(--ink); background: rgba(28, 43, 45, .04); }
 .pmn-flyout-trigger:focus-visible { outline: 3px solid rgba(63, 107, 92, .35); outline-offset: -3px; }

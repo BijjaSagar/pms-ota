@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Baby, Ban, BellRing, CheckCircle2, ClipboardList, ShieldCheck, UserRoundPen } from 'lucide-react';
+import { Baby, Ban, BellRing, CheckCircle2, ClipboardList, UserRoundPen } from 'lucide-react';
 import {
   createCancellationPolicy, createNotice, deleteCancellationPolicy, deleteNotice, getRules, loadMasters,
   saveChildAge, saveGracePeriod, savePostBooking, savePropertyRules, setCancellationPolicyActive,
@@ -14,6 +14,7 @@ import { showFromTop } from '../../lib/utils/showFromTop.js';
 import RulesPostBookingTab from './RulesPostBookingTab.jsx';
 import RulesFaqPanel from './RulesFaqPanel.jsx';
 import '../../styles/partner-rules-policies.css';
+import { PageHeadAside } from './PageHeadAside.jsx';
 
 // Rules & Policies, saved on the server. Every save answers with the whole
 // Rules view, which replaces what is shown.
@@ -131,18 +132,13 @@ export default function RulesPoliciesWorkspace({ property }) {
 
   return (
     <div className="rpw-workspace">
-      <header className="rpw-head">
-        <div>
-          <span className="rpw-eyebrow"><ShieldCheck size={14} aria-hidden="true" />Property configuration</span>
-          <h2>Rules &amp; Policies</h2>
-          <p>Cancellation terms, stay rules, notices and guest policies, in one place.</p>
-        </div>
+      <PageHeadAside>
         <div className="rpw-channel-switch" role="group" aria-label="Channel preview">
           {Object.keys(CHANNEL_PREVIEW).map((channel) => (
             <button type="button" key={channel} className={previewChannel === channel ? 'is-active' : ''} onClick={() => setPreviewChannel(channel)}>{channel === 'GO' ? 'Goibibo' : 'MakeMyTrip'}</button>
           ))}
         </div>
-      </header>
+      </PageHeadAside>
 
       <div ref={bannerRef}>
         {status ? <div className={`rpw-status-banner is-${status.type}`} role={status.type === 'error' ? 'alert' : 'status'}>{status.message}</div> : null}
