@@ -20,6 +20,8 @@ const clean = (value) => String(value ?? '').trim().replace(/\s+/g, ' ');
 const MIN_COMPETITORS = 5;
 /** The server keeps at most this many competitors per property. */
 const MAX_COMPETITORS = 10;
+/** Show up to 6 live TriponX hotels at a time in "Our suggestions". */
+const SUGGESTION_LIMIT = 6;
 
 const errorText = (err, fallback) => err?.message || err?.body?.message || fallback;
 const count = (value) => (Number.isFinite(Number(value)) ? Number(value).toLocaleString('en-IN') : '—');
@@ -50,6 +52,7 @@ export function PropertyOverview({ property }) {
   // ---- competitors (server)
   const [competitors, setCompetitors] = useState([]);
   const [peers, setPeers] = useState([]);
+  const [searchPeers, setSearchPeers] = useState(null);
   const [open, setOpen] = useState(false);
   const [name, setName] = useState('');
   const [error, setError] = useState('');
@@ -60,6 +63,7 @@ export function PropertyOverview({ property }) {
     const controller = new AbortController();
     setOpen(false);
     setName('');
+    setSearchPeers(null);
     setError('');
     setCopied('');
     listPropertyCompetitors(propertyId, { signal: controller.signal })
@@ -78,14 +82,45 @@ export function PropertyOverview({ property }) {
   const needsMore = competitors.length < MIN_COMPETITORS;
   const canRemove = competitors.length > MIN_COMPETITORS;
 
+  // Live server search when typing in the search box so any TriponX hotel can be found.
+  useEffect(() => {
+    if (!open || !query) {
+      setSearchPeers(null);
+      return undefined;
+    }
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => {
+      listPropertyCompetitors(propertyId, { search: query }, { signal: controller.signal })
+        .then((data) => setSearchPeers(data?.suggestedPeers ?? []))
+        .catch((err) => {
+          if (err?.name === 'AbortError') return;
+        });
+    }, 250);
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [open, propertyId, query]);
+
   const suggestions = useMemo(() => {
     const linked = new Set(competitors.map((c) => c.competitorPropertyId).filter(Boolean));
     const names = new Set(competitors.map((c) => c.name.toLowerCase()));
     const q = query.toLowerCase();
-    return peers
-      .filter((peer) => !linked.has(peer.id) && !names.has(peer.name.toLowerCase()))
-      .filter((peer) => !q || peer.name.toLowerCase().includes(q) || (peer.city || '').toLowerCase().includes(q));
-  }, [competitors, peers, query]);
+    const pool = query && searchPeers !== null ? searchPeers : peers;
+    return pool
+      .filter((peer) => !linked.has(peer.id) && !names.has((peer.name || '').toLowerCase()))
+      .filter((peer) => !q || (peer.name || '').toLowerCase().includes(q) || (peer.city || '').toLowerCase().includes(q))
+      .slice(0, SUGGESTION_LIMIT);
+  }, [competitors, peers, searchPeers, query]);
+
+  const refreshCompetitors = () => {
+    listPropertyCompetitors(propertyId)
+      .then((data) => {
+        setCompetitors(data?.competitors ?? []);
+        setPeers(data?.suggestedPeers ?? []);
+      })
+      .catch(() => {});
+  };
 
   const copyText = async (key, value) => {
     try {
@@ -121,7 +156,9 @@ export function PropertyOverview({ property }) {
       });
       setCompetitors((current) => [...current, created]);
       setName('');
+      setSearchPeers(null);
       setError('');
+      refreshCompetitors();
     } catch (err) {
       setError(errorText(err, 'We could not add this competitor. Please try again.'));
     } finally {
@@ -139,6 +176,7 @@ export function PropertyOverview({ property }) {
       await removePropertyCompetitor(propertyId, id);
       setCompetitors((current) => current.filter((item) => item.id !== id));
       setError('');
+      refreshCompetitors();
     } catch (err) {
       setError(errorText(err, 'We could not remove this competitor. Please try again.'));
     } finally {
@@ -200,13 +238,17 @@ export function PropertyOverview({ property }) {
             <p className="po-card-sub">Add hotels you compete with. Keep at least {MIN_COMPETITORS} selected so comparisons stay useful.</p>
           </div>
           <button type="button" className="btn btn-secondary btn-sm" aria-expanded={open} aria-controls="po-manage-panel" onClick={() => setOpen((value) => !value)}>
-            {open ? 'Done' : 'Manage'}
+            {open ? 'Done' : competitors.length === 0 ? 'Add competitors' : 'Manage'}
           </button>
         </div>
 
         <div className={`po-comp-status ${needsMore ? 'is-warn' : 'is-ok'}`} role="status">
           <Users size={15} aria-hidden="true" />
-          <span>{competitors.length} selected{needsMore ? ` - Add ${MIN_COMPETITORS - competitors.length} more` : ' - Minimum met'}</span>
+          <span>
+            {competitors.length === 0
+              ? '0 selected - Add competitors'
+              : `${competitors.length} selected${needsMore ? ` - Add ${MIN_COMPETITORS - competitors.length} more` : ' - Minimum met'}`}
+          </span>
         </div>
 
         {!open && error && <p className="po-comp-error" role="alert"><AlertCircle size={15} aria-hidden="true" />{error}</p>}

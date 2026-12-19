@@ -25,8 +25,16 @@ export const exportPropertyAnalytics = (propertyId, params = {}, opts) =>
 export const getPropertyOverview = (propertyId, opts) =>
   partnerApi.get(`${partnerBase(propertyId)}/overview`, opts);
 
-export const listPropertyCompetitors = (propertyId, opts) =>
-  partnerApi.get(`${partnerBase(propertyId)}/competitors`, opts);
+export const listPropertyCompetitors = (propertyId, paramsOrOpts = {}, maybeOpts) => {
+  const isOptsOnly =
+    maybeOpts === undefined &&
+    paramsOrOpts &&
+    typeof paramsOrOpts === 'object' &&
+    ('signal' in paramsOrOpts || 'headers' in paramsOrOpts);
+  const params = isOptsOnly ? {} : paramsOrOpts;
+  const opts = isOptsOnly ? paramsOrOpts : maybeOpts;
+  return partnerApi.get(`${partnerBase(propertyId)}/competitors${buildQuery(params)}`, opts);
+};
 
 export const addPropertyCompetitor = (propertyId, payload) =>
   partnerApi.post(`${partnerBase(propertyId)}/competitors`, payload);
