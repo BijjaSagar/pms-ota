@@ -47,6 +47,10 @@ const EXTRA_STEPS = [
 ];
 
 const CALENDAR_DAYS = 7;
+// The calendar is view-only for now: every field shows its value but can't be changed or saved.
+const CALENDAR_READ_ONLY = true;
+// Default rates & inventory stay editable.
+const DEFAULTS_READ_ONLY = false;
 const MAX_EXTRA_PRICE = 100000;
 const MAX_DAILY_SLOTS = 999;
 const MAX_ADD_UNITS = 999;
@@ -317,7 +321,7 @@ function ManageRatesPanel({ propertyId }) {
   };
 
   const save = async () => {
-    if (!dirty || hasClientErrors || saving) return;
+    if (CALENDAR_READ_ONLY || !dirty || hasClientErrors || saving) return;
     const rateKeys = Object.keys(rateDrafts);
     const invKeys = Object.keys(invDrafts);
     const body = {
@@ -378,6 +382,7 @@ function ManageRatesPanel({ propertyId }) {
 
   const addInventory = async (event) => {
     event.preventDefault();
+    if (CALENDAR_READ_ONLY) return;
     const msg = intProblem(addUnits, 'rooms to add', 1, MAX_ADD_UNITS);
     if (msg) { setAddError(msg); return; }
     setAddError('');
@@ -458,7 +463,7 @@ function ManageRatesPanel({ propertyId }) {
             {allExpanded ? 'Collapse All Rooms & Rate Plans' : 'Expand All Rooms & Rate Plans'}
           </button>
           <button type="button" className="btn btn-dark btn-sm" aria-expanded={adding}
-            disabled={!rooms.length || !selectedDate || navLocked}
+            disabled={CALENDAR_READ_ONLY || !rooms.length || !selectedDate || navLocked}
             onClick={() => { setAdding((open) => !open); setAddError(''); }}>
             Add Inventory on Highlighted Date
           </button>
@@ -550,7 +555,7 @@ function ManageRatesPanel({ propertyId }) {
                                       {editable ? (
                                         <>
                                           <input className="ri-input ri-price-input" type="number" min={Math.max(0, night.held)}
-                                            max={room.roomCount} step={1} inputMode="numeric" disabled={saving}
+                                            max={room.roomCount} step={1} inputMode="numeric" disabled={CALENDAR_READ_ONLY || saving}
                                             aria-label={`${room.name} rooms to sell ${formatStayDate(night.date)}`}
                                             aria-invalid={Boolean(cellError)}
                                             value={value}
@@ -570,7 +575,7 @@ function ManageRatesPanel({ propertyId }) {
                                   const checked = invDrafts[key]?.stopSell ?? Boolean(night.stopSell);
                                   return (
                                     <span className="ri-rate-cell" key={night.date} data-label={formatStayDate(night.date)}>
-                                      <input type="checkbox" checked={checked} disabled={!editable || saving}
+                                      <input type="checkbox" checked={checked} disabled={CALENDAR_READ_ONLY || !editable || saving}
                                         aria-label={`${room.name} stop sell ${formatStayDate(night.date)}`}
                                         onChange={(event) => editInventory(room.id, night.date, 'stopSell', event.target.checked)} />
                                     </span>
@@ -602,7 +607,7 @@ function ManageRatesPanel({ propertyId }) {
                                           {editable ? (
                                             <>
                                               <input className="ri-input ri-price-input" type="number" min="1" max={MAX_RATE}
-                                                step="0.01" inputMode="decimal" disabled={saving}
+                                                step="0.01" inputMode="decimal" disabled={CALENDAR_READ_ONLY || saving}
                                                 aria-label={`${room.name} ${plan.name} ${label} ${formatStayDate(night.date)}`}
                                                 aria-invalid={Boolean(cellError)}
                                                 title={night.source === 'default' ? 'From your default rates' : 'Set on the calendar'}
@@ -637,8 +642,8 @@ function ManageRatesPanel({ propertyId }) {
             {hasClientErrors ? ' Fix the highlighted values to save.' : ''}
           </span>
           <div className="ri-cal-actions">
-            <button type="button" className="btn btn-light btn-sm" disabled={!dirty || saving} onClick={discard}>Discard</button>
-            <button type="button" className="btn btn-dark btn-sm" disabled={!dirty || hasClientErrors || saving} onClick={save}>
+            <button type="button" className="btn btn-light btn-sm" disabled={CALENDAR_READ_ONLY || !dirty || saving} onClick={discard}>Discard</button>
+            <button type="button" className="btn btn-dark btn-sm" disabled={CALENDAR_READ_ONLY || !dirty || hasClientErrors || saving} onClick={save}>
               {saving ? 'Saving…' : 'Save changes'}
             </button>
           </div>
@@ -988,6 +993,7 @@ const defaultsForm = (data) => (data?.rooms ?? []).map((room) => {
     roomTypeId: room.roomTypeId,
     name: room.name,
     roomCount: room.roomCount,
+    totalRooms: String(room.roomCount ?? 1),
     defaultInventory: String(room.defaultInventory ?? 0),
     minNights: String(room.minNights ?? 1),
     // One default per meal-plan code (packages share the code of their standard plan).
@@ -1004,7 +1010,9 @@ const defaultsForm = (data) => (data?.rooms ?? []).map((room) => {
 function defaultsProblems(rows) {
   const errors = {};
   rows.forEach((row, i) => {
-    const inv = intProblem(row.defaultInventory, 'Rooms to sell', 0, row.roomCount);
+    const total = intProblem(row.totalRooms, 'Total rooms', 1, 5000);
+    if (total) errors[`rooms.${i}.roomCount`] = total;
+    const inv = intProblem(row.defaultInventory, 'Rooms to sell', 0, total ? row.roomCount : Number(row.totalRooms));
     if (inv) errors[`rooms.${i}.defaultInventory`] = inv;
     const min = intProblem(row.minNights, 'Min nights', 1, 30);
     if (min) errors[`rooms.${i}.minNights`] = min;
@@ -1056,7 +1064,7 @@ function DefaultRatesPanel({ propertyId }) {
 
   const save = async (event) => {
     event.preventDefault();
-    if (!rows?.length || saving) return;
+    if (DEFAULTS_READ_ONLY || !rows?.length || saving) return;
     setShowErrors(true);
     if (Object.keys(errors).length) return;
     setSaving(true);
@@ -1066,6 +1074,7 @@ function DefaultRatesPanel({ propertyId }) {
       await saveRateDefaults(propertyId, {
         rooms: rows.map((row) => ({
           roomTypeId: row.roomTypeId,
+          roomCount: Number(row.totalRooms),
           defaultInventory: Number(row.defaultInventory),
           minNights: Number(row.minNights),
           plans: row.plans.map((plan) => ({
@@ -1088,120 +1097,161 @@ function DefaultRatesPanel({ propertyId }) {
     }
   };
 
+  const totalRooms = rows?.reduce((sum, row) => sum + (Number(row.defaultInventory) || 0), 0) ?? 0;
+  const weekdayRates = rows?.flatMap((row) => row.plans.map((plan) => Number(plan.weekdayRate))).filter((n) => n > 0) ?? [];
+  const lowestRate = weekdayRates.length ? Math.min(...weekdayRates) : null;
+  const weekendNights = data?.weekendNights?.join(' & ') || 'Friday & Saturday';
+  const locked = DEFAULTS_READ_ONLY || saving;
+
+  const money = ({ id, value, label, placeholder, message, onChange }) => (
+    <div className="ri-dr-field">
+      <div className={`ri-money ${message ? 'is-invalid' : ''}`}>
+        <span className="ri-money-sign" aria-hidden="true">₹</span>
+        <input id={id} type="number" min="1" max={MAX_RATE} step="0.01" inputMode="decimal" value={value}
+          placeholder={placeholder} aria-label={label} aria-invalid={Boolean(message)} disabled={locked}
+          onChange={(event) => onChange(event.target.value)} />
+      </div>
+      {message ? <span className="field-error" role="alert">{message}</span> : null}
+    </div>
+  );
+
   return (
     <div className="ri-stack">
-      <div className="ri-default-grid">
-        <section className="ri-card ri-default-benefits">
-          <div className="ri-card-head">
-            <div><h4>Why configure defaults?</h4><p>Keep every unscheduled night ready to sell.</p></div>
-          </div>
-          <ul className="ri-benefit-list">
+      <section className="ri-card ri-dr-hero">
+        <div className="ri-default-art" aria-hidden="true">
+          <span className="ri-default-art-tile"><CalendarDays size={22} /></span>
+          <span className="ri-default-art-line" />
+          <span className="ri-default-art-tile"><BedDouble size={22} /></span>
+          <span className="ri-default-art-line" />
+          <span className="ri-default-art-tile"><Tag size={22} /></span>
+        </div>
+        <div className="ri-dr-hero-copy">
+          <h4>Default Rates &amp; Inventory</h4>
+          <p>Any night without rates and rooms on the calendar is sold using these defaults.</p>
+          <ul className="ri-dr-benefits">
             {DEFAULT_BENEFITS.map((benefit) => (
-              <li className="ri-benefit-item" key={benefit}>
-                <span className="ri-benefit-check"><CheckCircle2 size={16} /></span>
-                <span>{benefit}</span>
-              </li>
+              <li key={benefit}><CheckCircle2 size={14} aria-hidden="true" /><span>{benefit}</span></li>
             ))}
           </ul>
-        </section>
-
-        <section className="ri-card ri-default-intro">
-          <div className="ri-default-art" aria-hidden="true">
-            <span className="ri-default-art-tile"><CalendarDays size={24} /></span>
-            <span className="ri-default-art-line" />
-            <span className="ri-default-art-tile"><BedDouble size={24} /></span>
-            <span className="ri-default-art-line" />
-            <span className="ri-default-art-tile"><Tag size={24} /></span>
-          </div>
-          <div className="ri-default-intro-copy">
-            <h4>Set your own Default Rates &amp; Inventory</h4>
-            <p>Any night where rates and inventory have not been set on the calendar is sold using these defaults.</p>
-          </div>
-          <button type="button" className="btn btn-dark btn-sm" aria-expanded={detailsOpen}
-            aria-controls="ri-default-details" onClick={() => setDetailsOpen((open) => !open)}>
-            {detailsOpen ? 'Hide Details' : 'See Details'}
-          </button>
-        </section>
-      </div>
+        </div>
+        <button type="button" className="btn btn-dark btn-sm" aria-expanded={detailsOpen}
+          aria-controls="ri-default-details" onClick={() => setDetailsOpen((open) => !open)}>
+          {detailsOpen ? 'Hide Details' : 'See Details'}
+        </button>
+      </section>
 
       {detailsOpen && (
         <section className="ri-card ri-default-details" id="ri-default-details">
           <div className="ri-card-head">
             <div>
               <h4>Fallback rates &amp; inventory</h4>
-              <p>Weekday = Sunday–Thursday nights, weekend = {data?.weekendNights?.join(' and ') || 'Friday and Saturday'} nights. Leave the 1-guest rate blank to charge the 2-guest rate.</p>
+              <p>Weekday = Sunday–Thursday nights · Weekend = {weekendNights} nights. A blank 1-guest rate charges the 2-guest rate.</p>
             </div>
-            <span className="ri-badge">Defaults</span>
+            <span className={`ri-badge ${DEFAULTS_READ_ONLY ? 'is-view' : ''}`}>{DEFAULTS_READ_ONLY ? 'View only' : 'Defaults'}</span>
           </div>
+
           {!rows ? <LoadState loading={loading} error={error} onRetry={reload} label="default rates" /> : null}
           {rows && !rows.length ? <p className="ri-empty">{NO_ROOMS}</p> : null}
+
           {rows && rows.length > 0 ? (
             <form onSubmit={save} noValidate className="ri-stack">
-              <fieldset disabled={saving} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
-                <div className="ri-table-wrap">
-                  <table className="ri-table">
-                    <thead>
-                      <tr>
-                        <th scope="col">Room / plan</th><th scope="col">Weekday rate (₹)</th><th scope="col">Weekend rate (₹)</th>
-                        <th scope="col">1 guest (₹)</th><th scope="col">Rooms to sell</th><th scope="col">Min nights</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {rows.map((row, i) => (
-                        <Fragment key={row.roomTypeId}>
-                          <tr>
-                            <td data-label="Room"><strong>{row.name}</strong><span className="ri-cell-sub">{plural(row.roomCount, 'room')}</span></td>
-                            <td colSpan={3} data-label="Rates"><span className="ri-cell-sub">{row.plans.length ? 'Per rate plan below' : 'No active rate plan'}</span></td>
-                            <td data-label="Rooms to sell">
-                              <input className="ri-input" type="number" min="0" max={row.roomCount} step="1" value={row.defaultInventory}
-                                aria-label={`${row.name} default rooms to sell`}
-                                aria-invalid={Boolean(errorFor(`rooms.${i}.defaultInventory`, 'Rooms to sell'))}
-                                onChange={(event) => updateRow(i, 'defaultInventory', event.target.value)} />
-                              {errorFor(`rooms.${i}.defaultInventory`, 'Rooms to sell') ? <span className="field-error" role="alert">{errorFor(`rooms.${i}.defaultInventory`, 'Rooms to sell')}</span> : null}
-                            </td>
-                            <td data-label="Min nights">
-                              <input className="ri-input" type="number" min="1" max="30" step="1" value={row.minNights}
-                                aria-label={`${row.name} minimum nights`}
-                                aria-invalid={Boolean(errorFor(`rooms.${i}.minNights`, 'Min nights'))}
-                                onChange={(event) => updateRow(i, 'minNights', event.target.value)} />
-                              {errorFor(`rooms.${i}.minNights`, 'Min nights') ? <span className="field-error" role="alert">{errorFor(`rooms.${i}.minNights`, 'Min nights')}</span> : null}
-                            </td>
-                          </tr>
-                          {row.plans.map((plan, j) => (
-                            <tr key={`${row.roomTypeId}-${plan.code}`}>
-                              <td data-label="Plan"><span className="ri-cell-sub">{plan.name}</span></td>
-                              {[
-                                { field: 'weekdayRate', label: 'Weekday rate' },
-                                { field: 'weekendRate', label: 'Weekend rate' },
-                                { field: 'singleRate', label: '1-guest rate' },
-                              ].map(({ field, label }) => {
-                                const message = errorFor(`rooms.${i}.plans.${j}.${field}`, label);
-                                return (
-                                  <td data-label={label} key={field}>
-                                    <input className="ri-input" type="number" min="1" max={MAX_RATE} step="0.01" value={plan[field]}
-                                      placeholder={field === 'singleRate' ? 'Same as 2 guests' : undefined}
-                                      aria-label={`${row.name} ${plan.name} ${label}`} aria-invalid={Boolean(message)}
-                                      onChange={(event) => updatePlan(i, j, field, event.target.value)} />
-                                    {message ? <span className="field-error" role="alert">{message}</span> : null}
-                                  </td>
-                                );
-                              })}
-                              <td colSpan={2} />
-                            </tr>
-                          ))}
-                        </Fragment>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </fieldset>
+              <div className="ri-dr-stats">
+                <div className="ri-dr-stat"><span>Room types</span><strong>{rows.length}</strong></div>
+                <div className="ri-dr-stat"><span>Rooms to sell / night</span><strong>{totalRooms}</strong></div>
+                <div className="ri-dr-stat"><span>Lowest weekday rate</span><strong>{lowestRate === null ? '—' : inr(lowestRate)}</strong></div>
+                <div className="ri-dr-stat"><span>Weekend nights</span><strong>{weekendNights}</strong></div>
+              </div>
+
+              {rows.map((row, i) => {
+                const invMsg = errorFor(`rooms.${i}.defaultInventory`, 'Rooms to sell');
+                const minMsg = errorFor(`rooms.${i}.minNights`, 'Min nights');
+                const totalMsg = errorFor(`rooms.${i}.roomCount`, 'Total rooms');
+                return (
+                  <article className="ri-dr-room" key={row.roomTypeId}>
+                    <header className="ri-dr-room-head">
+                      <div className="ri-dr-room-title">
+                        <span className="ri-dr-room-icon" aria-hidden="true"><BedDouble size={18} /></span>
+                        <div>
+                          <h5>{row.name}</h5>
+                          <span className="ri-cell-sub">{plural(row.roomCount, 'room')} at the property · {plural(row.plans.length, 'rate plan')}</span>
+                        </div>
+                      </div>
+                      <div className="ri-dr-room-controls">
+                        <label className="ri-dr-mini">
+                          <span>Rooms to sell</span>
+                          <input className="ri-input" type="number" min="0" max={row.roomCount} step="1" value={row.defaultInventory}
+                            disabled={locked} aria-invalid={Boolean(invMsg)} aria-label={`${row.name} default rooms to sell`}
+                            onChange={(event) => updateRow(i, 'defaultInventory', event.target.value)} />
+                          <em>of</em>
+                          <input className="ri-input" type="number" min="1" max="5000" step="1" value={row.totalRooms}
+                            disabled={locked} aria-invalid={Boolean(totalMsg)} aria-label={`${row.name} total rooms at the property`}
+                            title="Total rooms of this type at the property"
+                            onChange={(event) => updateRow(i, 'totalRooms', event.target.value)} />
+                        </label>
+                        <label className="ri-dr-mini">
+                          <span>Min nights</span>
+                          <input className="ri-input" type="number" min="1" max="30" step="1" value={row.minNights}
+                            disabled={locked} aria-invalid={Boolean(minMsg)} aria-label={`${row.name} minimum nights`}
+                            onChange={(event) => updateRow(i, 'minNights', event.target.value)} />
+                        </label>
+                      </div>
+                    </header>
+                    {totalMsg ? <span className="field-error" role="alert">{totalMsg}</span> : null}
+                    {invMsg ? <span className="field-error" role="alert">{invMsg}</span> : null}
+                    {minMsg ? <span className="field-error" role="alert">{minMsg}</span> : null}
+
+                    {row.plans.length === 0 ? (
+                      <p className="ri-empty">No active rate plan for this room type.</p>
+                    ) : (
+                      <div className="ri-dr-plans" role="table" aria-label={`${row.name} default rates`}>
+                        <div className="ri-dr-plan-row is-head" role="row">
+                          <span role="columnheader">Rate plan</span>
+                          <span role="columnheader">Weekday · 2 guests</span>
+                          <span role="columnheader">Weekend · 2 guests</span>
+                          <span role="columnheader">1 guest</span>
+                        </div>
+                        {row.plans.map((plan, j) => (
+                          <div className="ri-dr-plan-row" role="row" key={`${row.roomTypeId}-${plan.code}`}>
+                            <span className="ri-dr-plan-name" role="cell">
+                              <strong>{plan.name}</strong>
+                              {plan.name !== plan.code ? <span className="ri-dr-code">{plan.code}</span> : null}
+                            </span>
+                            {[
+                              { field: 'weekdayRate', label: 'Weekday rate' },
+                              { field: 'weekendRate', label: 'Weekend rate' },
+                              { field: 'singleRate', label: '1-guest rate' },
+                            ].map(({ field, label }) => (
+                              <span role="cell" data-label={label} key={field}>
+                                {money({
+                                  id: `ri-dr-${row.roomTypeId}-${plan.code}-${field}`,
+                                  value: plan[field],
+                                  label: `${row.name} ${plan.name} ${label}`,
+                                  placeholder: field === 'singleRate' ? 'Same as 2 guests' : undefined,
+                                  message: errorFor(`rooms.${i}.plans.${j}.${field}`, label),
+                                  onChange: (value) => updatePlan(i, j, field, value),
+                                })}
+                              </span>
+                            ))}
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </article>
+                );
+              })}
+
               <Notice tone={notice.tone}>{notice.text}</Notice>
-              <div className="ri-cal-actions" style={{ justifyContent: 'flex-end' }}>
-                <button type="button" className="btn btn-light btn-sm" disabled={saving}
-                  onClick={() => { setRows(defaultsForm(data)); setShowErrors(false); setServerError(null); setNotice({ tone: 'success', text: '' }); }}>
-                  Reset
-                </button>
-                <button type="submit" className="btn btn-dark btn-sm" disabled={saving}>{saving ? 'Saving…' : 'Save defaults'}</button>
+              <div className="ri-dr-actions">
+                <span className="ri-cal-hint">
+                  {DEFAULTS_READ_ONLY ? 'Defaults are view only.' : 'Changes apply to every night not set on the calendar.'}
+                </span>
+                <div className="ri-cal-actions">
+                  <button type="button" className="btn btn-light btn-sm" disabled={locked}
+                    onClick={() => { setRows(defaultsForm(data)); setShowErrors(false); setServerError(null); setNotice({ tone: 'success', text: '' }); }}>
+                    Reset
+                  </button>
+                  <button type="submit" className="btn btn-dark btn-sm" disabled={locked}>{saving ? 'Saving…' : 'Save defaults'}</button>
+                </div>
               </div>
             </form>
           ) : null}
