@@ -4,7 +4,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
-  AlertCircle, BadgePercent, Building2, CalendarRange, CheckCircle2, Clock, Pause, Pencil, Play, Plus, RefreshCw, Trash2, X,
+  AlertCircle, BadgePercent, Building2, CalendarRange, CheckCircle2, Clock, Pause, Pencil, Play, Plus, RefreshCw, Search, Trash2, X,
 } from 'lucide-react';
 import { createOffer, deleteOffer, listOffers, setOfferStatus, updateOffer } from '../../lib/api/offers.js';
 import { cachedProperties, listProperties } from '../../lib/api/properties.js';
@@ -302,6 +302,7 @@ export function MarginOffers() {
   const [serverError, setServerError] = useState(null);
   const [busyId, setBusyId] = useState('');
   const [notice, setNotice] = useState('');
+  const [search, setSearch] = useState('');
   const loadRef = useRef(0);
 
   useEffect(() => {
@@ -327,7 +328,7 @@ export function MarginOffers() {
     }
   }, [propertyId, hasProperty]);
 
-  useEffect(() => { setData(null); setEditor(null); setNotice(''); load(); }, [load]);
+  useEffect(() => { setData(null); setEditor(null); setNotice(''); setSearch(''); load(); }, [load]);
 
   const save = async (body) => {
     setSaving(true);
@@ -377,11 +378,17 @@ export function MarginOffers() {
   const [tab, setTab] = useState('active');
   const groups = useMemo(() => {
     const offers = data?.offers ?? [];
-    return {
-      active: offers.filter((o) => o.state === 'live' || o.state === 'scheduled'),
-      inactive: offers.filter((o) => o.state === 'paused' || o.state === 'ended'),
+    const q = search.trim().toLowerCase();
+    const matches = (o) => {
+      if (!q) return true;
+      const hay = `${o.name} ${o.discountPercent}% ${(o.rooms ?? []).join(' ')}`.toLowerCase();
+      return hay.includes(q);
     };
-  }, [data]);
+    return {
+      active: offers.filter((o) => (o.state === 'live' || o.state === 'scheduled') && matches(o)),
+      inactive: offers.filter((o) => (o.state === 'paused' || o.state === 'ended') && matches(o)),
+    };
+  }, [data, search]);
   const shown = groups[tab];
   const atLimit = (data?.offers?.length ?? 0) >= (data?.limits?.maxOffers ?? 20);
 
@@ -389,6 +396,9 @@ export function MarginOffers() {
     <div className="mo-page">
       <header className="mo-head">
         <div>
+          <span style={{ fontSize: 11, fontWeight: 800, letterSpacing: '0.08em', textTransform: 'uppercase', color: 'var(--accent-dark)' }}>
+            Growth &amp; Promotions
+          </span>
           <h1 className="mo-title">Margin Offers</h1>
           <p className="mo-sub">
             {property ? <><strong>{propertyLabel(property)}</strong>{property.city ? ` · ${property.city}` : ''}. </> : null}
@@ -433,13 +443,38 @@ export function MarginOffers() {
       {!data && loading ? <div className="mo-empty" role="status">Loading offers…</div> : null}
 
       {data && (data.offers.length > 0 || tab === 'inactive') ? (
-        <div className="mo-tabs" role="tablist" aria-label="Offers">
-          {[['active', 'Active offers'], ['inactive', 'Inactive offers']].map(([id, label]) => (
-            <button type="button" role="tab" key={id} id={`mo-tab-${id}`} aria-selected={tab === id} aria-controls="mo-tabpanel"
-              className={`mo-tab ${tab === id ? 'is-on' : ''}`} onClick={() => setTab(id)}>
-              {label}<span className="mo-tab-count">{groups[id].length}</span>
-            </button>
-          ))}
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
+          <div className="mo-tabs" role="tablist" aria-label="Offers">
+            {[['active', 'Active offers'], ['inactive', 'Inactive offers']].map(([id, label]) => (
+              <button type="button" role="tab" key={id} id={`mo-tab-${id}`} aria-selected={tab === id} aria-controls="mo-tabpanel"
+                className={`mo-tab ${tab === id ? 'is-on' : ''}`} onClick={() => setTab(id)}>
+                {label}<span className="mo-tab-count">{groups[id].length}</span>
+              </button>
+            ))}
+          </div>
+          {data.offers.length > 0 ? (
+            <div style={{ position: 'relative', display: 'flex', alignItems: 'center', minWidth: 220, flex: '0 1 280px' }}>
+              <Search size={14} aria-hidden="true" style={{ position: 'absolute', left: 10, color: 'var(--muted)', pointerEvents: 'none' }} />
+              <input
+                type="search"
+                value={search}
+                onChange={(event) => setSearch(event.target.value)}
+                placeholder="Search offers or room types…"
+                aria-label="Search margin offers"
+                style={{
+                  width: '100%',
+                  height: 38,
+                  padding: '0 10px 0 32px',
+                  border: '1px solid var(--line-input)',
+                  borderRadius: 10,
+                  background: '#fff',
+                  color: 'var(--ink)',
+                  font: 'inherit',
+                  fontSize: 13,
+                }}
+              />
+            </div>
+          ) : null}
         </div>
       ) : null}
 
@@ -456,9 +491,11 @@ export function MarginOffers() {
         <section className="mo-list" id="mo-tabpanel" role="tabpanel" aria-labelledby={`mo-tab-${tab}`}>
           {shown.length === 0 ? (
             <p className="mo-tab-empty">
-              {tab === 'active'
-                ? 'No active offers. Resume a paused one from Inactive offers, or create a new one.'
-                : 'No paused or ended offers.'}
+              {search.trim()
+                ? `No offers match “${search.trim()}”.`
+                : tab === 'active'
+                  ? 'No active offers. Resume a paused one from Inactive offers, or create a new one.'
+                  : 'No paused or ended offers.'}
             </p>
           ) : shown.map((offer) => (
             <OfferCard key={offer.id} offer={offer} busy={busyId === offer.id || saving}

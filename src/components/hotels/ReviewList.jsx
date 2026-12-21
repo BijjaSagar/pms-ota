@@ -63,7 +63,8 @@ export function ReviewList({ reviews, rating, reviewCount, aspectRatings }) {
             <figcaption>
               <strong>{rv.name}</strong>{' '}
               <span className="muted">
-                · {rv.country} · {rv.stayType} · {rv.date}
+                · {rv.country} · {rv.stayType}
+                {rv.roomName ? ` · ${rv.roomName}` : ''} · {rv.date}
               </span>
             </figcaption>
             {rv.replyText && (
@@ -76,7 +77,14 @@ export function ReviewList({ reviews, rating, reviewCount, aspectRatings }) {
                   fontSize: 12,
                 }}
               >
-                <strong style={{ display: 'block', marginBottom: 2 }}>Property response</strong>
+                <strong style={{ display: 'block', marginBottom: 2 }}>
+                  Property response
+                  {rv.repliedAt ? (
+                    <span className="muted" style={{ fontWeight: 400, marginLeft: 6 }}>
+                      · {new Date(rv.repliedAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}
+                    </span>
+                  ) : null}
+                </strong>
                 <span>{rv.replyText}</span>
               </div>
             )}
