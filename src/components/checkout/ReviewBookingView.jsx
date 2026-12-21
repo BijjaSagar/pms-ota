@@ -20,7 +20,7 @@ import {
 } from 'lucide-react';
 import { PortalModal } from '../profile/PortalModal.jsx';
 import { fetchCheckoutReview } from '../../lib/api/checkoutReview.js';
-import { formatDate } from '../../lib/utils/date.js';
+import { formatDate, nightsBetween } from '../../lib/utils/date.js';
 import { formatCurrency } from '../../lib/utils/pricing.js';
 import { sanitizeMobileInput, upperAlnum } from '../../lib/utils/validation.js';
 import '../../styles/review-booking.css';
@@ -154,6 +154,10 @@ export function ReviewBookingView({
   );
 
   const isLuxe = design === 'luxe';
+  const stayNights = review?.stay?.nights ?? Math.max(1, nightsBetween(search.checkIn, search.checkOut));
+  const starRating = review?.hotel?.starRating ?? hotel.stars ?? 0;
+  const checkInTime = review?.hotel?.checkInTime || hotel.policies?.checkIn || '';
+  const checkOutTime = review?.hotel?.checkOutTime || hotel.policies?.checkOut || '';
   const canAddGuest = form.additionalGuests.length < Math.max(0, (review?.room?.maxOccupancy ?? room.maxGuests ?? 2) - 1);
   const thumbnail = review?.hotel?.thumbnailUrl || hotel.images?.[0] || '/hotel-placeholder.svg';
   const totalPayable = review?.price?.total ?? 0;
@@ -202,15 +206,17 @@ export function ReviewBookingView({
                   <h2 id="rb-hotel-h" className="rb-hotel-name">
                     {review?.hotel?.name ?? hotel.name}
                   </h2>
-                  <span className="rb-stars" aria-label={`${review?.hotel?.starRating ?? hotel.stars ?? 3} star hotel`}>
-                    {Array.from({ length: review?.hotel?.starRating ?? hotel.stars ?? 3 }).map((_, idx) => (
-                      <Star key={idx} size={14} fill="currentColor" aria-hidden="true" />
-                    ))}
-                  </span>
+                  {starRating > 0 && (
+                    <span className="rb-stars" aria-label={`${starRating} star hotel`}>
+                      {Array.from({ length: starRating }).map((_, idx) => (
+                        <Star key={idx} size={14} fill="currentColor" aria-hidden="true" />
+                      ))}
+                    </span>
+                  )}
                 </div>
                 <p className="rb-hotel-address">
                   <MapPin size={14} style={{ flexShrink: 0, marginTop: 2 }} aria-hidden="true" />
-                  <span>{review?.hotel?.address ?? hotel.address ?? `${hotel.location?.city ?? ''}, India`}</span>
+                  <span>{review?.hotel?.address ?? hotel.address ?? `${hotel.location?.city ?? ''}`}</span>
                 </p>
               </div>
               <img className="rb-hotel-thumb" src={thumbnail} alt={hotel.name} />
@@ -220,17 +226,17 @@ export function ReviewBookingView({
               <div className="rb-date-cell">
                 <span className="rb-mini-label">Check-in</span>
                 <span className="rb-date-val">{formatLongDay(search.checkIn)}</span>
-                <span className="rb-date-sub">Check-in time: {review?.hotel?.checkInTime ?? '12:00 PM'}</span>
+                {checkInTime && <span className="rb-date-sub">Check-in time: {checkInTime}</span>}
               </div>
               <div className="rb-date-cell">
                 <span className="rb-mini-label">Check-out</span>
                 <span className="rb-date-val">{formatLongDay(search.checkOut)}</span>
-                <span className="rb-date-sub">Check-out time: {review?.hotel?.checkOutTime ?? '10:00 AM'}</span>
+                {checkOutTime && <span className="rb-date-sub">Check-out time: {checkOutTime}</span>}
               </div>
               <div className="rb-date-cell">
                 <span className="rb-mini-label">Stay summary</span>
                 <span className="rb-date-val">
-                  {review?.stay?.nights ?? 1} {(review?.stay?.nights ?? 1) === 1 ? 'Night' : 'Nights'} · {search.rooms} {search.rooms === 1 ? 'Room' : 'Rooms'}
+                  {stayNights} {stayNights === 1 ? 'Night' : 'Nights'} · {search.rooms} {search.rooms === 1 ? 'Room' : 'Rooms'}
                 </span>
                 <span className="rb-date-sub">
                   {search.adults} {search.adults === 1 ? 'Adult' : 'Adults'}
@@ -351,26 +357,33 @@ export function ReviewBookingView({
               </button>
             </div>
 
-            <div className="rb-info-group">
-              <h4>Couple / Bachelor Rules</h4>
-              <ul className="rb-info-list">
-                {(review?.importantInfo?.coupleBachelorRules ?? [
-                  'Valid government photo ID is required for all guests at check-in.',
-                ]).map((rule) => (
-                  <li key={rule}>{rule}</li>
-                ))}
-              </ul>
+            {!review && loading ? (
+              <p className="rb-hint" role="status">Loading property rules &amp; policies…</p>
+            ) : (
+              <div className="rb-info-group">
+                {(review?.importantInfo?.coupleBachelorRules?.length ?? 0) > 0 && (
+                  <>
+                    <h4>Couple / Bachelor Rules</h4>
+                    <ul className="rb-info-list">
+                      {review.importantInfo.coupleBachelorRules.map((rule) => (
+                        <li key={rule}>{rule}</li>
+                      ))}
+                    </ul>
+                  </>
+                )}
 
-              <h4 style={{ marginTop: 8 }}>Other Property Policies</h4>
-              <ul className="rb-info-list">
-                {(review?.importantInfo?.generalPolicies ?? [
-                  'Primary guest should be at least 18 years of age.',
-                  'Passport, Aadhaar and Driving Licence are accepted as ID proofs.',
-                ]).slice(0, 4).map((rule) => (
-                  <li key={rule}>{rule}</li>
-                ))}
-              </ul>
-            </div>
+                {(review?.importantInfo?.generalPolicies?.length ?? 0) > 0 && (
+                  <>
+                    <h4 style={{ marginTop: 8 }}>Other Property Policies</h4>
+                    <ul className="rb-info-list">
+                      {review.importantInfo.generalPolicies.slice(0, 4).map((rule) => (
+                        <li key={rule}>{rule}</li>
+                      ))}
+                    </ul>
+                  </>
+                )}
+              </div>
+            )}
           </section>
 
           {/* 4. Welcome Offer Banner (shown only when an active WELCOME coupon exists in DB) */}
