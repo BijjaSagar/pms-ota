@@ -17,7 +17,7 @@ export function PriceBreakdown({ price, addons, totalLabel = 'You pay', totalNot
         <span>{formatCurrency(price.nightlyRate)} × {price.nights} {price.nights === 1 ? 'night' : 'nights'}{rooms > 1 ? ` × ${rooms} rooms` : ''}</span>
         <strong>{formatCurrency(price.roomTotal)}</strong>
       </div>
-      {propertyDiscount > 0 && <div><span>Property discount</span><strong className="good">−{formatCurrency(propertyDiscount)}</strong></div>}
+      {propertyDiscount > 0 && <div><span>{price.propertyDiscountLabel || 'Property discount'}</span><strong className="good">−{formatCurrency(propertyDiscount)}</strong></div>}
       {addons
         ? addons.map((a) => <div key={a.id}><span>{a.name}</span><strong>{formatCurrency(a.price)}</strong></div>)
         : addonsTotal > 0 && <div><span>Extras</span><strong>{formatCurrency(addonsTotal)}</strong></div>}

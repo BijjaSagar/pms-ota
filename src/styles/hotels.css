@@ -22,6 +22,12 @@
 .sb-label { display: block; margin-bottom: 3px; font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
 .sb-input, .sb-value { width: 100%; min-width: 0; border: 0; padding: 0; background: transparent; font-size: 15px; font-weight: 600; color: var(--ink); outline: none; }
 .sb-input::placeholder { color: var(--muted); font-weight: 500; }
+/* No square browser outline inside the field: the rounded field border (.sb-field:focus-within) is the
+   focus ring. Scoped to .sb so it beats the site-wide :focus-visible outline whatever the CSS order. */
+.sb .sb-input:focus, .sb .sb-input:focus-visible { outline: none; box-shadow: none; }
+/* The destination's suggestion list (datalist) shows a ▼ arrow in Chrome: not wanted. */
+.sb .sb-input[list]::-webkit-calendar-picker-indicator { display: none !important; opacity: 0; }
+.sb .sb-input[list]::-webkit-list-button { display: none !important; }
 .sb-value { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 .sb-dates { display: grid; grid-template-columns: 1fr 1fr; flex: 1; min-width: 0; }
@@ -29,8 +35,30 @@
 .sb-date-out { padding: 0 0 0 12px; border-left: 1px solid var(--line); }
 .sb-date-text { position: absolute; left: 0; right: 0; bottom: 0; font-size: 15px; font-weight: 600; color: var(--ink); pointer-events: none; }
 .sb-date-out .sb-date-text { left: 12px; }
+/* Check-in and check-out are two choices in one box: highlight only the date being picked,
+   not the whole box (which made it look like both were selected). */
+.sb .sb-field:has(.sb-dates):focus-within { background: rgba(255, 255, 255, 0.45); border-color: rgba(255, 255, 255, 0.7); }
+.sb-date::before {
+  content: ''; position: absolute; inset: -9px -2px -9px -8px; border: 1.5px solid transparent; border-radius: 14px;
+  pointer-events: none; transition: border-color .15s, background .15s;
+}
+.sb-date-out::before { inset: -9px -10px -9px 2px; }
+.sb-date:focus-within::before { border-color: var(--accent); background: rgba(255, 255, 255, 0.55); }
+.sb-date:focus-within .sb-label { color: var(--accent-dark); }
+/* Keep the label painted above the highlight. */
+.sb-date .sb-label { position: relative; }
 .sb-date-input { position: relative; color: transparent; caret-color: transparent; cursor: pointer; height: 22px; }
 .sb-date-input::-webkit-calendar-picker-indicator { cursor: pointer; opacity: 0.55; }
+/* The readable date is .sb-date-text underneath; the browser's own date text (and its blue
+   highlight of the day/month/year part when focused) must never show through on top of it. */
+.sb .sb-date-input::-webkit-datetime-edit,
+.sb .sb-date-input::-webkit-datetime-edit-fields-wrapper,
+.sb .sb-date-input::-webkit-datetime-edit-text,
+.sb .sb-date-input::-webkit-datetime-edit-day-field,
+.sb .sb-date-input::-webkit-datetime-edit-month-field,
+.sb .sb-date-input::-webkit-datetime-edit-year-field { color: transparent; background: transparent; }
+.sb .sb-date-input::-webkit-datetime-edit { opacity: 0; }
+.sb .sb-date-input::selection { background: transparent; }
 
 .sb-guests { padding: 0; }
 .sb-guests-btn { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 64px; padding: 10px 16px; border: 0; background: transparent; text-align: left; border-radius: 20px; }
@@ -121,3 +149,36 @@
 .result-type { display: flex; align-items: center; gap: 6px; }
 .result-was { font-size: 12px; color: var(--muted); text-decoration: line-through; }
 .results-layout .listings > .hcard-in { animation-name: hcard-up; }
+
+/* ---------- live filters (FilterPanel): counts, empty options, two-handle budget ---------- */
+.h-filter .fp-sub { margin-left: 6px; font-size: 12px; font-weight: 500; color: var(--muted); }
+.fp-count { min-width: 22px; text-align: right; font-variant-numeric: tabular-nums; }
+.check-row.is-empty { opacity: .45; cursor: default; }
+.chip.is-empty, .square-btn:disabled { opacity: .4; cursor: default; }
+.fp-chip-count { margin-left: 4px; font-size: 11px; font-weight: 600; opacity: .7; }
+.fp-note { margin: 2px 0 0; line-height: 1.5; }
+.fp-mini-search {
+  width: 100%; height: 36px; margin-bottom: 8px; padding: 0 12px; border: 1px solid var(--line-input); border-radius: 10px;
+  background: #fff; color: var(--ink); font: inherit; font-size: 13px; outline: none;
+}
+.fp-mini-search:focus { border-color: var(--accent); }
+
+.fp-dual { position: relative; height: 22px; margin: 12px 0 14px; }
+.fp-dual::before, .fp-dual::after { content: ''; position: absolute; top: 9px; height: 4px; border-radius: 4px; }
+.fp-dual::before { left: 0; right: 0; background: var(--line); }
+.fp-dual::after { left: var(--from); right: calc(100% - var(--to)); background: var(--accent); }
+.fp-dual input {
+  position: absolute; inset: 0; z-index: 1; width: 100%; height: 22px; margin: 0; background: none;
+  -webkit-appearance: none; appearance: none; pointer-events: none;
+}
+.fp-dual input::-webkit-slider-runnable-track { height: 22px; background: none; }
+.fp-dual input::-moz-range-track { height: 22px; background: none; }
+.fp-dual input::-webkit-slider-thumb {
+  -webkit-appearance: none; width: 20px; height: 20px; margin-top: 1px; border: 3px solid #fff; border-radius: 50%;
+  background: var(--accent); box-shadow: 0 2px 6px rgba(28, 43, 45, .35); cursor: pointer; pointer-events: auto;
+}
+.fp-dual input::-moz-range-thumb {
+  width: 14px; height: 14px; border: 3px solid #fff; border-radius: 50%; background: var(--accent);
+  box-shadow: 0 2px 6px rgba(28, 43, 45, .35); cursor: pointer; pointer-events: auto;
+}
+.fp-dual input:focus-visible::-webkit-slider-thumb { outline: 3px solid rgba(63, 107, 92, .35); outline-offset: 2px; }

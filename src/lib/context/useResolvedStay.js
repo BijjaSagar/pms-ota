@@ -5,6 +5,7 @@
 import { useMemo } from 'react';
 import { useBooking } from './useBooking.js';
 import { useCatalogue } from './useCatalogue.js';
+import { liveRoomAtPlan } from '../utils/ratePlans.js';
 
 export function useResolvedStay() {
   const { selectedHotel, selectedRoom } = useBooking();
@@ -12,7 +13,9 @@ export function useResolvedStay() {
   return useMemo(() => {
     if (!selectedHotel || !selectedRoom) return { hotel: null, room: null, loading: false, unavailable: false, refresh };
     const hotel = getHotelById(selectedHotel.id);
-    const room = hotel?.rooms?.find((r) => r.id === selectedRoom.id) ?? null;
+    const liveRoom = hotel?.rooms?.find((r) => r.id === selectedRoom.id) ?? null;
+    // The chosen rate plan (room only / with breakfast …) is kept, priced from the live catalogue.
+    const room = liveRoom ? liveRoomAtPlan(liveRoom, selectedRoom.ratePlan) : null;
     if (hotel && room) return { hotel, room, loading: false, unavailable: false, refresh };
     if (!ready) return { hotel: selectedHotel, room: selectedRoom, loading: true, unavailable: false, refresh };
     // Loaded, but the hotel or room is gone (delisted, sold out, or the stored stay was tampered with).

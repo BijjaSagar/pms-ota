@@ -5,7 +5,7 @@ import { formatCurrency } from '../../lib/utils/pricing.js';
 import { SelectField, TextField } from '../Layout.jsx';
 import '../../styles/checkout.css';
 
-const ARRIVAL_TIMES = [
+export const ARRIVAL_TIMES = [
   '12:00 PM – 1:00 PM', '1:00 PM – 2:00 PM', '2:00 PM – 3:00 PM', '3:00 PM – 4:00 PM', '4:00 PM – 5:00 PM',
   '5:00 PM – 6:00 PM', '6:00 PM – 8:00 PM', '8:00 PM – 10:00 PM', 'After 10:00 PM', 'Not sure yet',
 ];

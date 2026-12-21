@@ -9,12 +9,20 @@ function withUrls(hotel) {
   return {
     ...hotel,
     images,
-    rooms: hotel.rooms.map((room) => ({ ...room, image: toUrl(room.image) ?? images[0] ?? null })),
+    // The same photos with their category (room name / tag) for the guest gallery.
+    photos: (hotel.photos ?? hotel.images.map((url) => ({ url, category: 'Property', caption: null })))
+      .map((photo) => ({ ...photo, url: toUrl(photo.url) })),
+    rooms: hotel.rooms.map((room) => ({
+      ...room,
+      image: toUrl(room.image) ?? images[0] ?? null,
+      images: (room.images ?? []).map(toUrl),
+    })),
   };
 }
 
-export async function fetchHotels(signal) {
-  const hotels = await publicApi.get('/hotels', { signal });
+/** fresh: skip the browser's 60 s HTTP cache (after a price change or a new offer). */
+export async function fetchHotels(signal, { fresh = false } = {}) {
+  const hotels = await publicApi.get('/hotels', { signal, ...(fresh ? { cache: 'no-store' } : {}) });
   return hotels.map(withUrls);
 }
 

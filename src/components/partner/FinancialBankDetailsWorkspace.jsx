@@ -54,6 +54,7 @@ import {
   validateFinancialPhase,
 } from '../../lib/data/financialBankDetails.js';
 import '../../styles/partner-financial-bank-details.css';
+import { PageHeadAside } from './PageHeadAside.jsx';
 
 const PHASE_INDEX = Object.fromEntries(FINANCIAL_PHASES.map((item, index) => [item.id, index]));
 const SAVE = { payout: saveFinancePayout, tax: saveFinanceTax, compliance: saveFinanceCompliance };
@@ -543,15 +544,10 @@ export default function FinancialBankDetailsWorkspace({ property, onPropertyChan
 
   return (
     <div className="fbd-workspace">
-      <header className="fbd-head">
-        <div>
-          <span className="fbd-eyebrow"><LockKeyhole size={13} aria-hidden="true" />Private payout &amp; tax records</span>
-          <h2>Financial &amp; Bank Details</h2>
-          <p>Complete the numbered phases to prepare payouts, tax reporting and compliance records.</p>
-          {commissionNote ? <p className="fbd-commission">{commissionNote}</p> : null}
-        </div>
+      <PageHeadAside>
         <span className="fbd-privacy"><BadgeCheck size={15} aria-hidden="true" />Visible only to you and TriponX</span>
-      </header>
+      </PageHeadAside>
+      {commissionNote ? <p className="fbd-commission">{commissionNote}</p> : null}
 
       <nav className="fbd-phases" aria-label="Financial details phases">
         {FINANCIAL_PHASES.map((item, index) => (

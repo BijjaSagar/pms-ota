@@ -1,5 +1,6 @@
-// Partner Hub > Reports. Each category is built from a live API (see components/partner/Reports.jsx);
-// categories without a data source (offers, PLB, VDI, invoices, advance payments) are not offered.
+// Partner Hub > Reports. Each category is generated on the server (GET /partner/reports/:category,
+// see lib/api/reports.js); categories without a data source (offers, PLB, VDI, invoices,
+// advance payments) are not offered.
 export const REPORT_CATEGORIES = [
   { id: 'inventory', label: 'Inventory', description: 'Rooms to sell, sold and available per night.', filters: ['dates', 'roomType'] },
   { id: 'rates', label: 'Rates', description: 'Nightly rates per room type, rate plan and sales category.', filters: ['dates', 'roomType', 'channel'] },
@@ -33,7 +34,7 @@ export const PAYMENT_RANGES = [
 export const INITIAL_REPORT_FILTERS = {
   startDate: '',
   endDate: '',
-  roomType: ALL_ROOM_TYPES,
+  roomTypeId: '',
   channel: 'B2C',
   dateType: 'checkIn',
   status: 'All',

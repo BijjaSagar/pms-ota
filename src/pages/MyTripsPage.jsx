@@ -8,7 +8,7 @@ import { Badge } from '../components/ui/Badge.jsx';
 import { useCatalogue } from '../lib/context/useCatalogue.js';
 import { useTrips } from '../lib/context/useTrips.js';
 import { downloadCalendarFile } from '../lib/utils/calendar.js';
-import { formatDate, guestsLabel, nightsLabel, parseISODate, todayISO } from '../lib/utils/date.js';
+import { formatDate, guestsLabel, nightsLabel, parseISODate, shortPolicyTime, todayISO } from '../lib/utils/date.js';
 import { formatCurrency } from '../lib/utils/pricing.js';
 import '../styles/account.css';
 
@@ -66,7 +66,7 @@ function TripPass({ booking, onCancel, onReview }) {
         <div className="trip-facts">
           <span className="fact-pill"><Users size={13} aria-hidden="true" />{guestsLabel(search.guests, search.rooms)}</span>
           <span className="fact-pill"><BedDouble size={13} aria-hidden="true" />{room.name} · {room.bed} · {room.size} m²</span>
-          <span className="fact-pill"><Clock3 size={13} aria-hidden="true" />In {hotel.policies.checkIn.replace(/^From\s+/i, '')} · Out {hotel.policies.checkOut.replace(/^Until\s+/i, '')}</span>
+          <span className="fact-pill"><Clock3 size={13} aria-hidden="true" />In {shortPolicyTime(hotel.policies.checkIn)} · Out {shortPolicyTime(hotel.policies.checkOut)}</span>
         </div>
         <div className="trip-foot">
           <Link to={`/confirmation/${reference}`} className="btn btn-primary">Details<ArrowRight size={14} aria-hidden="true" /></Link>

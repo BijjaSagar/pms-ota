@@ -1,642 +1,509 @@
-// Partner Hub > More > Margin Offers (static UI design with local interactive state, no backend).
-import { useMemo, useState } from 'react';
+// Partner Hub > More > Margin Offers. Basic deals: a % off the room rate for every night in a stay
+// window, funded from the hotel's margin. Saved through lib/api/offers.js; an active offer lowers the
+// price guests see and pay straight away (server price + hotel page, same rule: lib/utils/offers.js).
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import {
-  BadgePercent,
-  BedDouble,
-  CalendarDays,
-  Eye,
-  IndianRupee,
-  Pause,
-  Play,
-  Plus,
-  RotateCcw,
-  Search,
-  Sparkles,
-  Tag,
-  Trash2,
-  TrendingUp,
+  AlertCircle, BadgePercent, Building2, CalendarRange, CheckCircle2, Clock, Pause, Pencil, Play, Plus, RefreshCw, Search, Trash2, X,
 } from 'lucide-react';
-import { PortalModal } from '../profile/PortalModal.jsx';
-import {
-  INITIAL_MARGIN_OFFERS,
-  MARGIN_OFFER_CHANNELS,
-  MARGIN_OFFER_STATUSES,
-  MARGIN_OFFER_TYPES,
-  OFFER_TEMPLATES,
-} from '../../lib/data/marginOffers.js';
-import { inr } from '../../lib/data/sampleBookings.js';
-import '../../styles/partner-properties.css';
-import '../../styles/partner-margin-offers.css';
+import { createOffer, deleteOffer, listOffers, setOfferStatus, updateOffer } from '../../lib/api/offers.js';
+import { cachedProperties, listProperties } from '../../lib/api/properties.js';
+import { fieldMessage } from '../../lib/api/client.js';
+import { useAuth } from '../../lib/context/useAuth.js';
+import { CURRENT_PROPERTY, PARTNER_PATHS, currentPropertyId } from './paths.js';
+import '../../styles/partner.css';
+import '../../styles/partner-offers.css';
 
-const CHANNEL_CHOICES = ['TriponX', 'MakeMyTrip', 'Goibibo', 'B2B'];
+const QUICK_PERCENTS = [10, 15, 20, 25];
+const STATE_LABELS = { live: 'Live', scheduled: 'Scheduled', paused: 'Paused', ended: 'Ended' };
+const propertyLabel = (p) => p?.propertyName || p?.basic?.propertyName || p?.name || 'Untitled property';
 
-const emptyForm = () => ({
+const DAY_MS = 24 * 60 * 60 * 1000;
+const nightsIn = (from, to) => (from && to && to >= from
+  ? Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / DAY_MS) + 1
+  : 0);
+const shiftIso = (iso, days) => new Date(Date.parse(`${iso}T00:00:00Z`) + days * DAY_MS).toISOString().slice(0, 10);
+const prettyDate = (iso) => new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
+  .format(new Date(`${iso}T00:00:00Z`));
+
+const emptyForm = (today) => ({
   name: '',
-  code: '',
-  type: 'margin-booster',
-  extraMarginPct: '2',
-  discountPct: '10',
-  minNights: '1',
-  bookingWindow: '01 Jan 2027 – 31 Jan 2027',
-  stayWindow: '01 Jan 2027 – 15 Feb 2027',
-  applicableRooms: 'All Room Types',
-  channels: ['TriponX'],
-  stackable: false,
-  description: '',
+  discountPercent: '15',
+  stayFrom: today,
+  stayTo: shiftIso(today, 29),
+  allRooms: true,
+  roomTypeIds: [],
+  // Booking window (optional): when guests must book to get the offer.
+  limitBooking: false,
+  bookFrom: '',
+  bookTo: '',
 });
 
-const typeLabelFor = (value) =>
-  MARGIN_OFFER_TYPES.find((t) => t.value === value)?.label ?? 'Margin Booster';
+function checkForm(form, limits) {
+  const errors = {};
+  const name = form.name.trim();
+  if (name.length < 3) errors.name = 'Give the offer a name (at least 3 characters).';
+  else if (name.length > 60) errors.name = 'Keep the name under 60 characters.';
+  const pct = Number(form.discountPercent);
+  if (!/^\d+$/.test(String(form.discountPercent).trim())) errors.discountPercent = 'Enter a whole number.';
+  else if (pct < limits.minPercent || pct > limits.maxPercent) errors.discountPercent = `Choose between ${limits.minPercent}% and ${limits.maxPercent}%.`;
+  if (!form.stayFrom) errors.stayFrom = 'Choose the first night.';
+  if (!form.stayTo) errors.stayTo = 'Choose the last night.';
+  else if (form.stayFrom && form.stayTo < form.stayFrom) errors.stayTo = 'The last night must be on or after the first night.';
+  else if (nightsIn(form.stayFrom, form.stayTo) > limits.maxDays) errors.stayTo = `An offer can cover at most ${limits.maxDays} nights.`;
+  if (!form.allRooms && form.roomTypeIds.length === 0) errors.roomTypeIds = 'Pick at least one room type, or choose all room types.';
+  if (form.limitBooking) {
+    if (!form.bookFrom && !form.bookTo) errors.bookTo = 'Choose a booking start or end date, or turn the booking window off.';
+    if (form.bookFrom && form.stayTo && form.bookFrom > form.stayTo) errors.bookFrom = 'Bookings must open on or before the last night of the stay.';
+    if (form.bookTo) {
+      if (form.bookFrom && form.bookTo < form.bookFrom) errors.bookTo = 'The booking end must be on or after the booking start.';
+      else if (form.stayTo && form.bookTo > form.stayTo) errors.bookTo = 'Bookings must close on or before the last night of the stay.';
+    }
+  }
+  return errors;
+}
+
+function OfferEditor({ data, editing, saving, serverError, onCancel, onSave }) {
+  const [form, setForm] = useState(() => (editing
+    ? {
+      name: editing.name,
+      discountPercent: String(editing.discountPercent),
+      stayFrom: editing.stayFrom,
+      stayTo: editing.stayTo,
+      allRooms: editing.allRooms,
+      roomTypeIds: editing.roomTypeIds,
+      limitBooking: Boolean(editing.bookFrom || editing.bookTo),
+      bookFrom: editing.bookFrom ?? '',
+      bookTo: editing.bookTo ?? '',
+    }
+    : emptyForm(data.today)));
+  const [showErrors, setShowErrors] = useState(false);
+  const firstRef = useRef(null);
+  useEffect(() => { firstRef.current?.focus(); }, []);
+
+  const errors = checkForm(form, data.limits);
+  const errorFor = (field, label, serverField = field) => (showErrors && errors[field]) || fieldMessage(serverError, serverField, label);
+  const set = (key, value) => setForm((current) => ({ ...current, [key]: value }));
+  const toggleRoom = (id) => setForm((current) => ({
+    ...current,
+    roomTypeIds: current.roomTypeIds.includes(id) ? current.roomTypeIds.filter((r) => r !== id) : [...current.roomTypeIds, id],
+  }));
+  const nights = nightsIn(form.stayFrom, form.stayTo);
+  const pct = Number(form.discountPercent) || 0;
+
+  const submit = (event) => {
+    event.preventDefault();
+    setShowErrors(true);
+    if (Object.keys(errors).length) return;
+    onSave({
+      name: form.name.trim(),
+      discountPercent: Number(form.discountPercent),
+      stayFrom: form.stayFrom,
+      stayTo: form.stayTo,
+      roomTypeIds: form.allRooms ? [] : form.roomTypeIds,
+      bookFrom: form.limitBooking && form.bookFrom ? form.bookFrom : null,
+      bookTo: form.limitBooking && form.bookTo ? form.bookTo : null,
+    });
+  };
+
+  return (
+    <form className="mo-editor" onSubmit={submit} noValidate aria-labelledby="mo-editor-title">
+      <div className="mo-editor-head">
+        <div>
+          <h3 id="mo-editor-title">{editing ? 'Edit offer' : 'New basic deal'}</h3>
+          <p>A % off the room rate for every night in the stay window. Funded from your margin.</p>
+        </div>
+        <button type="button" className="mo-icon-btn" onClick={onCancel} aria-label="Close">
+          <X size={16} aria-hidden="true" />
+        </button>
+      </div>
+
+      <fieldset disabled={saving} className="mo-fields">
+        <label className="mo-field mo-span-2">
+          <span>Offer name</span>
+          <input ref={firstRef} type="text" maxLength={60} placeholder="e.g. Winter deal" value={form.name}
+            aria-invalid={Boolean(errorFor('name', 'Name'))} onChange={(event) => set('name', event.target.value)} />
+          {errorFor('name', 'Name') ? <em className="mo-error" role="alert">{errorFor('name', 'Name')}</em> : null}
+        </label>
+
+        <div className="mo-field mo-span-2">
+          <span id="mo-pct-label">Discount</span>
+          <div className="mo-pct-row">
+            <div className="mo-pct-input">
+              <input type="number" min={data.limits.minPercent} max={data.limits.maxPercent} step={1} inputMode="numeric"
+                aria-labelledby="mo-pct-label" aria-invalid={Boolean(errorFor('discountPercent', 'Discount'))}
+                value={form.discountPercent} onChange={(event) => set('discountPercent', event.target.value)} />
+              <b aria-hidden="true">% off</b>
+            </div>
+            <div className="mo-chips" role="group" aria-label="Quick discounts">
+              {QUICK_PERCENTS.map((value) => (
+                <button type="button" key={value} className={`mo-chip ${pct === value ? 'is-on' : ''}`}
+                  aria-pressed={pct === value} onClick={() => set('discountPercent', String(value))}>{value}%</button>
+              ))}
+            </div>
+          </div>
+          {errorFor('discountPercent', 'Discount') ? <em className="mo-error" role="alert">{errorFor('discountPercent', 'Discount')}</em> : null}
+        </div>
+
+        <label className="mo-field">
+          <span>First night</span>
+          <input type="date" value={form.stayFrom} min={editing && editing.stayFrom < data.today ? undefined : data.today}
+            aria-invalid={Boolean(errorFor('stayFrom', 'First night'))} onChange={(event) => set('stayFrom', event.target.value)} />
+          {errorFor('stayFrom', 'First night') ? <em className="mo-error" role="alert">{errorFor('stayFrom', 'First night')}</em> : null}
+        </label>
+        <label className="mo-field">
+          <span>Last night</span>
+          <input type="date" value={form.stayTo} min={form.stayFrom || data.today}
+            aria-invalid={Boolean(errorFor('stayTo', 'Last night'))} onChange={(event) => set('stayTo', event.target.value)} />
+          {errorFor('stayTo', 'Last night') ? <em className="mo-error" role="alert">{errorFor('stayTo', 'Last night')}</em> : null}
+        </label>
+
+        <fieldset className="mo-field mo-span-2 mo-booking">
+          <legend>Booking window</legend>
+          <label className="mo-check">
+            <input type="checkbox" checked={form.limitBooking} onChange={(event) => set('limitBooking', event.target.checked)} />
+            <span>Only for guests who book between certain dates <small>(e.g. an early-bird sale)</small></span>
+          </label>
+          {form.limitBooking ? (
+            <div className="mo-booking-row">
+              <label className="mo-field">
+                <span>Book from <small>optional</small></span>
+                <input type="date" value={form.bookFrom} min={editing?.bookFrom && editing.bookFrom < data.today ? undefined : data.today}
+                  max={form.stayTo || undefined} aria-invalid={Boolean(errorFor('bookFrom', 'Book from'))}
+                  onChange={(event) => set('bookFrom', event.target.value)} />
+                {errorFor('bookFrom', 'Book from') ? <em className="mo-error" role="alert">{errorFor('bookFrom', 'Book from')}</em> : null}
+              </label>
+              <label className="mo-field">
+                <span>Book by <small>optional</small></span>
+                <input type="date" value={form.bookTo} min={form.bookFrom || data.today} max={form.stayTo || undefined}
+                  aria-invalid={Boolean(errorFor('bookTo', 'Book by'))} onChange={(event) => set('bookTo', event.target.value)} />
+                {errorFor('bookTo', 'Book by') ? <em className="mo-error" role="alert">{errorFor('bookTo', 'Book by')}</em> : null}
+              </label>
+            </div>
+          ) : (
+            <p className="mo-hint">Off: guests get the offer whenever they book.</p>
+          )}
+        </fieldset>
+
+        <fieldset className="mo-field mo-span-2 mo-rooms">
+          <legend>Room types</legend>
+          <label className="mo-check">
+            <input type="checkbox" checked={form.allRooms} onChange={(event) => set('allRooms', event.target.checked)} />
+            <span>All room types <small>(also rooms you add later)</small></span>
+          </label>
+          {!form.allRooms ? (
+            <div className="mo-room-grid">
+              {data.roomTypes.map((room) => (
+                <label key={room.id} className={`mo-room ${form.roomTypeIds.includes(room.id) ? 'is-on' : ''}`}>
+                  <input type="checkbox" checked={form.roomTypeIds.includes(room.id)} onChange={() => toggleRoom(room.id)} />
+                  <span>{room.name}</span>
+                </label>
+              ))}
+            </div>
+          ) : null}
+          {errorFor('roomTypeIds', 'Room types') ? <em className="mo-error" role="alert">{errorFor('roomTypeIds', 'Room types')}</em> : null}
+        </fieldset>
+      </fieldset>
+
+      <div className="mo-preview" aria-live="polite">
+        <BadgePercent size={18} aria-hidden="true" />
+        <span>
+          {pct > 0 && nights > 0
+            ? <>Guests save <strong>{pct}%</strong> on the room rate for <strong>{nights} {nights === 1 ? 'night' : 'nights'}</strong>
+              {form.stayFrom && form.stayTo ? <> ({prettyDate(form.stayFrom)} – {prettyDate(form.stayTo)})</> : null}. A ₹2,000 room shows as <strong>₹{Math.round(2000 * (1 - pct / 100)).toLocaleString('en-IN')}</strong>.
+              {form.limitBooking && (form.bookFrom || form.bookTo) ? <> Only for bookings made {form.bookFrom ? <>from <strong>{prettyDate(form.bookFrom)}</strong></> : null}{form.bookFrom && form.bookTo ? ' ' : null}{form.bookTo ? <>until <strong>{prettyDate(form.bookTo)}</strong></> : null}.</> : null}</>
+            : 'Choose a discount and dates to see what guests get.'}
+        </span>
+      </div>
+
+      {serverError && !Object.keys(serverError.fieldErrors ?? {}).length ? (
+        <div className="pi-notice is-error" role="alert"><AlertCircle size={16} aria-hidden="true" /><span>{serverError.message}</span></div>
+      ) : null}
+
+      <div className="mo-editor-actions">
+        <button type="button" className="btn btn-light btn-sm" disabled={saving} onClick={onCancel}>Cancel</button>
+        <button type="submit" className="btn btn-dark btn-sm" disabled={saving}>
+          {saving ? 'Saving…' : editing ? 'Save changes' : 'Create offer'}
+        </button>
+      </div>
+    </form>
+  );
+}
+
+function OfferCard({ offer, busy, onEdit, onToggle, onDelete }) {
+  const [confirming, setConfirming] = useState(false);
+  const ended = offer.state === 'ended';
+  return (
+    <article className={`mo-offer is-${offer.state}`}>
+      <div className="mo-offer-pct" aria-hidden="true"><strong>{offer.discountPercent}%</strong><span>off</span></div>
+      <div className="mo-offer-main">
+        <div className="mo-offer-title">
+          <h4>{offer.name}</h4>
+          <span className={`mo-state is-${offer.state}`}>{STATE_LABELS[offer.state]}</span>
+        </div>
+        <p className="mo-offer-meta">
+          <span><CalendarRange size={14} aria-hidden="true" />{prettyDate(offer.stayFrom)} – {prettyDate(offer.stayTo)} · {offer.nights} {offer.nights === 1 ? 'night' : 'nights'}</span>
+          <span><Building2 size={14} aria-hidden="true" />{offer.allRooms ? 'All room types' : offer.rooms.join(', ') || 'No room types'}</span>
+          {offer.bookFrom || offer.bookTo ? (
+            <span><Clock size={14} aria-hidden="true" />
+              {offer.bookFrom && offer.bookTo ? `Book ${prettyDate(offer.bookFrom)} – ${prettyDate(offer.bookTo)}`
+                : offer.bookFrom ? `Bookable from ${prettyDate(offer.bookFrom)}` : `Book by ${prettyDate(offer.bookTo)}`}
+            </span>
+          ) : null}
+        </p>
+      </div>
+      <div className="mo-offer-actions">
+        {confirming ? (
+          <>
+            <span className="mo-confirm-text">Delete this offer?</span>
+            <button type="button" className="btn btn-light btn-sm" disabled={busy} onClick={() => setConfirming(false)}>Keep</button>
+            <button type="button" className="btn btn-sm mo-danger" disabled={busy} onClick={onDelete}>Delete</button>
+          </>
+        ) : (
+          <>
+            {!ended ? (
+              <button type="button" className="mo-icon-btn" disabled={busy} onClick={onToggle}
+                aria-label={offer.status === 'PAUSED' ? `Resume ${offer.name}` : `Pause ${offer.name}`}
+                title={offer.status === 'PAUSED' ? 'Resume' : 'Pause'}>
+                {offer.status === 'PAUSED' ? <Play size={15} aria-hidden="true" /> : <Pause size={15} aria-hidden="true" />}
+              </button>
+            ) : null}
+            {!ended ? (
+              <button type="button" className="mo-icon-btn" disabled={busy} onClick={onEdit} aria-label={`Edit ${offer.name}`} title="Edit">
+                <Pencil size={15} aria-hidden="true" />
+              </button>
+            ) : null}
+            <button type="button" className="mo-icon-btn" disabled={busy} onClick={() => setConfirming(true)} aria-label={`Delete ${offer.name}`} title="Delete">
+              <Trash2 size={15} aria-hidden="true" />
+            </button>
+          </>
+        )}
+      </div>
+    </article>
+  );
+}
 
 export function MarginOffers() {
-  const [offers, setOffers] = useState(() => INITIAL_MARGIN_OFFERS);
-  const [statusFilter, setStatusFilter] = useState('all');
-  const [typeFilter, setTypeFilter] = useState('all');
-  const [channelFilter, setChannelFilter] = useState('all');
+  const { user } = useAuth();
+  const account = user?.id;
+  const [properties, setProperties] = useState(() => cachedProperties(account));
+  const [propertiesError, setPropertiesError] = useState('');
+  // Only the property open in Partner Hub (as in Rates & Inventory); before one is opened, your first.
+  const opened = currentPropertyId();
+  const propertyId = properties?.some((p) => p.id === opened) ? opened : (properties?.[0]?.id ?? null);
+  const property = properties?.find((p) => p.id === propertyId) ?? null;
+  const hasProperty = Boolean(propertyId) && propertyId !== CURRENT_PROPERTY;
+
+  const [data, setData] = useState(null);
+  const [loading, setLoading] = useState(false);
+  const [loadError, setLoadError] = useState('');
+  const [editor, setEditor] = useState(null); // null | { offer?: offer }
+  const [saving, setSaving] = useState(false);
+  const [serverError, setServerError] = useState(null);
+  const [busyId, setBusyId] = useState('');
+  const [notice, setNotice] = useState('');
   const [search, setSearch] = useState('');
-  const [createOpen, setCreateOpen] = useState(false);
-  const [detailOffer, setDetailOffer] = useState(null);
-  const [form, setForm] = useState(() => emptyForm());
+  const loadRef = useRef(0);
 
-  const statusCounts = useMemo(() => {
-    const counts = { all: offers.length, active: 0, scheduled: 0, draft: 0, expired: 0 };
-    offers.forEach((item) => {
-      if (counts[item.status] !== undefined) counts[item.status] += 1;
-    });
-    return counts;
-  }, [offers]);
+  useEffect(() => {
+    let active = true;
+    listProperties(account)
+      .then((found) => { if (active) { setProperties(found ?? []); setPropertiesError(''); } })
+      .catch((problem) => { if (active) setPropertiesError(problem?.message || 'Could not load your properties.'); });
+    return () => { active = false; };
+  }, [account]);
 
-  const kpis = useMemo(() => {
-    const active = offers.filter((o) => o.status === 'active');
-    const avgMargin = active.length
-      ? active.reduce((sum, o) => sum + Number(o.extraMarginPct || 0), 0) / active.length
-      : 0;
-    const totalBookings = offers.reduce((sum, o) => sum + Number(o.bookings || 0), 0);
-    const totalRevenue = offers.reduce((sum, o) => sum + Number(o.incrementalRevenue || 0), 0);
-    return {
-      activeCount: active.length,
-      avgMargin: `+${avgMargin.toFixed(1)}%`,
-      totalBookings,
-      totalRevenue,
-    };
-  }, [offers]);
+  const load = useCallback(async () => {
+    if (!hasProperty) return;
+    const id = ++loadRef.current;
+    setLoading(true);
+    setLoadError('');
+    try {
+      const result = await listOffers(propertyId);
+      if (id === loadRef.current) setData(result);
+    } catch (problem) {
+      if (id === loadRef.current) setLoadError(problem?.message || 'Could not load your offers.');
+    } finally {
+      if (id === loadRef.current) setLoading(false);
+    }
+  }, [propertyId, hasProperty]);
 
-  const filtered = useMemo(() => {
+  useEffect(() => { setData(null); setEditor(null); setNotice(''); setSearch(''); load(); }, [load]);
+
+  const save = async (body) => {
+    setSaving(true);
+    setServerError(null);
+    try {
+      if (editor?.offer) await updateOffer(propertyId, editor.offer.id, body);
+      else await createOffer(propertyId, body);
+      setNotice(editor?.offer ? `“${body.name}” updated. Guest prices use it straight away.` : `“${body.name}” created. Guests see ${body.discountPercent}% off on those nights straight away.`);
+      setEditor(null);
+      await load();
+    } catch (problem) {
+      setServerError(problem);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const toggle = async (offer) => {
+    setBusyId(offer.id);
+    setNotice('');
+    try {
+      await setOfferStatus(propertyId, offer.id, offer.status === 'PAUSED' ? 'ACTIVE' : 'PAUSED');
+      setNotice(offer.status === 'PAUSED' ? `“${offer.name}” resumed.` : `“${offer.name}” paused. Guests no longer get it.`);
+      await load();
+    } catch (problem) {
+      setLoadError(problem?.message || 'Could not change the offer.');
+    } finally {
+      setBusyId('');
+    }
+  };
+
+  const remove = async (offer) => {
+    setBusyId(offer.id);
+    setNotice('');
+    try {
+      await deleteOffer(propertyId, offer.id);
+      setNotice(`“${offer.name}” deleted. Bookings already made keep their price.`);
+      await load();
+    } catch (problem) {
+      setLoadError(problem?.message || 'Could not delete the offer.');
+    } finally {
+      setBusyId('');
+    }
+  };
+
+  // Tabs: Active = live + scheduled (guests can get them now or soon); Inactive = paused + ended.
+  const [tab, setTab] = useState('active');
+  const groups = useMemo(() => {
+    const offers = data?.offers ?? [];
     const q = search.trim().toLowerCase();
-    return offers.filter((offer) => {
-      if (statusFilter !== 'all' && offer.status !== statusFilter) return false;
-      if (typeFilter !== 'all' && offer.type !== typeFilter) return false;
-      if (channelFilter !== 'all' && !offer.channels.includes(channelFilter)) return false;
-      if (q) {
-        const hay = `${offer.name} ${offer.code} ${offer.typeLabel} ${offer.applicableRooms}`.toLowerCase();
-        if (!hay.includes(q)) return false;
-      }
-      return true;
-    });
-  }, [offers, statusFilter, typeFilter, channelFilter, search]);
-
-  const resetFilters = () => {
-    setStatusFilter('all');
-    setTypeFilter('all');
-    setChannelFilter('all');
-    setSearch('');
-  };
-
-  const openFromTemplate = (tpl) => {
-    setForm({
-      name: tpl.title,
-      code: tpl.id.replace('tpl-', 'TPX-').toUpperCase(),
-      type: tpl.type,
-      extraMarginPct: String(tpl.extraMarginPct),
-      discountPct: String(tpl.discountPct),
-      minNights: String(tpl.minNights),
-      bookingWindow: '20 Dec 2026 – 31 Jan 2027',
-      stayWindow: '20 Dec 2026 – 28 Feb 2027',
-      applicableRooms: tpl.applicableRooms,
-      channels: [...tpl.channels],
-      stackable: true,
-      description: tpl.description,
-    });
-    setCreateOpen(true);
-  };
-
-  const toggleChannel = (ch) => {
-    setForm((current) => {
-      const exists = current.channels.includes(ch);
-      const next = exists
-        ? current.channels.filter((item) => item !== ch)
-        : [...current.channels, ch];
-      return { ...current, channels: next.length ? next : ['TriponX'] };
-    });
-  };
-
-  const handleCreate = (event) => {
-    event.preventDefault();
-    const title = form.name.trim();
-    if (!title) return;
-    const code = form.code.trim().toUpperCase() || `TPX-${Math.floor(100 + Math.random() * 900)}`;
-    const nextOffer = {
-      id: `mo-${Date.now()}`,
-      code,
-      name: title,
-      type: form.type,
-      typeLabel: typeLabelFor(form.type),
-      status: 'active',
-      extraMarginPct: Number(form.extraMarginPct) || 0,
-      discountPct: Number(form.discountPct) || 0,
-      channels: form.channels.length ? form.channels : ['TriponX'],
-      bookingWindow: form.bookingWindow.trim() || 'Ongoing',
-      stayWindow: form.stayWindow.trim() || 'All stay dates',
-      applicableRooms: form.applicableRooms.trim() || 'All Room Types',
-      minNights: Math.max(1, Number(form.minNights) || 1),
-      bookings: 0,
-      incrementalRevenue: 0,
-      visibilityBoost: 'Newly added',
-      stackable: Boolean(form.stackable),
-      description: form.description.trim() || 'Promotional margin offer created for partner visibility.',
+    const matches = (o) => {
+      if (!q) return true;
+      const hay = `${o.name} ${o.discountPercent}% ${(o.rooms ?? []).join(' ')}`.toLowerCase();
+      return hay.includes(q);
     };
-    setOffers((current) => [nextOffer, ...current]);
-    setCreateOpen(false);
-    setForm(emptyForm());
-  };
-
-  const toggleStatus = (id) => {
-    setOffers((current) =>
-      current.map((item) => {
-        if (item.id !== id) return item;
-        const nextStatus = item.status === 'active' ? 'draft' : 'active';
-        return { ...item, status: nextStatus };
-      }),
-    );
-  };
-
-  const removeOffer = (id) => {
-    setOffers((current) => current.filter((item) => item.id !== id));
-    if (detailOffer?.id === id) setDetailOffer(null);
-  };
+    return {
+      active: offers.filter((o) => (o.state === 'live' || o.state === 'scheduled') && matches(o)),
+      inactive: offers.filter((o) => (o.state === 'paused' || o.state === 'ended') && matches(o)),
+    };
+  }, [data, search]);
+  const shown = groups[tab];
+  const atLimit = (data?.offers?.length ?? 0) >= (data?.limits?.maxOffers ?? 20);
 
   return (
     <div className="mo-page">
       <header className="mo-head">
-        <div className="mo-head-copy">
-          <span className="mo-eyebrow">Growth &amp; Promotions</span>
+        <div>
+          <span style={{ fontSize: 11, fontWeight: 800, letterSpacing: '0.08em', textTransform: 'uppercase', color: 'var(--accent-dark)' }}>
+            Growth &amp; Promotions
+          </span>
           <h1 className="mo-title">Margin Offers</h1>
           <p className="mo-sub">
-            Boost search ranking and fill unsold nights by configuring margin boosters, early-bird
-            deals, and targeted promotions across your sales channels.
+            {property ? <><strong>{propertyLabel(property)}</strong>{property.city ? ` · ${property.city}` : ''}. </> : null}
+            Give guests a discount funded from your margin. An active offer lowers the price guests see and pay for those nights, straight away.
           </p>
         </div>
-        <div className="mo-head-actions">
-          <button
-            type="button"
-            className="btn btn-dark btn-sm"
-            onClick={() => {
-              setForm(emptyForm());
-              setCreateOpen(true);
-            }}
-          >
-            <Plus size={15} aria-hidden="true" />
-            Create Margin Offer
-          </button>
-        </div>
+        <button type="button" className="btn btn-dark btn-sm" disabled={!data || Boolean(editor) || atLimit}
+          title={atLimit ? 'Delete an old offer to add a new one' : undefined}
+          onClick={() => { setServerError(null); setNotice(''); setEditor({}); }}>
+          <Plus size={15} aria-hidden="true" />Create offer
+        </button>
       </header>
 
-      <section className="mo-kpi-grid" aria-label="Margin offers summary">
-        <article className="mo-kpi">
-          <div className="mo-kpi-top">
-            <span className="mo-kpi-label">Active Offers</span>
-            <span className="mo-kpi-icon"><Tag size={16} aria-hidden="true" /></span>
-          </div>
-          <strong className="mo-kpi-value">{kpis.activeCount}</strong>
-          <span className="mo-kpi-note">{offers.length} total configured offers</span>
-        </article>
+      <div className="mo-toolbar">
+        {data ? (
+          <dl className="mo-stats">
+            <div><dt>Live now</dt><dd>{data.summary.live}</dd></div>
+            <div><dt>Scheduled</dt><dd>{data.summary.scheduled}</dd></div>
+            <div><dt>Paused</dt><dd>{data.summary.paused}</dd></div>
+            <div><dt>Best live discount</dt><dd>{data.summary.bestLivePercent ? `${data.summary.bestLivePercent}%` : '—'}</dd></div>
+          </dl>
+        ) : null}
+      </div>
 
-        <article className="mo-kpi">
-          <div className="mo-kpi-top">
-            <span className="mo-kpi-label">Avg. Extra Margin</span>
-            <span className="mo-kpi-icon"><BadgePercent size={16} aria-hidden="true" /></span>
-          </div>
-          <strong className="mo-kpi-value">{kpis.avgMargin}</strong>
-          <span className="mo-kpi-note">Across currently active boosters</span>
-        </article>
-
-        <article className="mo-kpi">
-          <div className="mo-kpi-top">
-            <span className="mo-kpi-label">Incremental Bookings</span>
-            <span className="mo-kpi-icon"><TrendingUp size={16} aria-hidden="true" /></span>
-          </div>
-          <strong className="mo-kpi-value">{kpis.totalBookings.toLocaleString('en-IN')}</strong>
-          <span className="mo-kpi-note">Attributed to margin promotions</span>
-        </article>
-
-        <article className="mo-kpi">
-          <div className="mo-kpi-top">
-            <span className="mo-kpi-label">Incremental Revenue</span>
-            <span className="mo-kpi-icon"><IndianRupee size={16} aria-hidden="true" /></span>
-          </div>
-          <strong className="mo-kpi-value">{inr(kpis.totalRevenue)}</strong>
-          <span className="mo-kpi-note">Gross booking value from offers</span>
-        </article>
-      </section>
-
-      <section aria-labelledby="mo-templates-title">
-        <div className="mo-section-head" style={{ marginBottom: 12 }}>
-          <div>
-            <h2 id="mo-templates-title">Recommended Margin Boosters</h2>
-            <p>Quick-start templates tailored to increase visibility and conversion.</p>
-          </div>
+      {propertiesError ? <div className="pi-notice is-error" role="alert"><AlertCircle size={16} aria-hidden="true" /><span>{propertiesError}</span></div> : null}
+      {properties && properties.length === 0 ? (
+        <div className="pi-notice is-info" role="status"><AlertCircle size={16} aria-hidden="true" /><span>Add a property first. <Link to={PARTNER_PATHS.properties}>Your properties</Link></span></div>
+      ) : null}
+      {loadError ? (
+        <div className="pi-notice is-error" role="alert">
+          <AlertCircle size={16} aria-hidden="true" /><span>{loadError}</span>
+          <button type="button" className="btn btn-light btn-sm" onClick={load} style={{ marginLeft: 'auto' }}><RefreshCw size={14} aria-hidden="true" />Retry</button>
         </div>
-        <div className="mo-templates">
-          {OFFER_TEMPLATES.map((tpl) => (
-            <article key={tpl.id} className="mo-template-card">
-              <div className="mo-template-top">
-                <span className="mo-template-badge">
-                  <Sparkles size={12} aria-hidden="true" />
-                  {tpl.badge}
-                </span>
-                <span className="mo-template-impact">{tpl.impact}</span>
-              </div>
-              <h3>{tpl.title}</h3>
-              <p>{tpl.description}</p>
-              <div className="mo-template-foot">
-                <span className="mo-template-meta">
-                  +{tpl.extraMarginPct}% margin
-                  {tpl.discountPct > 0 ? ` · ${tpl.discountPct}% guest off` : ''}
-                </span>
-                <button
-                  type="button"
-                  className="btn btn-light btn-sm"
-                  onClick={() => openFromTemplate(tpl)}
-                >
-                  Use template
-                </button>
-              </div>
-            </article>
-          ))}
-        </div>
-      </section>
+      ) : null}
+      {notice ? <div className="pi-notice is-success" role="status"><CheckCircle2 size={16} aria-hidden="true" /><span>{notice}</span></div> : null}
 
-      <section className="mo-controls" aria-label="Filter margin offers">
-        <div className="mo-tabs" role="tablist" aria-label="Offer status">
-          {MARGIN_OFFER_STATUSES.map((tab) => (
-            <button
-              key={tab.id}
-              type="button"
-              role="tab"
-              aria-selected={statusFilter === tab.id}
-              className={`mo-tab ${statusFilter === tab.id ? 'is-active' : ''}`}
-              onClick={() => setStatusFilter(tab.id)}
-            >
-              {tab.label}
-              <span className="mo-tab-count">{statusCounts[tab.id] ?? 0}</span>
-            </button>
-          ))}
-        </div>
+      {editor && data ? (
+        <OfferEditor key={editor.offer?.id ?? 'new'} data={data} editing={editor.offer ?? null} saving={saving}
+          serverError={serverError} onCancel={() => { setEditor(null); setServerError(null); }} onSave={save} />
+      ) : null}
 
-        <div className="mo-filter-row">
-          <div className="mo-search">
-            <Search size={15} aria-hidden="true" />
-            <input
-              type="search"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search by offer name, code, or room…"
-              aria-label="Search margin offers"
-            />
-          </div>
+      {!data && loading ? <div className="mo-empty" role="status">Loading offers…</div> : null}
 
-          <select
-            className="mo-select"
-            value={typeFilter}
-            onChange={(e) => setTypeFilter(e.target.value)}
-            aria-label="Filter by offer type"
-          >
-            {MARGIN_OFFER_TYPES.map((opt) => (
-              <option key={opt.value} value={opt.value}>{opt.label}</option>
-            ))}
-          </select>
-
-          <select
-            className="mo-select"
-            value={channelFilter}
-            onChange={(e) => setChannelFilter(e.target.value)}
-            aria-label="Filter by channel"
-          >
-            {MARGIN_OFFER_CHANNELS.map((opt) => (
-              <option key={opt.value} value={opt.value}>{opt.label}</option>
-            ))}
-          </select>
-
-          <button type="button" className="btn btn-light btn-sm" onClick={resetFilters}>
-            <RotateCcw size={14} aria-hidden="true" />
-            Reset
-          </button>
-        </div>
-      </section>
-
-      <section aria-label="Configured margin offers">
-        {filtered.length === 0 ? (
-          <div className="mo-empty">
-            <h3>No margin offers match your filters</h3>
-            <p>Try clearing the search or status filters, or create a new margin offer.</p>
-            <button type="button" className="btn btn-light btn-sm" onClick={resetFilters}>
-              Clear filters
-            </button>
-          </div>
-        ) : (
-          <div className="mo-list">
-            {filtered.map((offer) => (
-              <article key={offer.id} className="mo-offer-card">
-                <div className="mo-offer-main">
-                  <div className="mo-offer-badges">
-                    <span className={`mo-status is-${offer.status}`}>{offer.status}</span>
-                    <span className="mo-chip">{offer.typeLabel}</span>
-                    <span className="mo-code">{offer.code}</span>
-                  </div>
-
-                  <h3 className="mo-offer-title">{offer.name}</h3>
-                  <p className="mo-offer-desc">{offer.description}</p>
-
-                  <div className="mo-offer-meta">
-                    <span>
-                      <CalendarDays size={13} aria-hidden="true" />
-                      Book: {offer.bookingWindow}
-                    </span>
-                    <span>
-                      <CalendarDays size={13} aria-hidden="true" />
-                      Stay: {offer.stayWindow}
-                    </span>
-                    <span>
-                      <BedDouble size={13} aria-hidden="true" />
-                      {offer.applicableRooms} · Min {offer.minNights} {offer.minNights === 1 ? 'night' : 'nights'}
-                    </span>
-                  </div>
-
-                  <div className="mo-channel-row">
-                    {offer.channels.map((ch) => (
-                      <span key={ch} className="mo-channel-pill">{ch}</span>
-                    ))}
-                    <span className="mo-channel-pill">
-                      {offer.stackable ? 'Stackable' : 'Non-stackable'}
-                    </span>
-                  </div>
-                </div>
-
-                <div className="mo-offer-metrics">
-                  <div className="mo-metric-box">
-                    <span>Extra Margin</span>
-                    <strong className="is-accent">+{offer.extraMarginPct}%</strong>
-                  </div>
-                  <div className="mo-metric-box">
-                    <span>Guest Discount</span>
-                    <strong>{offer.discountPct > 0 ? `${offer.discountPct}% Off` : 'Rate Parity'}</strong>
-                  </div>
-                  <div className="mo-metric-box">
-                    <span>Bookings</span>
-                    <strong>{offer.bookings.toLocaleString('en-IN')}</strong>
-                  </div>
-                  <div className="mo-metric-box">
-                    <span>Revenue</span>
-                    <strong>{offer.incrementalRevenue > 0 ? inr(offer.incrementalRevenue) : '—'}</strong>
-                  </div>
-                </div>
-
-                <div className="mo-offer-actions">
-                  <button
-                    type="button"
-                    className="btn btn-light btn-sm"
-                    onClick={() => setDetailOffer(offer)}
-                  >
-                    <Eye size={14} aria-hidden="true" />
-                    Details
-                  </button>
-                  {offer.status !== 'expired' && (
-                    <button
-                      type="button"
-                      className="btn btn-light btn-sm"
-                      onClick={() => toggleStatus(offer.id)}
-                    >
-                      {offer.status === 'active' ? (
-                        <>
-                          <Pause size={14} aria-hidden="true" />
-                          Pause
-                        </>
-                      ) : (
-                        <>
-                          <Play size={14} aria-hidden="true" />
-                          Activate
-                        </>
-                      )}
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    className="btn btn-light btn-sm"
-                    onClick={() => removeOffer(offer.id)}
-                    aria-label={`Remove ${offer.name}`}
-                  >
-                    <Trash2 size={14} aria-hidden="true" />
-                    Remove
-                  </button>
-                </div>
-              </article>
+      {data && (data.offers.length > 0 || tab === 'inactive') ? (
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
+          <div className="mo-tabs" role="tablist" aria-label="Offers">
+            {[['active', 'Active offers'], ['inactive', 'Inactive offers']].map(([id, label]) => (
+              <button type="button" role="tab" key={id} id={`mo-tab-${id}`} aria-selected={tab === id} aria-controls="mo-tabpanel"
+                className={`mo-tab ${tab === id ? 'is-on' : ''}`} onClick={() => setTab(id)}>
+                {label}<span className="mo-tab-count">{groups[id].length}</span>
+              </button>
             ))}
           </div>
-        )}
-      </section>
-
-      {createOpen && (
-        <PortalModal title="Create Margin Offer" onClose={() => setCreateOpen(false)}>
-          <form className="mo-form" onSubmit={handleCreate}>
-            <div className="mo-form-grid">
-              <label className="mo-field">
-                <span>Offer Name *</span>
-                <input
-                  type="text"
-                  required
-                  maxLength={100}
-                  value={form.name}
-                  placeholder="e.g. Weekend Visibility Booster"
-                  onChange={(e) => setForm((c) => ({ ...c, name: e.target.value }))}
-                />
-              </label>
-
-              <label className="mo-field">
-                <span>Offer Code</span>
-                <input
-                  type="text"
-                  maxLength={24}
-                  value={form.code}
-                  placeholder="e.g. WKND-BOOST"
-                  onChange={(e) => setForm((c) => ({ ...c, code: e.target.value }))}
-                />
-              </label>
-            </div>
-
-            <div className="mo-form-grid">
-              <label className="mo-field">
-                <span>Offer Type</span>
-                <select
-                  value={form.type}
-                  onChange={(e) => setForm((c) => ({ ...c, type: e.target.value }))}
-                >
-                  {MARGIN_OFFER_TYPES.filter((t) => t.value !== 'all').map((opt) => (
-                    <option key={opt.value} value={opt.value}>{opt.label}</option>
-                  ))}
-                </select>
-              </label>
-
-              <label className="mo-field">
-                <span>Applicable Rooms</span>
-                <input
-                  type="text"
-                  maxLength={80}
-                  value={form.applicableRooms}
-                  onChange={(e) => setForm((c) => ({ ...c, applicableRooms: e.target.value }))}
-                />
-              </label>
-            </div>
-
-            <div className="mo-form-grid">
-              <label className="mo-field">
-                <span>Extra OTA Margin (%)</span>
-                <input
-                  type="number"
-                  min="0"
-                  max="25"
-                  step="0.5"
-                  value={form.extraMarginPct}
-                  onChange={(e) => setForm((c) => ({ ...c, extraMarginPct: e.target.value }))}
-                />
-              </label>
-
-              <label className="mo-field">
-                <span>Guest Discount (%)</span>
-                <input
-                  type="number"
-                  min="0"
-                  max="60"
-                  step="1"
-                  value={form.discountPct}
-                  onChange={(e) => setForm((c) => ({ ...c, discountPct: e.target.value }))}
-                />
-              </label>
-            </div>
-
-            <div className="mo-form-grid">
-              <label className="mo-field">
-                <span>Booking Window</span>
-                <input
-                  type="text"
-                  value={form.bookingWindow}
-                  onChange={(e) => setForm((c) => ({ ...c, bookingWindow: e.target.value }))}
-                />
-              </label>
-
-              <label className="mo-field">
-                <span>Stay Window</span>
-                <input
-                  type="text"
-                  value={form.stayWindow}
-                  onChange={(e) => setForm((c) => ({ ...c, stayWindow: e.target.value }))}
-                />
-              </label>
-            </div>
-
-            <div className="mo-field">
-              <span>Channels</span>
-              <div className="mo-check-row">
-                {CHANNEL_CHOICES.map((ch) => {
-                  const active = form.channels.includes(ch);
-                  return (
-                    <button
-                      key={ch}
-                      type="button"
-                      className={`mo-check-pill ${active ? 'is-on' : ''}`}
-                      onClick={() => toggleChannel(ch)}
-                    >
-                      {ch}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            <label className="mo-field">
-              <span>Description</span>
-              <textarea
-                rows={3}
-                maxLength={300}
-                value={form.description}
-                placeholder="Describe when this offer applies and its goal…"
-                onChange={(e) => setForm((c) => ({ ...c, description: e.target.value }))}
+          {data.offers.length > 0 ? (
+            <div style={{ position: 'relative', display: 'flex', alignItems: 'center', minWidth: 220, flex: '0 1 280px' }}>
+              <Search size={14} aria-hidden="true" style={{ position: 'absolute', left: 10, color: 'var(--muted)', pointerEvents: 'none' }} />
+              <input
+                type="search"
+                value={search}
+                onChange={(event) => setSearch(event.target.value)}
+                placeholder="Search offers or room types…"
+                aria-label="Search margin offers"
+                style={{
+                  width: '100%',
+                  height: 38,
+                  padding: '0 10px 0 32px',
+                  border: '1px solid var(--line-input)',
+                  borderRadius: 10,
+                  background: '#fff',
+                  color: 'var(--ink)',
+                  font: 'inherit',
+                  fontSize: 13,
+                }}
               />
-            </label>
+            </div>
+          ) : null}
+        </div>
+      ) : null}
 
-            <div className="modal-actions">
-              <button type="button" className="btn btn-light btn-sm" onClick={() => setCreateOpen(false)}>
-                Cancel
-              </button>
-              <button type="submit" className="btn btn-dark btn-sm">
-                <Plus size={14} aria-hidden="true" />
-                Save Offer
-              </button>
-            </div>
-          </form>
-        </PortalModal>
-      )}
+      {data && data.offers.length === 0 && !editor ? (
+        <div className="mo-empty">
+          <span className="mo-empty-icon"><BadgePercent size={24} aria-hidden="true" /></span>
+          <h3>No offers yet</h3>
+          <p>Create a basic deal, for example 15% off for the next 30 nights, to stand out in search and fill quiet dates.</p>
+          <button type="button" className="btn btn-dark btn-sm" onClick={() => setEditor({})}><Plus size={15} aria-hidden="true" />Create your first offer</button>
+        </div>
+      ) : null}
 
-      {detailOffer && (
-        <PortalModal title={detailOffer.name} onClose={() => setDetailOffer(null)}>
-          <div className="mo-form">
-            <div className="mo-offer-badges">
-              <span className={`mo-status is-${detailOffer.status}`}>{detailOffer.status}</span>
-              <span className="mo-chip">{detailOffer.typeLabel}</span>
-              <span className="mo-code">{detailOffer.code}</span>
-            </div>
-            <p className="mo-offer-desc">{detailOffer.description}</p>
-            <div className="mo-detail-grid">
-              <div>
-                <span>Extra Margin</span>
-                <strong>+{detailOffer.extraMarginPct}%</strong>
-              </div>
-              <div>
-                <span>Guest Discount</span>
-                <strong>{detailOffer.discountPct > 0 ? `${detailOffer.discountPct}% Off` : 'None (Rate Parity)'}</strong>
-              </div>
-              <div>
-                <span>Booking Window</span>
-                <strong>{detailOffer.bookingWindow}</strong>
-              </div>
-              <div>
-                <span>Stay Window</span>
-                <strong>{detailOffer.stayWindow}</strong>
-              </div>
-              <div>
-                <span>Applicable Rooms</span>
-                <strong>{detailOffer.applicableRooms}</strong>
-              </div>
-              <div>
-                <span>Visibility Impact</span>
-                <strong>{detailOffer.visibilityBoost}</strong>
-              </div>
-              <div>
-                <span>Bookings</span>
-                <strong>{detailOffer.bookings.toLocaleString('en-IN')}</strong>
-              </div>
-              <div>
-                <span>Incremental Revenue</span>
-                <strong>{detailOffer.incrementalRevenue > 0 ? inr(detailOffer.incrementalRevenue) : '—'}</strong>
-              </div>
-            </div>
-            <div className="modal-actions">
-              <button type="button" className="btn btn-dark btn-sm" onClick={() => setDetailOffer(null)}>
-                Close
-              </button>
-            </div>
-          </div>
-        </PortalModal>
-      )}
+      {data && data.offers.length > 0 ? (
+        <section className="mo-list" id="mo-tabpanel" role="tabpanel" aria-labelledby={`mo-tab-${tab}`}>
+          {shown.length === 0 ? (
+            <p className="mo-tab-empty">
+              {search.trim()
+                ? `No offers match “${search.trim()}”.`
+                : tab === 'active'
+                  ? 'No active offers. Resume a paused one from Inactive offers, or create a new one.'
+                  : 'No paused or ended offers.'}
+            </p>
+          ) : shown.map((offer) => (
+            <OfferCard key={offer.id} offer={offer} busy={busyId === offer.id || saving}
+              onEdit={() => { setServerError(null); setNotice(''); setEditor({ offer }); }}
+              onToggle={() => toggle(offer)} onDelete={() => remove(offer)} />
+          ))}
+        </section>
+      ) : null}
     </div>
   );
 }

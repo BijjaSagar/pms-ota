@@ -42,6 +42,7 @@ import {
 import { isStrongPassword } from '../../lib/utils/password.js';
 import { PARTNER_PATHS } from './paths.js';
 import '../../styles/partner-property-settings.css';
+import { PageHeadAside } from './PageHeadAside.jsx';
 
 const PASSWORD_HINT = 'Use 8-64 characters with a letter, number and special character, with no spaces.';
 
@@ -341,14 +342,9 @@ export default function PropertySettingsWorkspace({ property, onReload }) {
 
   return (
     <div className="pset-workspace">
-      <header className="pset-head">
-        <div>
-          <span className="pset-eyebrow"><ShieldCheck size={13} aria-hidden="true" />Property controls</span>
-          <h2>Settings</h2>
-          <p>Manage channel manager access, property status, alerts and VCC password protection.</p>
-        </div>
+      <PageHeadAside>
         <span className={`pset-status is-${statusInfo.tone}`} title={statusInfo.hint}>{statusInfo.label}</span>
-      </header>
+      </PageHeadAside>
 
       {status ? <div className={`pset-status-bar is-${status.type}`} role="status">{status.message}</div> : null}
 

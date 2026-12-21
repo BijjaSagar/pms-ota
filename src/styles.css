@@ -34,7 +34,8 @@
   --glass-bg-strong: rgba(255, 255, 255, 0.72);
   --glass-border: rgba(255, 255, 255, 0.75);
   --ease: cubic-bezier(.2, .8, .2, 1);
-  --font: 'Manrope', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font: 'Plus Jakarta Sans', 'Manrope', 'Manrope Fallback', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-display: 'Fraunces', Georgia, 'Times New Roman', serif;
 }
 
 *,
@@ -317,33 +318,43 @@ button {
 }
 
 .h1 {
+  font-family: var(--font-display);
   font-size: 34px;
-  font-weight: 800;
-  letter-spacing: -0.025em;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  font-variation-settings: 'SOFT' 50, 'WONK' 0;
 }
 
 .h1-lg {
-  font-size: clamp(30px, 3.4vw, 40px);
-  font-weight: 800;
-  letter-spacing: -0.03em;
+  font-family: var(--font-display);
+  font-size: clamp(32px, 3.6vw, 44px);
+  font-weight: 600;
+  letter-spacing: -0.025em;
+  font-variation-settings: 'SOFT' 50, 'WONK' 0;
 }
 
 .h2 {
+  font-family: var(--font-display);
   font-size: clamp(26px, 2.6vw, 34px);
-  font-weight: 800;
-  letter-spacing: -0.025em;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  font-variation-settings: 'SOFT' 50, 'WONK' 0;
 }
 
 .h2-sm {
+  font-family: var(--font-display);
   font-size: 26px;
-  font-weight: 800;
-  letter-spacing: -0.02em;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  font-variation-settings: 'SOFT' 50, 'WONK' 0;
 }
 
 .h3 {
+  font-family: var(--font-display);
   font-size: 21px;
-  font-weight: 800;
-  letter-spacing: -0.015em;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  font-variation-settings: 'SOFT' 50, 'WONK' 0;
 }
 
 .h3 a {
@@ -2562,12 +2573,22 @@ button {
 
 /* Soft colour wash behind the page so the frosted glass has something to blur */
 body {
+  background: var(--bg);
+}
+
+/* The wash sits on its own fixed layer: same look as background-attachment: fixed,
+   but the browser composites it instead of repainting the whole page on every scroll. */
+body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
   background:
     radial-gradient(900px 600px at 8% 10%, rgba(127, 175, 152, 0.32), transparent 60%),
     radial-gradient(800px 600px at 95% 30%, rgba(139, 178, 199, 0.30), transparent 60%),
-    radial-gradient(900px 700px at 50% 95%, rgba(222, 196, 160, 0.30), transparent 60%),
-    var(--bg);
-  background-attachment: fixed;
+    radial-gradient(900px 700px at 50% 95%, rgba(222, 196, 160, 0.30), transparent 60%);
+  will-change: transform;
 }
 
 /* Panels & cards */
@@ -3816,9 +3837,7 @@ body {
   align-items: flex-start;
   justify-content: center;
   padding: 8vh 16px 16px;
-  background: rgba(16, 28, 30, 0.42);
-  -webkit-backdrop-filter: blur(6px);
-  backdrop-filter: blur(6px);
+  background: rgba(0, 0, 0, 0.48);
   animation: fade-in .2s ease both;
   overflow-y: auto;
 }
