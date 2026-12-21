@@ -284,9 +284,11 @@ export function ReviewBookingView({
                   </h2>
                   <p className="rb-card-sub">Pre-book breakfast now and save compared to hotel walk-in rates.</p>
                 </div>
-                <span className="rb-food-pill">
-                  {review.breakfast.foodEnjoymentPct}% of travellers enjoyed the property&apos;s food
-                </span>
+                {review.breakfast.foodEnjoymentPct !== null && review.breakfast.foodEnjoymentPct !== undefined && (
+                  <span className="rb-food-pill">
+                    {review.breakfast.foodEnjoymentPct}% of travellers enjoyed the property&apos;s food
+                  </span>
+                )}
               </div>
 
               <div className="rb-radio-list" role="radiogroup" aria-label="Meal selection">
@@ -316,13 +318,17 @@ export function ReviewBookingView({
                     />
                     <div>
                       <strong style={{ display: 'block', fontSize: 14 }}>Add Daily Breakfast</strong>
-                      <span className="rb-hint">
-                        Price at hotel: {formatCurrency(review.breakfast.priceAtHotel)} for all guests
-                      </span>
+                      {review.breakfast.priceAtHotel > 0 && (
+                        <span className="rb-hint">
+                          Price at hotel: {formatCurrency(review.breakfast.priceAtHotel)} for all guests
+                        </span>
+                      )}
                     </div>
                   </div>
                   <div style={{ textAlign: 'right' }}>
-                    <span className="rb-price-strike">{formatCurrency(review.breakfast.originalPrice)}</span>
+                    {review.breakfast.originalPrice > review.breakfast.discountedPrice && (
+                      <span className="rb-price-strike">{formatCurrency(review.breakfast.originalPrice)}</span>
+                    )}
                     <span className="rb-price-strong">+{formatCurrency(review.breakfast.discountedPrice)}</span>
                   </div>
                 </label>
