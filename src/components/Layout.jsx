@@ -1,13 +1,14 @@
 import { Fragment, useEffect, useRef, useState } from 'react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
-import { ArrowRight, Briefcase, Check, ChevronDown, CreditCard, Heart, Info, Globe, Lock, LogIn, LogOut, Menu, UserRound, X } from 'lucide-react';
+import { BadgePercent, Briefcase, Building2, Headphones, ChevronDown, CreditCard, Heart, Info, Globe, Hotel, House, Lock, LogIn, LogOut, Menu, UserRound, X } from 'lucide-react';
 import { Logo } from './Icons.jsx';
 import { useWishlist } from '../lib/context/useWishlist.js';
 import { useAuth } from '../lib/context/useAuth.js';
 
-export function Brand() {
+// `to`: where the logo links. Defaults to the site home; the Partner Hub keeps partners inside the hub.
+export function Brand({ to = '/' }) {
   return (
-    <Link to="/" className="brand">
+    <Link to={to} className="brand">
       <Logo />
       <span className="brand-word">Tripon<span className="brand-x">X</span></span>
     </Link>
@@ -16,11 +17,27 @@ export function Brand() {
 
 // ---------- Navbar (pms-ota navigation, TriponX glass styling) ----------
 const NAV_LINKS = [
-  { label: 'Home', to: '/', end: true },
-  { label: 'Hotels', to: '/hotels' },
-  { label: 'Offers', to: '/#offers', hash: true },
-  { label: 'Help & Support', to: '/#help-support', hash: true },
+  { label: 'Home', to: '/', end: true, Icon: House },
+  { label: 'Hotels', to: '/hotels', Icon: Hotel },
+  { label: 'Offers', to: '/#offers', hash: true, Icon: BadgePercent },
+  { label: 'Help & Support', to: '/#help-support', hash: true, Icon: Headphones },
 ];
+
+function NavItem({ l }) {
+  const content = l.iconOnly
+    ? <l.Icon size={18} aria-hidden="true" />
+    : l.sub
+      ? <>{l.Icon && <l.Icon size={16} aria-hidden="true" />}<span className="nav-two-line"><span>{l.label}</span><small>{l.sub}</small></span></>
+      : <>{l.Icon && <l.Icon size={16} aria-hidden="true" />}{l.label}</>;
+  const props = {
+    className: [l.cls, l.iconOnly && 'nav-icon-link'].filter(Boolean).join(' ') || undefined,
+    'aria-label': l.iconOnly ? l.label : undefined,
+    title: l.iconOnly ? l.label : undefined,
+  };
+  return l.hash
+    ? <Link to={l.to} {...props}>{content}</Link>
+    : <NavLink to={l.to} end={l.end} {...props} className={({ isActive }) => [props.className, isActive && 'active'].filter(Boolean).join(' ')}>{content}</NavLink>;
+}
 
 const ACCOUNT_LINKS = [
   { label: 'My profile', to: '/profile', Icon: UserRound },
@@ -82,17 +99,19 @@ export function Header({ children, overlay = false }) {
           <Brand />
           {children ?? (
             <nav aria-label="Main navigation" className="primary-nav">
-              {NAV_LINKS.map((l) => (l.hash
-                ? <Link key={l.label} to={l.to}>{l.label}</Link>
-                : <NavLink key={l.label} to={l.to} end={l.end}>{l.label}</NavLink>))}
+              {NAV_LINKS.map((l) => <NavItem key={l.label} l={l} />)}
             </nav>
           )}
           <div className="header-actions">
+            <Link to="/list-property" target="_blank" rel="noopener noreferrer" className="btn btn-dark btn-sm list-property-btn hide-sm"
+              aria-label="List your property (opens in a new tab)" title="List your property">
+              <Building2 size={16} aria-hidden="true" />
+              <span className="nav-two-line"><span>List your property</span><small>Grow your business</small></span>
+            </Link>
             <Link to="/wishlist" className="icon-btn glass-chip nav-heart" aria-label={`Wishlist${wishlistCount ? `, ${wishlistCount} saved` : ''}`}>
               <Heart size={18} />
               {wishlistCount > 0 && <span className="nav-count">{wishlistCount}</span>}
             </Link>
-            <Link to="/hotels" className="btn btn-dark btn-sm book-stay hide-sm">Book a stay</Link>
             {!user ? (
               <button type="button" className="nav-signin" onClick={() => openAuth('login')}>Sign in</button>
             ) : (
@@ -131,19 +150,21 @@ export function Header({ children, overlay = false }) {
         {menuOpen && (
           <div className="mobile-menu glass-pop">
             <nav aria-label="Mobile navigation">
-              {NAV_LINKS.map((l) => <Link key={l.label} to={l.to} className="mobile-menu-link">{l.label}</Link>)}
+              {NAV_LINKS.map(({ label, to, Icon }) => <Link key={label} to={to} className="mobile-menu-link"><Icon size={16} />{label}</Link>)}
             </nav>
             <nav aria-label="Account navigation" className="mobile-menu-account">
               {ACCOUNT_LINKS.map(({ label, to, Icon }) => <Link key={label} to={to} className="mobile-menu-link"><Icon size={16} />{label}</Link>)}
             </nav>
-            <Link to="/hotels" className="btn btn-dark btn-sm">Book a stay</Link>
+            <Link to="/list-property" target="_blank" rel="noopener noreferrer" className="btn btn-dark btn-sm" onClick={() => setMenuOpen(false)}>
+              <Building2 size={16} />List your property
+            </Link>
             <button type="button" className="btn glass-chip btn-sm" onClick={() => { setMenuOpen(false); setLocaleOpen(true); }}>
               {flagOf(locale.country)} {locale.currency} · {locale.language.toUpperCase()}
             </button>
             {user ? (
               <button type="button" className="btn btn-outline btn-sm" onClick={handleLogout}><LogOut size={16} />Log out</button>
             ) : (
-              <button type="button" className="btn btn-primary btn-sm" onClick={() => { setMenuOpen(false); openAuth('register'); }}><LogIn size={16} />Sign in or sign up</button>
+              <button type="button" className="btn btn-primary btn-sm" onClick={() => { setMenuOpen(false); openAuth('login'); }}><LogIn size={16} />Sign in</button>
             )}
           </div>
         )}
@@ -175,14 +196,18 @@ function LocaleModal({ value, onClose, onApply }) {
 // ---------- Shared UI primitives ----------
 export function Modal({ title, onClose, children, wide = false }) {
   const boxRef = useRef(null);
+  // The latest onClose, so the effect below runs once per opening: callers often pass an inline
+  // function, and re-running it on every render would pull focus out of the field being typed in.
+  const onCloseRef = useRef(onClose);
+  useEffect(() => { onCloseRef.current = onClose; }, [onClose]);
   useEffect(() => {
-    const onKey = (e) => { if (e.key === 'Escape') onClose(); };
+    const onKey = (e) => { if (e.key === 'Escape') onCloseRef.current(); };
     document.addEventListener('keydown', onKey);
     const prev = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
     boxRef.current?.focus();
     return () => { document.removeEventListener('keydown', onKey); document.body.style.overflow = prev; };
-  }, [onClose]);
+  }, []);
   return (
     <div className="modal-backdrop" onMouseDown={onClose}>
       <div className={`modal glass-pop ${wide ? 'modal-wide' : ''}`} role="dialog" aria-modal="true" aria-label={title}
@@ -251,36 +276,20 @@ export function EmptyState({ icon: Icon = Info, title, text, action }) {
 }
 
 // ---------- Footer (pms-ota content, TriponX styling) ----------
+// The old newsletter form is gone: there is no newsletter backend, and "You're subscribed" sent nothing.
 const FOOTER_COLUMNS = [
-  { title: 'Explore', links: [['Santorini', '/hotels?destination=Santorini'], ['Kyoto', '/hotels?destination=Kyoto'], ['Amalfi Coast', '/hotels?destination=Amalfi%20Coast'], ['Bali', '/hotels?destination=Bali'], ['Maldives', '/hotels?destination=Maldives']] },
-  { title: 'Company', links: [['Our story', '/#why-triponx'], ['Journal', '/#destinations'], ['Careers', '/#why-triponx'], ['Press', '/#concierge']] },
-  { title: 'Support', links: [['Contact concierge', '/#concierge'], ['Booking help', '/#help-support'], ['Cancellation policy', '/#help-support'], ['Accessibility', '/#help-support']] },
+  { title: 'Explore', links: [['All stays', '/hotels'], ['Offers', '/#offers'], ['Destinations', '/#destinations'], ['Wishlist', '/wishlist']] },
+  { title: 'Company', links: [['Why TriponX', '/#why-triponx'], ['List your property', '/list-property']] },
+  { title: 'Support', links: [['Booking help', '/#help-support'], ['Cancellation policy', '/#help-support'], ['My trips', '/trips']] },
 ];
 
 export function Footer() {
-  const [email, setEmail] = useState('');
-  const [subscribed, setSubscribed] = useState(false);
-  const subscribe = (e) => {
-    e.preventDefault();
-    if (/^\S+@\S+\.\S{2,}$/.test(email.trim())) { setSubscribed(true); setEmail(''); }
-  };
   return (
     <footer className="site-footer">
       <div className="container footer-grid">
         <div className="footer-brand-col">
           <Brand />
           <p className="muted footer-blurb">Curated hotels, villas and stays, booked the calm way.</p>
-          <p className="footer-h">Newsletter</p>
-          <p className="muted-sm">New openings and quiet escapes, once a month.</p>
-          {subscribed ? (
-            <p className="footer-thanks"><Check size={16} />You're subscribed. See you next month.</p>
-          ) : (
-            <form className="footer-news" onSubmit={subscribe}>
-              <label htmlFor="newsletter-email" className="sr-only">Email address</label>
-              <input id="newsletter-email" type="email" placeholder="you@email.com" value={email} onChange={(e) => setEmail(e.target.value)} />
-              <button type="submit" className="btn btn-primary btn-sm" aria-label="Subscribe to newsletter"><ArrowRight size={16} /></button>
-            </form>
-          )}
         </div>
         {FOOTER_COLUMNS.map((col) => (
           <div key={col.title} className="footer-col">
@@ -291,7 +300,7 @@ export function Footer() {
         <div className="footer-bottom span-all">
           <p className="muted-xs">© {new Date().getFullYear()} TriponX. All rights reserved.</p>
           <p className="muted-xs footer-credit">Designed and Developed by <strong>Triounity Technologies</strong></p>
-          <p className="muted-xs footer-secure"><Lock size={12} />Secure payments · GST invoices · 24/7 concierge</p>
+          <p className="muted-xs footer-secure"><Lock size={12} />Secure sign-in · encrypted connection</p>
         </div>
       </div>
     </footer>

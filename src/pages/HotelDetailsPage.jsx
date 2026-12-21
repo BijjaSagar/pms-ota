@@ -1,34 +1,96 @@
 // Hotel details — TriponX stay-page layout, with pms-ota's data and features
 // (room selection -> booking context -> /checkout, lightbox, OpenStreetMap, reviews, policies,
-// capacity warning, rooms left, wishlist).
-import { useState } from 'react';
+// capacity warning, wishlist).
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { ExternalLink } from 'lucide-react';
-import { ArrowRight, ChatIcon, HeartIcon, InfoIcon, ShareIcon } from '../components/Icons.jsx';
+import { HeartIcon, InfoIcon, ShareIcon } from '../components/Icons.jsx';
 import { AmenityIcon } from '../components/hotels/AmenityIcon.jsx';
 import { Gallery } from '../components/hotels/Gallery.jsx';
 import { ReviewList } from '../components/hotels/ReviewList.jsx';
 import { RoomCard } from '../components/hotels/RoomCard.jsx';
+import { SearchBar } from '../components/hotels/SearchBar.jsx';
 import { Stars } from '../components/ui/Badge.jsx';
+import { useAuth } from '../lib/context/useAuth.js';
 import { useBooking } from '../lib/context/useBooking.js';
 import { useWishlist } from '../lib/context/useWishlist.js';
-import { getHotelBySlug } from '../lib/data/hotels.js';
-import { formatDate, nightsBetween } from '../lib/utils/date.js';
-import { calculatePrice, formatCurrency, SERVICE_FEE_RATE, TAX_RATE } from '../lib/utils/pricing.js';
+import { useCatalogue } from '../lib/context/useCatalogue.js';
+import { recordHotelVisit } from '../lib/api/analytics.js';
+import { getHotelReviews } from '../lib/api/reviews.js';
+import { AuthLoading } from '../components/auth/RequireAuth.jsx';
+import { formatDate, formatPolicyTime, nightsBetween } from '../lib/utils/date.js';
+import { calculatePrice, formatCurrency, TAX_RATE } from '../lib/utils/pricing.js';
+import { PortalModal } from '../components/profile/PortalModal.jsx';
 import NotFoundPage from './NotFoundPage.jsx';
+import { stayOfferDiscount } from '../lib/utils/offers.js';
+import { LuxeStay } from '../components/hotels/LuxeStay.jsx';
+import { DesignSwitch, useDesign } from '../components/hotels/DesignSwitch.jsx';
 import '../styles/hotel-details.css';
 
 const pct = (r) => `${Math.round(r * 100)}%`;
+/** Key amenities shown on the page; the rest open in "Show all amenities". */
+const POPULAR_SHOWN = 8;
 
 export default function HotelDetailsPage() {
   const { slug } = useParams();
   const navigate = useNavigate();
-  const { search, selectedHotel, selectedRoom, selectRoom } = useBooking();
+  const { search, selectedHotel, selectedRoom, selectRoom, updateSearch } = useBooking();
+  const [design, setDesign] = useDesign();
   const { isSaved, toggleWishlist } = useWishlist();
+  // Approved partner properties (from the API).
+  const { getHotelBySlug, ready, hotels } = useCatalogue();
   const [shared, setShared] = useState(false);
+  const [allAmenities, setAllAmenities] = useState(false);
+  const closeAmenities = useCallback(() => setAllAmenities(false), []);
+  const { isAuthenticated, authOpen, openAuth } = useAuth();
+  // Set when a signed-out guest clicks Reserve: once they sign in, continue to checkout.
+  const reservePending = useRef(false);
+
+  useEffect(() => {
+    if (isAuthenticated && reservePending.current) {
+      reservePending.current = false;
+      navigate('/checkout');
+    }
+  }, [isAuthenticated, navigate]);
+
+  // Closing the popup without signing in cancels the pending reservation.
+  useEffect(() => { if (!authOpen && !isAuthenticated) reservePending.current = false; }, [authOpen, isAuthenticated]);
 
   const hotel = slug ? getHotelBySlug(slug) : undefined;
-  if (!hotel) return <NotFoundPage />;
+  const visitedSlugRef = useRef('');
+  const [liveReviews, setLiveReviews] = useState(null);
+
+  useEffect(() => {
+    if (!hotel?.slug) {
+      setLiveReviews(null);
+      return undefined;
+    }
+    const controller = new AbortController();
+    getHotelReviews(hotel.slug, { signal: controller.signal })
+      .then((data) => setLiveReviews(data))
+      .catch((err) => {
+        if (err?.name !== 'AbortError') setLiveReviews(null);
+      });
+    return () => controller.abort();
+  }, [hotel?.slug]);
+
+  useEffect(() => {
+    if (!hotel?.isPartnerProperty || !hotel.slug) return;
+    if (visitedSlugRef.current === hotel.slug) return;
+    visitedSlugRef.current = hotel.slug;
+    const stayNights = nightsBetween(search.checkIn, search.checkOut);
+    const guestType =
+      search.kids > 0 ? 'FAMILY' : search.adults === 1 ? 'SOLO' : search.adults === 2 ? 'COUPLE' : 'GROUP';
+    recordHotelVisit(hotel.slug, {
+      ...(search.checkIn ? { checkIn: search.checkIn } : {}),
+      ...(stayNights >= 1 && stayNights <= 60 ? { nights: stayNights } : {}),
+      guestType,
+    }).catch(() => {});
+  }, [hotel?.isPartnerProperty, hotel?.slug, search.checkIn, search.checkOut, search.adults, search.kids]);
+
+  // An approved property may still be loading from the API.
+  if (!hotel && !ready) return <AuthLoading label="Loading stay…" />;
+  if (!hotel || hotel.rooms.length === 0) return <NotFoundPage />;
 
   const isCurrentHotel = selectedHotel?.id === hotel.id;
   const defaultRoom = hotel.rooms.reduce(
@@ -39,22 +101,46 @@ export default function HotelDetailsPage() {
   const nights = nightsBetween(search.checkIn, search.checkOut);
   const nightsText = `${nights} ${nights === 1 ? 'night' : 'nights'}`;
   const guestsOverCapacity = search.guests > activeRoom.maxGuests;
+  // The hotel's margin offer for these nights (same rule as the server price).
+  const offer = stayOfferDiscount(hotel, activeRoom, search.checkIn, search.checkOut, search.rooms);
   const price = calculatePrice(activeRoom, search.checkIn, search.checkOut, {
     rooms: search.rooms,
-    propertyDiscountRate: hotel.propertyDiscountRate,
+    propertyDiscount: offer.amount,
+    propertyDiscountPercent: offer.percent,
+    propertyDiscountLabel: offer.offer ? `${offer.offer.name} · ${offer.percent}% off` : null,
   });
+  const perNightAfterOffer = price.propertyDiscount > 0
+    ? Math.round((price.roomTotal - price.propertyDiscount) / Math.max(1, price.nights * price.rooms))
+    : activeRoom.pricePerNight;
   const saved = isSaved(hotel.id);
   const { policies } = hotel;
-  const { lat, lng } = hotel.coordinates;
-  const bbox = `${lng - 0.01},${lat - 0.01},${lng + 0.01},${lat + 0.01}`;
+  // A new property may have no map pin.
+  const { lat, lng } = hotel.coordinates ?? {};
+  const hasMap = typeof lat === 'number' && typeof lng === 'number';
+  const bbox = hasMap ? `${lng - 0.01},${lat - 0.01},${lng + 0.01},${lat + 0.01}` : '';
+  const hasReviews = hotel.reviewCount > 0;
+  // Approved properties send key amenities and category groups.
+  const popularAmenities = (hotel.popularAmenities ?? hotel.amenities).slice(0, POPULAR_SHOWN);
+  const amenityGroups = hotel.amenityGroups ?? [{ category: 'Amenities', items: hotel.amenities }];
+  const amenityTotal = hotel.amenities.length;
 
   const handleSelectRoom = (room) => {
     selectRoom(hotel, room);
     document.getElementById('rooms')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
 
+  // The owner switched online bookings off (Partner Hub > Settings): the listing stays, booking does not.
+  const closedForBookings = hotel.acceptingBookings === false;
+
   const handleReserve = () => {
+    if (closedForBookings) return;
     if (!isCurrentHotel || !selectedRoom) selectRoom(hotel, activeRoom);
+    if (!isAuthenticated) {
+      // Sign-in is asked for only here, on the Reserve click.
+      reservePending.current = true;
+      openAuth('login', 'Sign in to complete your booking.');
+      return;
+    }
     navigate('/checkout');
   };
 
@@ -67,15 +153,77 @@ export default function HotelDetailsPage() {
   };
 
   const facts = [
-    ['Check-in', policies.checkIn],
-    ['Check-out', policies.checkOut],
-    ['Guest rating', `${hotel.rating.toFixed(1)} / 5`],
+    ['Check-in', formatPolicyTime(policies.checkIn)],
+    ['Check-out', formatPolicyTime(policies.checkOut)],
+    ['Guest rating', hasReviews ? `${hotel.rating.toFixed(1)} / 5` : 'New · no reviews yet'],
     ['Location', hotel.distance],
-  ];
-  const goodToKnow = [policies.cancellation, policies.children, policies.pets, 'All major cards accepted. This demo simulates payment.'];
+  ].filter(([, value]) => value);
+  const goodToKnow = [policies.cancellation, policies.children, policies.pets]
+    .filter(Boolean);
+
+  const designSwitch = <DesignSwitch value={design} onChange={setDesign} />;
+
+  const propertyLabel = `${hotel.name}${hotel.location?.city ? `, ${hotel.location.city}` : ''}`;
+  const staySearchInitial = { ...search, destination: propertyLabel };
+  const handleStaySearch = (next) => {
+    const dest = String(next.destination ?? '').trim();
+    const norm = dest.toLowerCase();
+    const sameProperty = !norm || norm === propertyLabel.toLowerCase() || norm === hotel.name.toLowerCase();
+    updateSearch({
+      ...next,
+      destination: sameProperty ? (search.destination || hotel.location?.city || '') : dest,
+    });
+    if (sameProperty) return;
+    const directHotel = hotels.find((h) => {
+      const label = `${h.name}${h.location?.city ? `, ${h.location.city}` : ''}`.toLowerCase();
+      return label === norm || h.name.toLowerCase() === norm;
+    });
+    if (directHotel) {
+      navigate(`/hotels/${directHotel.slug}`);
+      return;
+    }
+    const params = new URLSearchParams({
+      destination: dest,
+      checkIn: next.checkIn,
+      checkOut: next.checkOut,
+      adults: String(next.adults),
+      kids: String(next.kids),
+      rooms: String(next.rooms),
+    });
+    navigate(`/hotels?${params.toString()}`);
+  };
+
+  if (design === 'luxe') {
+    // Up to three other stays in the same city.
+    const similar = hotels
+      .filter((h) => h.id !== hotel.id && h.location?.city === hotel.location?.city && h.rooms?.length)
+      .slice(0, 3);
+    return (
+      <LuxeStay
+        hotel={hotel} search={search} updateSearch={updateSearch}
+        staySearchInitial={staySearchInitial} onStaySearch={handleStaySearch}
+        activeRoom={activeRoom} price={price}
+        nights={nights} nightsText={nightsText} saved={saved} onToggleSave={() => toggleWishlist(hotel.id)}
+        onShare={handleShare} shared={shared} closedForBookings={closedForBookings} guestsOverCapacity={guestsOverCapacity}
+        onChooseRoom={(room) => selectRoom(hotel, room)} onReserve={handleReserve} designSwitch={designSwitch} similar={similar}
+      />
+    );
+  }
 
   return (
     <div className="container stay-wrap">
+      <div className="design-switch-row hd-design-switch">{designSwitch}</div>
+      <div className="mb-20">
+        <SearchBar
+          key={`${hotel.slug}-${search.checkIn}-${search.checkOut}-${search.adults}-${search.kids}-${search.rooms}`}
+          initial={staySearchInitial}
+          onSearch={handleStaySearch}
+          variant="compact"
+          destinationLabel="City, area or property"
+          destinationPlaceholder="City, area or property"
+          submitLabel="Search"
+        />
+      </div>
       <div className="section-head">
         <div>
           <div className="row-gap-8 wrap mb-12">
@@ -85,7 +233,7 @@ export default function HotelDetailsPage() {
             {hotel.tags.map((t) => <span key={t} className="pill pill-outline">{t}</span>)}
           </div>
           <h1 className="display-md">{hotel.name}</h1>
-          <p className="section-sub">{hotel.address} · <a href="#map" className="link-strong">Show on map</a></p>
+          <p className="section-sub">{hotel.address}{hasMap && <> · <a href="#map" className="link-strong">Show on map</a></>}</p>
         </div>
         <div className="row-gap-10">
           <button type="button" className="btn btn-outline btn-sm" onClick={handleShare}><ShareIcon size={16} />{shared ? 'Link copied' : 'Share'}</button>
@@ -108,21 +256,25 @@ export default function HotelDetailsPage() {
           <section>
             <h2 className="h2-sm mb-12">About this stay</h2>
             <p className="about mb-12"><strong>{hotel.tagline}.</strong> {hotel.description}</p>
-            <p className="about hd-story">{hotel.story}</p>
+            {String(hotel.story ?? '').split(/\r?\n+/).map((p) => p.trim()).filter(Boolean).map((p, i) => (
+              <p key={i} className="about hd-story mb-12">{p}</p>
+            ))}
           </section>
 
-          <section>
-            <h2 className="h2-sm mb-16">Why guests love it</h2>
-            <div className="grid-auto-200 gap-12">
-              {hotel.highlights.map((h) => (
-                <div key={h.title} className="card hd-highlight">
-                  <span className="amenity-icon hd-hl-icon"><AmenityIcon name={h.icon} size={18} /></span>
-                  <p className="h-card">{h.title}</p>
-                  <p className="muted-sm">{h.description}</p>
-                </div>
-              ))}
-            </div>
-          </section>
+          {hotel.highlights.length > 0 && (
+            <section>
+              <h2 className="h2-sm mb-16">Why guests love it</h2>
+              <div className="grid-auto-200 gap-12">
+                {hotel.highlights.map((h) => (
+                  <div key={h.title} className="card hd-highlight">
+                    <span className="amenity-icon hd-hl-icon"><AmenityIcon name={h.icon} size={18} /></span>
+                    <p className="h-card">{h.title}</p>
+                    <p className="muted-sm">{h.description}</p>
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
 
           <section className="good-to-know">
             <h2 className="h-card-lg">Good to know before you book</h2>
@@ -147,19 +299,47 @@ export default function HotelDetailsPage() {
           </section>
 
           <section>
-            <ReviewList reviews={hotel.reviews} rating={hotel.rating} reviewCount={hotel.reviewCount} />
+            <ReviewList
+              reviews={liveReviews?.reviews ?? hotel.reviews}
+              rating={liveReviews?.rating ?? hotel.rating}
+              reviewCount={liveReviews?.reviewCount ?? hotel.reviewCount}
+              aspectRatings={liveReviews?.aspectRatings ?? hotel.aspectRatings}
+            />
           </section>
 
           <section>
             <h2 className="h2-sm mb-16">What's included</h2>
             <div className="grid-auto-200 gap-12">
-              {hotel.amenities.map((a) => (
+              {popularAmenities.map((a) => (
                 <div key={a} className="amenity"><span className="amenity-icon"><AmenityIcon name={a} size={16} /></span>{a}</div>
               ))}
             </div>
+            {amenityTotal > popularAmenities.length && (
+              <button type="button" className="btn btn-outline btn-sm mt-14" aria-haspopup="dialog"
+                onClick={() => setAllAmenities(true)}>
+                Show all {amenityTotal} amenities
+              </button>
+            )}
           </section>
 
-          <section id="map" className="hd-anchor">
+          {allAmenities && (
+            <PortalModal title={`All amenities · ${amenityTotal}`} onClose={closeAmenities} wide>
+              <div className="hd-amenity-modal">
+                {amenityGroups.map((group) => (
+                  <section key={group.category} className="hd-amenity-group">
+                    <h3 className="h-card">{group.category}</h3>
+                    <ul>
+                      {group.items.map((item) => (
+                        <li key={item}><span className="amenity-icon"><AmenityIcon name={item} size={14} /></span>{item}</li>
+                      ))}
+                    </ul>
+                  </section>
+                ))}
+              </div>
+            </PortalModal>
+          )}
+
+          {hasMap && <section id="map" className="hd-anchor">
             <h2 className="h2-sm mb-16">Where you'll be</h2>
             <div className="map map-short hd-map">
               <iframe title={`Map showing ${hotel.name}`} loading="lazy"
@@ -173,7 +353,7 @@ export default function HotelDetailsPage() {
                 Open in maps <ExternalLink size={12} aria-hidden="true" />
               </a>
             </div>
-          </section>
+          </section>}
         </div>
 
         {/* Tablets & phones: price + Reserve always within reach */}
@@ -182,7 +362,7 @@ export default function HotelDetailsPage() {
             <p className="book-bar-price">{formatCurrency(price.total)}</p>
             <p className="muted-xs">{activeRoom.name} · {nightsText}, all-in</p>
           </div>
-          <button type="button" className="btn btn-primary" onClick={handleReserve}>Reserve</button>
+          <button type="button" className="btn btn-primary" onClick={handleReserve} disabled={closedForBookings}>{closedForBookings ? 'Not bookable' : 'Reserve'}</button>
         </div>
 
         <aside aria-label="Your booking" className="booking-col">
@@ -190,7 +370,10 @@ export default function HotelDetailsPage() {
             <p className="label-muted">{activeRoom.name}</p>
             <p className="price-xl">{formatCurrency(price.total)}</p>
             <p className="muted-sm mb-18">
-              Total for {nightsText} · <s>{formatCurrency(Math.ceil((activeRoom.pricePerNight * 1.1) / 5) * 5)}</s> {formatCurrency(activeRoom.pricePerNight)} / night
+              Total for {nightsText} ·{' '}
+              {/* Struck-through only for a real discount from the API. */}
+              {price.propertyDiscount > 0 ? <><s>{formatCurrency(activeRoom.pricePerNight)}</s>{' '}</> : null}
+              {formatCurrency(perNightAfterOffer)} / night
             </p>
             <div className="date-box">
               <div><p className="mini-label">CHECK-IN</p><p className="date-v">{formatDate(search.checkIn, 'short')}</p></div>
@@ -200,25 +383,22 @@ export default function HotelDetailsPage() {
             {guestsOverCapacity && (
               <p className="hd-warn">{activeRoom.name} sleeps up to {activeRoom.maxGuests} guests. Select a larger room for {search.guests}.</p>
             )}
-            <p className="hd-avail"><span>{activeRoom.bed} · up to {activeRoom.maxGuests} guests</span><strong>{activeRoom.remaining} {activeRoom.remaining === 1 ? 'room' : 'rooms'} left</strong></p>
+            <p className="hd-avail"><span>{activeRoom.bed} · up to {activeRoom.maxGuests} guests</span></p>
             <div className="breakdown">
               <div><span>{formatCurrency(price.nightlyRate)} × {nightsText}{price.rooms > 1 ? ` × ${price.rooms} rooms` : ''}</span><strong>{formatCurrency(price.roomTotal)}</strong></div>
-              {price.propertyDiscount > 0 && <div><span>Property discount ({pct(hotel.propertyDiscountRate)})</span><strong className="good">−{formatCurrency(price.propertyDiscount)}</strong></div>}
-              <div><span>Taxes ({pct(TAX_RATE)})</span><strong>{formatCurrency(price.taxes)}</strong></div>
-              <div><span>Service fee ({pct(SERVICE_FEE_RATE)})</span><strong>{formatCurrency(price.serviceFee)}</strong></div>
+              {price.propertyDiscount > 0 && <div><span>{price.propertyDiscountLabel ?? `Property discount (${price.propertyDiscountPercent}%)`}</span><strong className="good">−{formatCurrency(price.propertyDiscount)}</strong></div>}
+              <div><span>Taxes (GST {pct(TAX_RATE)})</span><strong>{formatCurrency(price.taxes)}</strong></div>
               <div className="breakdown-total"><span>You pay</span><span>{formatCurrency(price.total)}</span></div>
             </div>
-            <button type="button" className="btn btn-primary btn-block btn-lg" onClick={handleReserve}>Reserve now</button>
-            <p className="muted-sm center-text mt-12 mb-18">You won't be charged until the next step</p>
+            {closedForBookings ? (
+              <p className="hd-warn" role="status">This property is not taking online bookings right now. Please check back later.</p>
+            ) : null}
+            <button type="button" className="btn btn-primary btn-block btn-lg" onClick={handleReserve} disabled={closedForBookings}>{closedForBookings ? 'Not taking bookings' : 'Reserve now'}</button>
+            {closedForBookings ? null : <p className="muted-sm center-text mt-12 mb-18">You won't be charged until the next step</p>}
             <div className="cancel-timeline">
               <p className="ct-title">{activeRoom.refundable ? 'Free cancellation available' : 'Non-refundable rate'}</p>
               <p className="muted-sm">{policies.cancellation}</p>
             </div>
-          </div>
-          <div className="ask-card">
-            <span className="ask-icon"><ChatIcon size={18} color="#3B5D70" /></span>
-            <div className="grow"><p className="text-sm"><strong>Concierge support</strong></p><p className="muted-xs">Before and during your stay</p></div>
-            <a href="/#concierge" className="icon-btn" aria-label="Contact concierge"><ArrowRight size={16} width={2} /></a>
           </div>
         </aside>
       </div>

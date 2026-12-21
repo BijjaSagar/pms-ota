@@ -6,13 +6,13 @@ import { HotelCard } from '../components/hotels/HotelCard.jsx';
 import { TextField } from '../components/Layout.jsx';
 import { PortalModal as Modal } from '../components/profile/PortalModal.jsx';
 import { useWishlist } from '../lib/context/useWishlist.js';
-import { hotels } from '../lib/data/hotels.js';
+import { useCatalogue } from '../lib/context/useCatalogue.js';
 import { formatCurrency } from '../lib/utils/pricing.js';
 import '../styles/account.css';
 
-const byId = (id) => hotels.find((hotel) => hotel.id === id);
-
 function ListTile({ wishlist, onDelete }) {
+  // Saved stays that are no longer listed are skipped.
+  const { getHotelById: byId } = useCatalogue();
   const items = wishlist.hotelIds.map(byId).filter(Boolean);
   const pics = items.slice(0, 3);
   return (
@@ -54,6 +54,7 @@ export default function WishlistPage() {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [wishlistToDelete, setWishlistToDelete] = useState(null);
   const [name, setName] = useState('');
+  const { getHotelById: byId } = useCatalogue();
 
   const savedHotels = ids.map(byId).filter(Boolean);
 
@@ -121,7 +122,7 @@ export default function WishlistPage() {
 
       {isModalOpen ? (
         <Modal title="Create a wishlist" onClose={closeCreate}>
-          <p className="modal-text">Give your list a name. For example: Mumbai, Bali or Family escape.</p>
+          <p className="modal-text">Give your list a name. For example: Goa, Kerala or Family escape.</p>
           <form onSubmit={handleCreateWishlist} className="col-gap-14">
             <TextField label="Wishlist name" value={name} onChange={(e) => setName(e.target.value)} placeholder="Mumbai" />
             <button type="submit" className="btn btn-primary btn-block" disabled={!name.trim()}>Create wishlist</button>

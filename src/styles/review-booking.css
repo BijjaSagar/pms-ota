@@ -1,0 +1,909 @@
+/* Review your Booking — two-column responsive layout styled with TriponX theme tokens
+   (pearl ground, eucalyptus accent, sage/sand highlights, deep ink) + Luxe variant (.rb-luxe). */
+
+.rb-page {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 24px 18px 64px;
+}
+
+.rb-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.rb-topbar-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.rb-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--muted);
+  text-decoration: none;
+  transition: color 0.15s var(--ease);
+}
+
+.rb-back:hover {
+  color: var(--accent-dark);
+}
+
+.rb-title-bar {
+  margin-bottom: 22px;
+}
+
+.rb-title {
+  margin: 0;
+  font-size: clamp(24px, 2.6vw, 30px);
+  font-weight: 800;
+  letter-spacing: -0.025em;
+  color: var(--ink);
+}
+
+.rb-subtitle {
+  margin: 5px 0 0;
+  font-size: 13.5px;
+  color: var(--muted);
+}
+
+.rb-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.65fr) minmax(320px, 0.95fr);
+  gap: 22px;
+  align-items: start;
+}
+
+.rb-left {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+.rb-right {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  position: sticky;
+  top: 84px;
+  min-width: 0;
+}
+
+.rb-card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  padding: 20px 22px;
+  box-shadow: 0 18px 40px -36px rgba(28, 43, 45, 0.35);
+}
+
+.rb-card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.rb-card-title {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 800;
+  letter-spacing: -0.015em;
+  color: var(--ink);
+}
+
+.rb-card-sub {
+  margin: 3px 0 0;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+/* 1. Hotel Booking Details */
+.rb-hotel-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--line);
+}
+
+.rb-hotel-meta {
+  min-width: 0;
+  flex: 1;
+}
+
+.rb-hotel-name-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.rb-hotel-name {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+}
+
+.rb-stars {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  color: var(--sand-ink);
+}
+
+.rb-hotel-address {
+  margin: 6px 0 0;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--muted);
+  display: flex;
+  align-items: flex-start;
+  gap: 5px;
+}
+
+.rb-hotel-thumb {
+  width: 98px;
+  height: 78px;
+  border-radius: var(--r-sm);
+  object-fit: cover;
+  flex-shrink: 0;
+  background: var(--sage);
+  border: 1px solid var(--line);
+}
+
+.rb-dates-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  padding: 14px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.rb-date-cell {
+  display: grid;
+  gap: 3px;
+}
+
+.rb-mini-label {
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.rb-date-val {
+  font-size: 14px;
+  font-weight: 800;
+  color: var(--ink);
+}
+
+.rb-date-sub {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.rb-room-box {
+  padding-top: 14px;
+  display: grid;
+  gap: 8px;
+}
+
+.rb-room-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.rb-room-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 800;
+  color: var(--ink);
+}
+
+.rb-pill-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.rb-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 700;
+  background: var(--bg);
+  color: var(--ink-2);
+  border: 1px solid var(--line);
+}
+
+.rb-pill.is-nonref {
+  background: var(--sand);
+  color: var(--sand-ink);
+  border-color: var(--tone-sand);
+}
+
+.rb-pill.is-ref {
+  background: var(--sage);
+  color: var(--accent-dark);
+  border-color: var(--tone-sage);
+}
+
+.rb-link-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  margin-top: 2px;
+}
+
+.rb-text-link {
+  border: none;
+  background: none;
+  padding: 0;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--accent-dark);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.rb-text-link:hover {
+  color: var(--ink);
+  text-decoration: underline;
+}
+
+/* 2. Add Breakfast */
+.rb-food-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--sage);
+  color: var(--accent-dark);
+  font-size: 11.5px;
+  font-weight: 700;
+}
+
+.rb-radio-list {
+  display: grid;
+  gap: 10px;
+}
+
+.rb-radio-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 13px 14px;
+  border: 1.5px solid var(--line);
+  border-radius: var(--r-sm);
+  background: var(--surface);
+  cursor: pointer;
+  transition: border-color 0.15s var(--ease), background 0.15s var(--ease);
+}
+
+.rb-radio-card:hover {
+  border-color: var(--tone-sage);
+}
+
+.rb-radio-card.is-selected {
+  border-color: var(--accent);
+  background: var(--sage);
+}
+
+.rb-radio-left {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-width: 0;
+}
+
+.rb-radio-left input[type='radio'] {
+  margin-top: 3px;
+  accent-color: var(--accent);
+}
+
+.rb-price-strike {
+  font-size: 12px;
+  color: var(--muted);
+  text-decoration: line-through;
+  margin-right: 6px;
+}
+
+.rb-price-strong {
+  font-size: 15px;
+  font-weight: 800;
+  color: var(--ink);
+}
+
+/* 3. Important Information */
+.rb-info-group {
+  display: grid;
+  gap: 8px;
+}
+
+.rb-info-group h4 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--ink);
+}
+
+.rb-info-list {
+  margin: 0;
+  padding-left: 18px;
+  display: grid;
+  gap: 5px;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--ink-2);
+}
+
+/* 4. Welcome Offer Banner */
+.rb-welcome {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 16px 18px;
+  border-radius: var(--r-md);
+  border: 1px solid var(--tone-sage);
+  background: linear-gradient(135deg, var(--sage) 0%, var(--sand) 100%);
+}
+
+.rb-welcome-copy {
+  display: grid;
+  gap: 4px;
+}
+
+.rb-welcome-title {
+  margin: 0;
+  font-size: 14.5px;
+  font-weight: 800;
+  color: var(--ink);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.rb-welcome-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 12.5px;
+  color: var(--ink-2);
+}
+
+.rb-code-tag {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px;
+  font-weight: 800;
+  padding: 2px 8px;
+  border-radius: 6px;
+  border: 1px dashed var(--accent);
+  background: var(--surface);
+  color: var(--accent-dark);
+}
+
+/* 5. Guest Details */
+.rb-seg-row {
+  display: inline-flex;
+  gap: 8px;
+  margin-bottom: 14px;
+  flex-wrap: wrap;
+}
+
+.rb-seg-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 15px;
+  border-radius: 999px;
+  border: 1.5px solid var(--line);
+  background: var(--surface);
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink-2);
+  cursor: pointer;
+  transition: background 0.15s var(--ease), border-color 0.15s var(--ease), color 0.15s var(--ease);
+}
+
+.rb-seg-btn:hover {
+  border-color: var(--accent);
+  color: var(--ink);
+}
+
+.rb-seg-btn.is-active {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--bg);
+}
+
+.rb-guest-grid {
+  display: grid;
+  grid-template-columns: 96px minmax(0, 1fr) minmax(0, 1fr);
+  gap: 12px;
+}
+
+.rb-contact-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.rb-field {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+}
+
+.rb-field label {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.rb-field input,
+.rb-field select {
+  width: 100%;
+  min-height: 42px;
+  padding: 9px 11px;
+  border: 1px solid var(--line-input);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 13.5px;
+}
+
+.rb-field input:focus,
+.rb-field select:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgba(63, 107, 92, 0.14);
+}
+
+.rb-field.is-error input,
+.rb-field.is-error select {
+  border-color: #B3412F;
+}
+
+.rb-phone-row {
+  display: grid;
+  grid-template-columns: 74px minmax(0, 1fr);
+  gap: 8px;
+}
+
+.rb-phone-prefix {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 42px;
+  border: 1px solid var(--line-input);
+  border-radius: 10px;
+  background: var(--bg);
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.rb-hint {
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.rb-err {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #B3412F;
+}
+
+.rb-extra-guest {
+  margin-top: 12px;
+  padding: 12px;
+  border-radius: var(--r-sm);
+  background: var(--bg);
+  border: 1px solid var(--line);
+  display: grid;
+  gap: 10px;
+}
+
+.rb-extra-guest-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12.5px;
+  font-weight: 800;
+  color: var(--ink);
+}
+
+.rb-gst-box {
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+  display: grid;
+  gap: 10px;
+}
+
+.rb-checkbox {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: 9px;
+  font-size: 13px;
+  color: var(--ink-2);
+  cursor: pointer;
+}
+
+.rb-checkbox input[type='checkbox'] {
+  margin-top: 2px;
+  width: 16px;
+  height: 16px;
+  accent-color: var(--accent);
+  flex-shrink: 0;
+}
+
+/* 6. Trip Secure */
+.rb-secure-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--sage);
+  color: var(--accent-dark);
+  font-size: 11.5px;
+  font-weight: 700;
+}
+
+.rb-benefits-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 10px;
+  margin: 14px 0;
+}
+
+.rb-benefit-item {
+  padding: 10px 12px;
+  border-radius: var(--r-sm);
+  background: var(--bg);
+  border: 1px solid var(--line);
+  display: grid;
+  gap: 3px;
+}
+
+.rb-benefit-item strong {
+  font-size: 12.5px;
+  color: var(--ink);
+}
+
+.rb-benefit-item span {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--accent-dark);
+}
+
+.rb-secure-price-note {
+  font-size: 12px;
+  color: var(--muted);
+  margin: 0 0 12px;
+}
+
+/* Right Sidebar: Rewards + Price Summary + Coupons */
+.rb-rewards-box {
+  padding: 14px;
+  border-radius: var(--r-sm);
+  background: linear-gradient(135deg, var(--sage) 0%, var(--bg) 100%);
+  border: 1px solid var(--tone-sage);
+  display: grid;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.rb-rewards-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.rb-rewards-title {
+  font-size: 13.5px;
+  font-weight: 800;
+  color: var(--accent-dark);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.rb-rewards-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  font-size: 12px;
+  color: var(--ink-2);
+}
+
+.rb-price-rows {
+  display: grid;
+  gap: 10px;
+  font-size: 13.5px;
+  color: var(--ink-2);
+}
+
+.rb-price-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.rb-price-row strong {
+  color: var(--ink);
+}
+
+.rb-price-row.is-saving strong {
+  color: var(--accent-dark);
+}
+
+.rb-price-total {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1.5px solid var(--line);
+  font-size: 17px;
+  font-weight: 800;
+  color: var(--ink);
+}
+
+/* Coupons card */
+.rb-coupon-input-row {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.rb-coupon-input-row input {
+  flex: 1;
+  min-width: 0;
+  min-height: 40px;
+  padding: 8px 11px;
+  border: 1px solid var(--line-input);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+
+.rb-coupon-input-row input:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
+.rb-coupon-list {
+  display: grid;
+  gap: 10px;
+}
+
+.rb-coupon-item {
+  padding: 12px;
+  border-radius: var(--r-sm);
+  border: 1.5px solid var(--line);
+  background: var(--surface);
+  display: grid;
+  gap: 6px;
+}
+
+.rb-coupon-item.is-applied {
+  border-color: var(--accent);
+  background: var(--sage);
+}
+
+.rb-coupon-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.rb-coupon-code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--ink);
+}
+
+.rb-coupon-off {
+  font-size: 12.5px;
+  font-weight: 800;
+  color: var(--accent-dark);
+}
+
+.rb-coupon-desc {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--muted);
+}
+
+.rb-coupon-empty {
+  margin: 0;
+  padding: 12px;
+  border-radius: var(--r-sm);
+  border: 1px dashed var(--line);
+  background: var(--bg);
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--muted);
+}
+
+/* Terms & Pay Now CTA (TriponX eucalyptus primary button) */
+.rb-pay-card {
+  display: grid;
+  gap: 14px;
+}
+
+.rb-pay-btn {
+  width: 100%;
+  min-height: 50px;
+  border: none;
+  border-radius: 999px;
+  background: var(--accent);
+  color: #fff;
+  font-size: 15px;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  box-shadow: 0 14px 28px -18px rgba(47, 84, 71, 0.75);
+  transition: background 0.15s var(--ease), transform 0.12s var(--ease), opacity 0.15s var(--ease);
+}
+
+.rb-pay-btn:hover:not(:disabled) {
+  background: var(--accent-dark);
+  transform: translateY(-1px);
+}
+
+.rb-pay-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.rb-modal-list {
+  margin: 0;
+  padding-left: 18px;
+  display: grid;
+  gap: 8px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--ink-2);
+}
+
+@media (max-width: 960px) {
+  .rb-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .rb-right {
+    position: static;
+  }
+}
+
+@media (max-width: 640px) {
+  .rb-page {
+    padding: 14px 12px 48px;
+  }
+
+  .rb-card {
+    padding: 15px;
+  }
+
+  .rb-hotel-top {
+    flex-direction: column-reverse;
+  }
+
+  .rb-hotel-thumb {
+    width: 100%;
+    height: 150px;
+  }
+
+  .rb-dates-grid,
+  .rb-guest-grid,
+  .rb-contact-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* ============================================================================
+   Luxe Theme Variant (.rb-luxe) — warm ivory, paper cards, gold & serif accents
+   ============================================================================ */
+body:has(.rb-luxe) {
+  background: #F8F4EC;
+}
+
+.rb-luxe {
+  --bg: #F8F4EC;
+  --surface: #FFFDF9;
+  --ink: #1C2B2D;
+  --ink-2: #4A5A5C;
+  --muted: #6E7B7C;
+  --line: #E8E0D2;
+  --line-input: #DFD5C3;
+  --accent: #8A6A38;
+  --accent-dark: #6E5329;
+  --sage: #F3EADB;
+  --tone-sage: #E2D4BC;
+  --sand: #F7F1E5;
+  --tone-sand: #E6DAC4;
+  --sand-ink: #8A6A38;
+  --r-md: 24px;
+  --r-sm: 14px;
+}
+
+.rb-luxe .rb-title,
+.rb-luxe .rb-hotel-name,
+.rb-luxe .rb-card-title {
+  font-family: var(--font-display);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.rb-luxe .rb-title {
+  font-size: clamp(28px, 3.4vw, 40px);
+  line-height: 1.08;
+}
+
+.rb-luxe .rb-card {
+  box-shadow: 0 22px 46px -38px rgba(138, 106, 56, 0.35);
+}
+
+.rb-luxe .rb-seg-btn.is-active {
+  border-color: #8A6A38;
+  background: #8A6A38;
+  color: #FFFDF9;
+}
+
+.rb-luxe .rb-pay-btn {
+  background: #8A6A38;
+  color: #FFFDF9;
+  box-shadow: 0 14px 28px -16px rgba(138, 106, 56, 0.55);
+}
+
+.rb-luxe .rb-pay-btn:hover:not(:disabled) {
+  background: #6E5329;
+}

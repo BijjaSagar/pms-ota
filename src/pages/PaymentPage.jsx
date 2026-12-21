@@ -1,20 +1,24 @@
 // Payment — TriponX layout (glass form left, sticky stay card right) running pms-ota's payment logic:
-// card/PayPal, card formatting & brand detection, Luhn/expiry/CVC checks, billing, terms,
+// card, card formatting & brand detection, Luhn/expiry/CVC checks, billing, terms,
 // booking creation, My trips and confirmation.
-import { ArrowLeft, Loader2, LockKeyhole, ShieldCheck } from 'lucide-react';
-import { useState } from 'react';
+import { ArrowLeft, Loader2, LockKeyhole } from 'lucide-react';
+import { useRef, useState } from 'react';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
 import { SelectField, Stepper, TextField } from '../components/Layout.jsx';
 import { EmptyBookingState } from '../components/booking/EmptyBookingState.jsx';
 import { StaySideCard } from '../components/booking/StaySideCard.jsx';
 import { computeCheckoutPrice } from '../components/checkout/useCheckoutPrice.js';
+import { isPriceChanged, newIdempotencyKey, saveBooking } from '../lib/api/bookings.js';
 import { useBooking } from '../lib/context/useBooking.js';
+import { useResolvedStay } from '../lib/context/useResolvedStay.js';
 import { useTrips } from '../lib/context/useTrips.js';
 import { createBooking } from '../lib/utils/booking.js';
 import { formatCurrency } from '../lib/utils/pricing.js';
 import {
-  cardDigits, detectCardBrand, formatCardNumber, formatExpiry, isValidCardNumber, isValidCvc, isValidExpiry,
+  PINCODE_RE, cardDigits, detectCardBrand, formatCardNumber, formatExpiry, isValidCardNumber, isValidCvc, isValidExpiry,
+  isValidPersonName,
 } from '../lib/utils/validation.js';
+import { revealFirstError } from '../lib/utils/revealError.js';
 import '../styles/checkout.css';
 
 const STEPS = ['Room', 'Details', 'Payment', 'Confirmed'];
@@ -25,25 +29,34 @@ const COUNTRIES = [
 
 export default function PaymentPage() {
   const navigate = useNavigate();
-  const { search, selectedHotel, selectedRoom, guest, checkout, setConfirmation } = useBooking();
+  const { search, guest, checkout, setConfirmation } = useBooking();
+  // Hotel + room looked up again in the catalogue (the stored ones are only a snapshot): see useResolvedStay.
+  const { hotel: selectedHotel, room: selectedRoom, loading: stayLoading, unavailable, refresh: refreshCatalogue } = useResolvedStay();
+  // One key per checkout attempt, reused when the same attempt is retried (network drop, double submit).
+  const attemptKeyRef = useRef(null);
   const { addBooking } = useTrips();
   const [method, setMethod] = useState('card');
   const [processing, setProcessing] = useState(false);
   const [acceptedTerms, setAcceptedTerms] = useState(false);
   const [errors, setErrors] = useState({});
+  const [submitError, setSubmitError] = useState('');
   const [form, setForm] = useState({
     cardName: '', cardNumber: '', expiry: '', cvc: '',
     billingAddress: '', billingCity: '', billingPostalCode: '',
     billingCountry: guest.country || 'United States',
   });
 
+  if (unavailable) {
+    return <EmptyBookingState title="This room is no longer available" description="The stay you picked can no longer be booked at this price. Choose a room again to see the current rates." />;
+  }
   if (!selectedHotel || !selectedRoom) return <EmptyBookingState />;
   if (!guest.firstName || !guest.email) return <Navigate to="/checkout" replace />;
 
-  const { price, bookingAddons } = computeCheckoutPrice({
+  const { price: computedPrice, bookingAddons } = computeCheckoutPrice({
     hotel: selectedHotel, room: selectedRoom, search, addonIds: checkout.addons,
     earlyCheckIn: checkout.earlyCheckIn, lateCheckOut: checkout.lateCheckOut, couponCode: checkout.couponCode,
   });
+  const price = checkout.serverPrice ?? computedPrice;
   const brand = detectCardBrand(form.cardNumber);
 
   const setField = (key, value) => {
@@ -56,46 +69,68 @@ export default function PaymentPage() {
     const next = {};
     if (method === 'card') {
       if (!form.cardName.trim()) next.cardName = 'Enter the name on the card.';
+      else if (!isValidPersonName(form.cardName)) next.cardName = 'Use letters, spaces, . \' or - only.';
       if (!isValidCardNumber(form.cardNumber)) next.cardNumber = 'Enter a valid card number.';
       if (!isValidExpiry(form.expiry)) next.expiry = 'Enter a valid future expiry date.';
       if (!isValidCvc(form.cvc)) next.cvc = 'Enter the 3 or 4 digit security code.';
       if (!form.billingAddress.trim()) next.billingAddress = 'Enter your billing address.';
       if (!form.billingCity.trim()) next.billingCity = 'Enter your billing city.';
       if (!form.billingPostalCode.trim()) next.billingPostalCode = 'Enter your postal code.';
+      else if (form.billingCountry === 'India' ? !PINCODE_RE.test(form.billingPostalCode.trim()) : !/^[A-Za-z0-9][A-Za-z0-9 -]{1,9}$/.test(form.billingPostalCode.trim())) {
+        next.billingPostalCode = form.billingCountry === 'India' ? 'Enter a valid 6-digit PIN code.' : 'Enter a valid postal code.';
+      }
       if (!form.billingCountry) next.billingCountry = 'Choose a billing country.';
     }
     if (!acceptedTerms) next.terms = 'Please accept the booking terms to continue.';
     setErrors(next);
     if (Object.keys(next).length > 0) {
-      requestAnimationFrame(() => {
-        const first = document.querySelector('[aria-invalid="true"]');
-        if (first instanceof HTMLElement) first.focus();
-      });
+      revealFirstError(document, { focus: '[aria-invalid="true"]' });
     }
     return Object.keys(next).length === 0;
   };
 
   const handleSubmit = async (event) => {
     event.preventDefault();
-    if (processing || !validate()) return;
+    if (processing || stayLoading || !validate()) return;
     setProcessing(true);
-    await new Promise((resolve) => setTimeout(resolve, 1500));
-    const booking = createBooking({
+    setSubmitError('');
+    const local = createBooking({
       hotel: selectedHotel, room: selectedRoom, search, guest, price,
-      paymentLast4: method === 'card' ? cardDigits(form.cardNumber).slice(-4) : 'PayPal',
+      paymentLast4: cardDigits(form.cardNumber).slice(-4),
       addons: bookingAddons, earlyCheckIn: checkout.earlyCheckIn, lateCheckOut: checkout.lateCheckOut,
-      couponCode: price.couponCode ?? '', paymentMode: 'now',
+      addBreakfast: checkout.addBreakfast, tripSecure: checkout.tripSecure,
+      redeemRewards: checkout.redeemRewards, termsAccepted: checkout.termsAccepted,
+      couponCode: price.couponCode ?? checkout.couponCode ?? '', paymentMode: 'now',
     });
-    setConfirmation(booking);
-    addBooking(booking);
-    navigate(`/confirmation/${booking.reference}`);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-    setProcessing(false);
+    // No payment gateway yet: the server saves the booking as "pending payment" until one confirms it.
+    try {
+      attemptKeyRef.current ??= newIdempotencyKey();
+      const booking = await saveBooking(local, { idempotencyKey: attemptKeyRef.current });
+      attemptKeyRef.current = null;
+      setConfirmation(booking);
+      addBooking(booking);
+      navigate(`/confirmation/${booking.reference}`);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    } catch (problem) {
+      if (problem?.status === 409) {
+        // The server priced the stay differently (or the room sold out): reload the rates so the total on
+        // screen is the current one, and start a new attempt when the guest confirms again.
+        attemptKeyRef.current = null;
+        refreshCatalogue();
+        setSubmitError(isPriceChanged(problem)
+          ? 'The price of this stay has changed. We have updated the total — please check it and pay again.'
+          : problem.message);
+      } else {
+        setSubmitError(problem.message);
+      }
+    } finally {
+      setProcessing(false);
+    }
   };
 
   const methods = [
     { id: 'card', title: 'Credit or debit card', sub: 'Visa, Mastercard, Amex, RuPay', tag: brand !== 'Card' && method === 'card' ? brand : '' },
-    { id: 'paypal', title: 'PayPal', sub: 'Approve in PayPal. In this demo it confirms instantly.', tag: '' },
+    // PayPal is not offered: there is no PayPal integration, and a fake instant "confirmation" would mislead.
   ];
 
   return (
@@ -132,7 +167,7 @@ export default function PaymentPage() {
             </div>
             <div className="grid-auto-240 gap-14">
               <TextField full label="Name on card" value={form.cardName} onChange={(e) => setField('cardName', e.target.value)}
-                {...invalid('cardName')} autoComplete="cc-name" placeholder="As printed on the card" />
+                {...invalid('cardName')} autoComplete="cc-name" placeholder="As printed on the card" maxLength={60} />
               <TextField full label="Card number" value={form.cardNumber} onChange={(e) => setField('cardNumber', formatCardNumber(e.target.value))}
                 {...invalid('cardNumber')} inputMode="numeric" autoComplete="cc-number" placeholder="1234 5678 9012 3456"
                 hint={brand === 'Card' ? 'We accept all major cards.' : `${brand} detected`} />
@@ -147,22 +182,18 @@ export default function PaymentPage() {
             <h3 className="mini-label co-mt">BILLING ADDRESS</h3>
             <div className="grid-auto-240 gap-14 co-mt-sm">
               <TextField full label="Street address" value={form.billingAddress} onChange={(e) => setField('billingAddress', e.target.value)}
-                {...invalid('billingAddress')} autoComplete="billing address-line1" placeholder="House, street, area" />
+                {...invalid('billingAddress')} autoComplete="billing address-line1" placeholder="House, street, area" maxLength={200} />
               <TextField label="City" value={form.billingCity} onChange={(e) => setField('billingCity', e.target.value)}
-                {...invalid('billingCity')} autoComplete="billing address-level2" placeholder="City" />
-              <TextField label="Postal code" value={form.billingPostalCode} onChange={(e) => setField('billingPostalCode', e.target.value)}
-                {...invalid('billingPostalCode')} autoComplete="billing postal-code" placeholder="PIN / ZIP" />
+                {...invalid('billingCity')} autoComplete="billing address-level2" placeholder="City" maxLength={80} />
+              <TextField label="Postal code" value={form.billingPostalCode}
+                onChange={(e) => setField('billingPostalCode', form.billingCountry === 'India' ? e.target.value.replace(/\D/g, '').slice(0, 6) : e.target.value.slice(0, 10))}
+                {...invalid('billingPostalCode')} autoComplete="billing postal-code" placeholder="PIN / ZIP"
+                inputMode={form.billingCountry === 'India' ? 'numeric' : undefined} maxLength={form.billingCountry === 'India' ? 6 : 10} />
               <SelectField label="Country" value={form.billingCountry} onChange={(e) => setField('billingCountry', e.target.value)}
                 error={errors.billingCountry} options={COUNTRIES.map((c) => [c, c])} />
             </div>
           </section>
-        ) : (
-          <section className="card card-lg co-paypal">
-            <span className="empty-icon"><ShieldCheck size={22} aria-hidden="true" /></span>
-            <p className="h-card">Continue with PayPal</p>
-            <p className="muted-sm">In a live booking you'd approve the payment in PayPal. In this demo, your booking is confirmed right away.</p>
-          </section>
-        )}
+        ) : null}
 
         <section className="card co-terms-card">
           <label className="check-row co-terms">
@@ -179,7 +210,8 @@ export default function PaymentPage() {
       <aside aria-label="Booking summary" className="booking-col">
         <StaySideCard hotel={selectedHotel} room={selectedRoom} search={search} price={price} addons={bookingAddons}
           totalLabel="Due today" totalNote={`For ${guest.title} ${guest.firstName} ${guest.lastName} · ${guest.email}`}>
-          <button type="submit" className="btn btn-primary btn-block btn-lg" disabled={processing}>
+          {submitError && <p className="field-error mb-10" role="alert">{submitError}</p>}
+          <button type="submit" className="btn btn-primary btn-block btn-lg" disabled={processing || stayLoading}>
             {processing ? <><Loader2 size={16} className="co-spin" aria-hidden="true" />Processing…</> : <><LockKeyhole size={16} aria-hidden="true" />Pay {formatCurrency(price.total)}</>}
           </button>
           <p className="muted-xs center-text mt-14">256-bit encryption · PCI-compliant demo · no card stored</p>

@@ -1,47 +1,53 @@
-// Ported from pms-ota/src/context/TripsProvider.tsx (types removed, logic unchanged).
+// "My trips": the signed-in traveller's bookings, from the backend (GET /me/bookings).
+//
+// Signed out -> no trips in memory or on screen.
+// Signed in  -> the account's bookings load from the API; a new booking (already saved by checkout) is added
+//               at once; cancelling asks the API first and only then removes it from the list.
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { cancelMyBooking, listMyBookings } from "../api/bookings.js";
 import { TripsContext } from "./trips-context";
-const STORAGE_KEY = "triponx.trips.v1";
-function isBooking(value) {
-  if (!value || typeof value !== "object") return false;
-  const booking = value;
-  return typeof booking.reference === "string" && Boolean(booking.hotel && booking.search);
-}
-function createInitialBookings() {
-  if (typeof window === "undefined") return [];
-  try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return [];
-    return parsed.filter(isBooking);
-  } catch {
-    return [];
-  }
-}
+import { useAuth } from "./useAuth.js";
+
 function TripsProvider({ children }) {
-  const [bookings, setBookings] = useState(createInitialBookings);
-  useEffect(() => {
+  const { travellerId } = useAuth();
+  // Bookings and the account they belong to change together, so one account never sees another's trips.
+  const [store, setStore] = useState({ account: null, bookings: [], loading: false, error: "" });
+  if (store.account !== (travellerId ?? null)) {
+    setStore({ account: travellerId ?? null, bookings: [], loading: Boolean(travellerId), error: "" });
+  }
+
+  const load = useCallback(async () => {
+    if (!travellerId) return;
+    setStore((current) => ({ ...current, loading: true, error: "" }));
     try {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(bookings));
-    } catch {
+      const bookings = await listMyBookings();
+      setStore((current) => (current.account === travellerId ? { ...current, bookings, loading: false } : current));
+    } catch (problem) {
+      setStore((current) => (current.account === travellerId ? { ...current, loading: false, error: problem.message } : current));
     }
-  }, [bookings]);
+  }, [travellerId]);
+
+  useEffect(() => { load(); }, [load]);
+
+  const { bookings, loading, error } = store;
   const getBooking = useCallback(
     (reference) => bookings.find((booking) => booking.reference === reference),
     [bookings]
   );
+  /** A booking the checkout has just saved on the server. */
   const addBooking = useCallback((booking) => {
-    setBookings(
-      (current) => current.some((entry) => entry.reference === booking.reference) ? current : [booking, ...current]
-    );
+    setStore((current) => (current.bookings.some((entry) => entry.reference === booking.reference)
+      ? current
+      : { ...current, bookings: [booking, ...current.bookings] }));
   }, []);
-  const cancelBooking = useCallback((reference) => {
-    setBookings((current) => current.filter((booking) => booking.reference !== reference));
+  /** Cancels on the server; throws (with the API's message) if it can't be cancelled. */
+  const cancelBooking = useCallback(async (reference) => {
+    await cancelMyBooking(reference);
+    setStore((current) => ({ ...current, bookings: current.bookings.filter((booking) => booking.reference !== reference) }));
   }, []);
   const value = useMemo(
-    () => ({ bookings, getBooking, addBooking, cancelBooking }),
-    [bookings, getBooking, addBooking, cancelBooking]
+    () => ({ bookings, loading, error, reload: load, getBooking, addBooking, cancelBooking }),
+    [bookings, loading, error, load, getBooking, addBooking, cancelBooking]
   );
   return <TripsContext.Provider value={value}>{children}</TripsContext.Provider>;
 }

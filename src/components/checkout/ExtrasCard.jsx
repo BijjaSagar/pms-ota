@@ -5,7 +5,7 @@ import { formatCurrency } from '../../lib/utils/pricing.js';
 import { SelectField, TextField } from '../Layout.jsx';
 import '../../styles/checkout.css';
 
-const ARRIVAL_TIMES = [
+export const ARRIVAL_TIMES = [
   '12:00 PM – 1:00 PM', '1:00 PM – 2:00 PM', '2:00 PM – 3:00 PM', '3:00 PM – 4:00 PM', '4:00 PM – 5:00 PM',
   '5:00 PM – 6:00 PM', '6:00 PM – 8:00 PM', '8:00 PM – 10:00 PM', 'After 10:00 PM', 'Not sure yet',
 ];
@@ -17,6 +17,8 @@ function PriceChip({ active, onClick, label, price, title }) {
     </button>
   );
 }
+
+export const SPECIAL_REQUESTS_MAX = 500;
 
 export function ExtrasCard({ addonIds, onToggleAddon, earlyCheckIn, lateCheckOut, onEarly, onLate, nights, guests, arrivalTime, specialRequests, onChange }) {
   const listed = addons.filter((a) => a.inAddonList !== false);
@@ -46,8 +48,9 @@ export function ExtrasCard({ addonIds, onToggleAddon, earlyCheckIn, lateCheckOut
       <div className="co-extras-grid">
         <SelectField label="Arriving around" value={arrivalTime} onChange={(e) => onChange('arrivalTime', e.target.value)}
           options={arrivalOptions.map((t) => [t, t])} />
-        <TextField as="textarea" rows={3} label="Note to the hotel" value={specialRequests}
-          onChange={(e) => onChange('specialRequests', e.target.value)} placeholder="e.g. celebrating an anniversary, quiet room please" />
+        <TextField as="textarea" rows={3} label="Note to the hotel" value={specialRequests} maxLength={SPECIAL_REQUESTS_MAX}
+          onChange={(e) => onChange('specialRequests', e.target.value.slice(0, SPECIAL_REQUESTS_MAX))} placeholder="e.g. celebrating an anniversary, quiet room please"
+          hint={`${(specialRequests ?? '').length} / ${SPECIAL_REQUESTS_MAX} characters`} />
       </div>
     </section>
   );

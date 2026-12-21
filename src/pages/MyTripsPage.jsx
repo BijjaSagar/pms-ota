@@ -1,12 +1,14 @@
 // My trips — features & data from pms-ota (MyTripsPage.tsx); TriponX layout ("trip pass" cards).
-import { ArrowRight, BedDouble, CalendarPlus, Clock3, MapPin, RotateCcw, Users, XCircle } from 'lucide-react';
-import { useCallback, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { ArrowRight, BedDouble, CalendarPlus, CheckCircle2, Clock3, MapPin, RotateCcw, Star, Users, XCircle } from 'lucide-react';
+import { useCallback, useEffect, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
+import { ReviewBookingModal } from '../components/booking/ReviewBookingModal.jsx';
 import { PortalModal as Modal } from '../components/profile/PortalModal.jsx';
 import { Badge } from '../components/ui/Badge.jsx';
+import { useCatalogue } from '../lib/context/useCatalogue.js';
 import { useTrips } from '../lib/context/useTrips.js';
 import { downloadCalendarFile } from '../lib/utils/calendar.js';
-import { formatDate, guestsLabel, nightsLabel, parseISODate, todayISO } from '../lib/utils/date.js';
+import { formatDate, guestsLabel, nightsLabel, parseISODate, shortPolicyTime, todayISO } from '../lib/utils/date.js';
 import { formatCurrency } from '../lib/utils/pricing.js';
 import '../styles/account.css';
 
@@ -16,7 +18,20 @@ const filters = [
   { id: 'all', label: 'All' },
 ];
 
-const isUpcoming = (booking) => booking.search.checkOut >= todayISO();
+// Status from the server (the property checks guests in and out).
+const STATUS_BADGE = {
+  pending_payment: ['accent', 'Payment pending'],
+  checked_in: ['success', 'Checked in'],
+  completed: ['neutral', 'Completed'],
+  no_show: ['neutral', 'No-show'],
+};
+const isFinished = (booking) => ['completed', 'no_show'].includes(booking.status);
+const isUpcoming = (booking) => !isFinished(booking) && booking.search.checkOut >= todayISO();
+/** The guest can cancel only before the stay starts (the server checks again). */
+const canCancel = (booking) => isUpcoming(booking) && ['confirmed', 'pending_payment', undefined].includes(booking.status);
+const paymentLabel = (booking) => (booking.paymentMode === 'later'
+  ? (booking.paymentStatus === 'paid' ? 'Paid at property' : 'Pay at property')
+  : booking.paymentStatus === 'paid' ? 'Paid' : 'Payment pending');
 const monthFmt = new Intl.DateTimeFormat('en-US', { month: 'short' });
 
 function DateChip({ iso }) {
@@ -24,15 +39,16 @@ function DateChip({ iso }) {
   return <span className="date-chip"><b>{d.getDate()}</b><span>{monthFmt.format(d)}</span></span>;
 }
 
-function TripPass({ booking, onCancel }) {
-  const { hotel, room, search, price, reference, paymentMode } = booking;
+function TripPass({ booking, onCancel, onReview }) {
+  const { hotel, room, search, price, reference } = booking;
   const upcoming = isUpcoming(booking);
+  const [tone, label] = STATUS_BADGE[booking.status] ?? (upcoming ? ['success', 'Upcoming'] : ['neutral', 'Past']);
   return (
     <article className="card trip-pass">
       <Link to={`/hotels/${hotel.slug}`} className="trip-pass-photo" aria-label={`View ${hotel.name}`}>
-        <img src={hotel.images[0]} alt={`${hotel.name} in ${hotel.location.city}`} loading="lazy" />
-        <Badge tone={upcoming ? 'success' : 'neutral'}>{upcoming ? 'Upcoming' : 'Past'}</Badge>
-        <span className="trip-pass-price">{formatCurrency(price.total)} · {paymentMode === 'later' ? 'Pay at property' : 'Paid'}</span>
+        <img src={hotel.images?.[0] ?? room.image} alt={`${hotel.name} in ${hotel.location.city}`} loading="lazy" />
+        <Badge tone={tone}>{label}</Badge>
+        <span className="trip-pass-price">{formatCurrency(price.total)} · {paymentLabel(booking)}</span>
       </Link>
       <div className="trip-pass-body">
         <div className="trip-dates" aria-label={`${formatDate(search.checkIn)} to ${formatDate(search.checkOut)}`}>
@@ -50,31 +66,102 @@ function TripPass({ booking, onCancel }) {
         <div className="trip-facts">
           <span className="fact-pill"><Users size={13} aria-hidden="true" />{guestsLabel(search.guests, search.rooms)}</span>
           <span className="fact-pill"><BedDouble size={13} aria-hidden="true" />{room.name} · {room.bed} · {room.size} m²</span>
-          <span className="fact-pill"><Clock3 size={13} aria-hidden="true" />In {hotel.policies.checkIn.replace(/^From\s+/i, '')} · Out {hotel.policies.checkOut.replace(/^Until\s+/i, '')}</span>
+          <span className="fact-pill"><Clock3 size={13} aria-hidden="true" />In {shortPolicyTime(hotel.policies.checkIn)} · Out {shortPolicyTime(hotel.policies.checkOut)}</span>
         </div>
         <div className="trip-foot">
           <Link to={`/confirmation/${reference}`} className="btn btn-primary">Details<ArrowRight size={14} aria-hidden="true" /></Link>
           <button type="button" className="pill-btn" onClick={() => downloadCalendarFile(booking)}><CalendarPlus size={14} aria-hidden="true" />Calendar</button>
           <Link to={`/hotels/${hotel.slug}`} className="pill-btn"><RotateCcw size={14} aria-hidden="true" />Book again</Link>
-          {upcoming ? (
+          {booking.canReview ? (
+            <button type="button" className="pill-btn" onClick={() => onReview(booking)}>
+              <Star size={14} aria-hidden="true" />Write a review
+            </button>
+          ) : booking.hasReview ? (
+            <span className="pill-btn" aria-label="Stay reviewed" style={{ opacity: 0.75, cursor: 'default' }}>
+              <CheckCircle2 size={14} aria-hidden="true" />Reviewed
+            </span>
+          ) : null}
+          {canCancel(booking) ? (
             <button type="button" className="pill-btn danger" onClick={() => onCancel(booking)}><XCircle size={14} aria-hidden="true" />Cancel booking</button>
           ) : null}
         </div>
+        {booking.hasReview && booking.review ? (
+          <div
+            style={{
+              marginTop: 10,
+              padding: '10px 12px',
+              borderRadius: 10,
+              background: 'var(--surface-alt, #f4f7f5)',
+              fontSize: 13,
+              display: 'grid',
+              gap: 6,
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+              <strong>Your review · {Number(booking.review.rating).toFixed(1)} ★</strong>
+              <span className="muted-sm">{booking.review.title}</span>
+            </div>
+            <p style={{ margin: 0 }}>{booking.review.feedback}</p>
+            {booking.review.replyText ? (
+              <div
+                style={{
+                  marginTop: 4,
+                  padding: '8px 10px',
+                  borderRadius: 8,
+                  background: '#ffffff',
+                  border: '1px solid var(--line, #e2e8e4)',
+                  fontSize: 12,
+                }}
+              >
+                <strong style={{ display: 'block', marginBottom: 2 }}>Property response</strong>
+                <span>{booking.review.replyText}</span>
+              </div>
+            ) : null}
+          </div>
+        ) : null}
       </div>
     </article>
   );
 }
 
 export default function MyTripsPage() {
-  const { bookings, cancelBooking } = useTrips();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const { bookings, cancelBooking, loading, error, reload } = useTrips();
+  const { refresh: refreshCatalogue } = useCatalogue();
   const [filter, setFilter] = useState(() => (bookings.length > 0 && !bookings.some(isUpcoming) ? 'all' : 'upcoming'));
   const [bookingToCancel, setBookingToCancel] = useState(null);
-  const closeCancel = useCallback(() => setBookingToCancel(null), []);
+  const [bookingToReview, setBookingToReview] = useState(null);
+  const [cancelling, setCancelling] = useState(false);
+  const [cancelError, setCancelError] = useState('');
+  const closeCancel = useCallback(() => { setBookingToCancel(null); setCancelError(''); }, []);
 
-  const confirmCancellation = () => {
-    if (!bookingToCancel) return;
-    cancelBooking(bookingToCancel.reference);
-    setBookingToCancel(null);
+  // Support QR code deep link (?reviewProperty=<propertyId>) by opening the matching reviewable stay.
+  useEffect(() => {
+    const targetProperty = searchParams.get('reviewProperty');
+    if (!targetProperty || bookings.length === 0) return;
+    const match = bookings.find(
+      (b) => b.canReview && (b.hotel?.id === targetProperty || b.propertyId === targetProperty),
+    );
+    if (match) {
+      setBookingToReview(match);
+      const next = new URLSearchParams(searchParams);
+      next.delete('reviewProperty');
+      setSearchParams(next, { replace: true });
+    }
+  }, [bookings, searchParams, setSearchParams]);
+
+  const confirmCancellation = async () => {
+    if (!bookingToCancel || cancelling) return;
+    setCancelling(true);
+    setCancelError('');
+    try {
+      await cancelBooking(bookingToCancel.reference);
+      setBookingToCancel(null);
+    } catch (problem) {
+      setCancelError(problem.message);
+    } finally {
+      setCancelling(false);
+    }
   };
 
   const counts = {
@@ -112,7 +199,16 @@ export default function MyTripsPage() {
         ) : null}
       </div>
 
-      {bookings.length > 0 ? (
+      {error && (
+        <div className="card acct-empty" role="alert">
+          <p className="muted-sm">We couldn’t load your trips. {error}</p>
+          <button type="button" className="btn btn-outline btn-block" onClick={reload}>Try again</button>
+        </div>
+      )}
+
+      {loading && bookings.length === 0 ? (
+        <div className="card acct-empty" role="status"><p className="muted-sm">Loading your trips…</p></div>
+      ) : error && bookings.length === 0 ? null : bookings.length > 0 ? (
         <>
           <div className="stat-row">
             <div className="card stat"><p className="stat-v">{counts.upcoming}</p><p className="stat-k">Upcoming</p></div>
@@ -124,7 +220,7 @@ export default function MyTripsPage() {
             <div className="rail-grid">
               {visible.map((b, i) => (
                 <div key={b.reference} style={{ animationDelay: `${i * 60}ms` }}>
-                  <TripPass booking={b} onCancel={setBookingToCancel} />
+                  <TripPass booking={b} onCancel={setBookingToCancel} onReview={setBookingToReview} />
                 </div>
               ))}
             </div>
@@ -152,11 +248,24 @@ export default function MyTripsPage() {
       {bookingToCancel ? (
         <Modal title="Cancel booking?" onClose={closeCancel}>
           <p className="modal-text">Are you sure you want to cancel your stay at {bookingToCancel.hotel.name}? This action cannot be undone.</p>
+          {cancelError && <p className="field-error" role="alert">{cancelError}</p>}
           <div className="modal-actions">
-            <button type="button" className="btn btn-outline" onClick={closeCancel}>Keep booking</button>
-            <button type="button" className="btn btn-danger" onClick={confirmCancellation}>Cancel booking</button>
+            <button type="button" className="btn btn-outline" onClick={closeCancel} disabled={cancelling}>Keep booking</button>
+            <button type="button" className="btn btn-danger" onClick={confirmCancellation} disabled={cancelling} aria-busy={cancelling}>
+              {cancelling ? 'Cancelling…' : 'Cancel booking'}
+            </button>
           </div>
         </Modal>
+      ) : null}
+      {bookingToReview ? (
+        <ReviewBookingModal
+          booking={bookingToReview}
+          onClose={() => setBookingToReview(null)}
+          onSubmitted={async () => {
+            await reload();
+            refreshCatalogue();
+          }}
+        />
       ) : null}
     </div>
   );

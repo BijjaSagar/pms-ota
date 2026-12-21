@@ -1,0 +1,283 @@
+// Partner Hub > Action Center. Tasks are derived live for the property last opened:
+//   - listing gaps from GET /partner/properties/:id/information/content-score (checks with a `task`)
+//   - today's operations from GET /partner/properties/:id/bookings (arrivals, departures, pending payment)
+// Refresh re-reads both; nothing is marked done unless the data says so.
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import {
+  AlertCircle, ArrowUpRight, CalendarCheck, ChevronDown, Clock3, RefreshCw, ShieldCheck,
+} from 'lucide-react';
+import { ACTION_FAQS } from '../../lib/data/actionCenter.js';
+import { getContentScore } from '../../lib/api/properties.js';
+import { listPropertyBookings } from '../../lib/api/bookings.js';
+import {
+  CURRENT_PROPERTY, PARTNER_PATHS, currentPropertyId, propertyDetailsPath, propertyInformationSectionPath,
+} from './paths.js';
+import '../../styles/partner-action-center.css';
+import '../../styles/partner.css';
+
+const plural = (count, word) => `${count} ${word}${count === 1 ? '' : 's'}`;
+
+/** Bigger content-score gaps first. */
+const priorityFor = (missing) => (missing >= 3 ? 'High' : missing >= 1.5 ? 'Medium' : 'Low');
+const PRIORITY_ORDER = { High: 0, Medium: 1, Low: 2 };
+
+function contentTasks(score, propertyId) {
+  return (score?.areas ?? []).flatMap((area) => (area.checks ?? [])
+    .filter((check) => check.task && check.earned < check.points)
+    .map((check) => {
+      const missing = Math.round((check.points - check.earned) * 10) / 10;
+      return {
+        id: `content-${area.id}-${check.id}`,
+        title: check.label,
+        description: `${check.task} (+${missing} content score point${missing === 1 ? '' : 's'})`,
+        priority: priorityFor(missing),
+        actionLabel: `Open ${area.label}`,
+        to: propertyInformationSectionPath(propertyId, area.sectionId),
+      };
+    }))
+    .sort((a, b) => PRIORITY_ORDER[a.priority] - PRIORITY_ORDER[b.priority]);
+}
+
+function bookingTasks(data, propertyId) {
+  const stats = data?.stats;
+  if (!stats) return [];
+  const pending = (data.bookings ?? []).filter((b) => b.status === 'Pending').length;
+  const tasks = [];
+  if (stats.arrivalsToday > 0) {
+    tasks.push({
+      id: 'arrivals-today',
+      title: `Check in ${plural(stats.arrivalsToday, 'arrival')} due today`,
+      description: 'Guests arriving today are not checked in yet.',
+      priority: 'High',
+      actionLabel: 'View check-ins',
+      to: propertyDetailsPath(propertyId, 'check-ins'),
+    });
+  }
+  if (stats.departuresToday > 0) {
+    tasks.push({
+      id: 'departures-today',
+      title: `Check out ${plural(stats.departuresToday, 'guest')} leaving today`,
+      description: 'Checked-in guests are due to leave today.',
+      priority: 'Medium',
+      actionLabel: 'View check-outs',
+      to: propertyDetailsPath(propertyId, 'check-outs'),
+    });
+  }
+  if (pending > 0) {
+    tasks.push({
+      id: 'pending-payment',
+      title: `${plural(pending, 'booking')} awaiting payment`,
+      description: 'These bookings are not confirmed until the guest’s payment goes through.',
+      priority: 'Low',
+      actionLabel: 'View bookings',
+      to: propertyDetailsPath(propertyId, 'bookings'),
+    });
+  }
+  return tasks;
+}
+
+export function ActionCenter() {
+  const navigate = useNavigate();
+  const propertyId = currentPropertyId();
+  const hasProperty = Boolean(propertyId) && propertyId !== CURRENT_PROPERTY;
+  const [score, setScore] = useState(null);
+  const [bookings, setBookings] = useState(null);
+  const [loading, setLoading] = useState(hasProperty);
+  const [errors, setErrors] = useState({ score: '', bookings: '' });
+  const [refreshedAt, setRefreshedAt] = useState(null);
+  const [openCategories, setOpenCategories] = useState({ 'listing-quality': true, operations: true });
+  const [openFaqs, setOpenFaqs] = useState({ 'how-works': true });
+  const requestRef = useRef({ id: 0, controller: null });
+
+  const load = useCallback(async () => {
+    if (!hasProperty) return;
+    requestRef.current.controller?.abort();
+    const controller = new AbortController();
+    const id = requestRef.current.id + 1;
+    requestRef.current = { id, controller };
+    const stale = () => controller.signal.aborted || requestRef.current.id !== id;
+    setLoading(true);
+    const [scoreResult, bookingsResult] = await Promise.allSettled([
+      getContentScore(propertyId),
+      listPropertyBookings(propertyId, { signal: controller.signal }),
+    ]);
+    if (stale()) return;
+    const message = (result, fallback) => (result.status === 'rejected' ? result.reason?.message || fallback : '');
+    if (scoreResult.status === 'fulfilled') setScore(scoreResult.value);
+    if (bookingsResult.status === 'fulfilled') setBookings(bookingsResult.value);
+    setErrors({
+      score: message(scoreResult, 'Could not load your content score.'),
+      bookings: message(bookingsResult, 'Could not load today’s bookings.'),
+    });
+    setRefreshedAt(new Date());
+    setLoading(false);
+  }, [hasProperty, propertyId]);
+
+  useEffect(() => {
+    load();
+    const current = requestRef;
+    return () => current.current.controller?.abort();
+  }, [load]);
+
+  const categories = useMemo(() => [
+    {
+      id: 'listing-quality',
+      title: 'Improve listing quality',
+      summary: score ? `Content score ${score.total} / 100 (${score.level}).` : 'Complete the details guests look for.',
+      Icon: ShieldCheck,
+      tasks: contentTasks(score, propertyId),
+      error: errors.score,
+      empty: 'Your listing content is complete. Nothing to do here.',
+    },
+    {
+      id: 'operations',
+      title: 'Today’s bookings',
+      summary: bookings?.stats ? `Hotel date ${bookings.stats.today}.` : 'Arrivals, departures and unpaid bookings.',
+      Icon: CalendarCheck,
+      tasks: bookingTasks(bookings, propertyId),
+      error: errors.bookings,
+      empty: 'No arrivals, departures or unpaid bookings need attention today.',
+    },
+  ], [score, bookings, errors, propertyId]);
+
+  const allTasks = categories.flatMap((c) => c.tasks);
+  const highPriorityCount = allTasks.filter((t) => t.priority === 'High').length;
+  const firstLoad = loading && !refreshedAt;
+
+  const toggleCategory = (id) => setOpenCategories((current) => ({ ...current, [id]: !current[id] }));
+  const toggleFaq = (id) => setOpenFaqs((current) => ({ ...current, [id]: !current[id] }));
+
+  return (
+    <div className="ac-page">
+      <header className="ac-head">
+        <div>
+          <h1 className="ac-title">Action Center</h1>
+          <p className="ac-sub">Things to do for your property, worked out from your live listing and booking data.</p>
+        </div>
+        <button type="button" className="ac-refresh" onClick={load} disabled={!hasProperty || loading}>
+          <RefreshCw size={15} aria-hidden="true" />
+          {loading ? 'Refreshing…' : 'Refresh'}
+        </button>
+      </header>
+
+      {!hasProperty ? (
+        <div className="pi-notice is-info" role="status">
+          <AlertCircle size={16} aria-hidden="true" />
+          <span>Open one of your properties first to see its actions. <Link to={PARTNER_PATHS.properties}>Your properties</Link></span>
+        </div>
+      ) : (
+        <section className="ac-summary" aria-label="Action Center summary">
+          <div className="ac-summary-item">
+            <span className="ac-summary-label">Actions needed</span>
+            <strong>{firstLoad ? '–' : allTasks.length}</strong>
+          </div>
+          <div className="ac-summary-item">
+            <span className="ac-summary-label">High priority</span>
+            <strong>{firstLoad ? '–' : highPriorityCount}</strong>
+          </div>
+          <div className="ac-summary-item ac-summary-time" aria-live="polite">
+            <Clock3 size={15} aria-hidden="true" />
+            <span>{refreshedAt ? `Checked ${refreshedAt.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}` : 'Checking…'}</span>
+          </div>
+        </section>
+      )}
+
+      <div className="ac-layout">
+        {hasProperty ? (
+          <section className="ac-board" aria-label="Recommended actions" aria-busy={loading}>
+            {categories.map((category) => {
+              const { Icon } = category;
+              const open = openCategories[category.id];
+              const contentId = `ac-category-${category.id}`;
+              return (
+                <article className={`ac-category ${open ? 'is-open' : ''}`} key={category.id}>
+                  <button type="button" className="ac-category-head"
+                    aria-expanded={open} aria-controls={contentId}
+                    onClick={() => toggleCategory(category.id)}>
+                    <span className="ac-category-icon"><Icon size={19} aria-hidden="true" /></span>
+                    <span className="ac-category-copy">
+                      <strong>{category.title}</strong>
+                      <small>{category.summary}</small>
+                    </span>
+                    <span className="ac-count">{firstLoad ? '…' : plural(category.tasks.length, 'task')}</span>
+                    <ChevronDown size={18} aria-hidden="true" className={`ac-chevron ${open ? 'is-open' : ''}`} />
+                  </button>
+
+                  {open ? (
+                    <div className="ac-task-list" id={contentId}>
+                      {category.error ? (
+                        <div className="pi-notice is-error" role="alert">
+                          <AlertCircle size={16} aria-hidden="true" /><span>{category.error}</span>
+                        </div>
+                      ) : null}
+                      {firstLoad ? <p className="ac-sub" role="status">Loading…</p> : null}
+                      {!firstLoad && !category.error && category.tasks.length === 0 ? (
+                        <p className="ac-sub">{category.empty}</p>
+                      ) : null}
+                      {category.tasks.map((task) => (
+                        <div className="ac-task" key={task.id}>
+                          <div className="ac-task-top">
+                            <span className="ac-task-icon"><ArrowUpRight size={18} aria-hidden="true" /></span>
+                            <span className={`ac-chip ac-priority ${task.priority.toLowerCase()}`}>{task.priority} priority</span>
+                          </div>
+                          <h3>{task.title}</h3>
+                          <p>{task.description}</p>
+                          <div className="ac-task-foot">
+                            <button type="button" className="ac-action" onClick={() => navigate(task.to)}>
+                              {task.actionLabel}
+                              <ArrowUpRight size={15} aria-hidden="true" />
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  ) : null}
+                </article>
+              );
+            })}
+          </section>
+        ) : <div />}
+
+        <aside className="ac-rail" aria-label="Action Center information">
+          <div className="ac-info-card">
+            <div className="ac-info-head">
+              <span>Actions needed</span>
+              <strong>{hasProperty && !firstLoad ? allTasks.length : '–'}</strong>
+            </div>
+            <div className="ac-info-body">
+              <h2>Action Center information</h2>
+              <p className="ac-info-lead">Short answers to help you use the Action Center.</p>
+
+              <div className="ac-faq">
+                {ACTION_FAQS.map((faq) => {
+                  const open = Boolean(openFaqs[faq.id]);
+                  const contentId = `ac-faq-${faq.id}`;
+                  return (
+                    <div className={`ac-faq-item ${open ? 'is-open' : ''}`} key={faq.id}>
+                      <button type="button" className="ac-faq-q"
+                        aria-expanded={open} aria-controls={contentId}
+                        onClick={() => toggleFaq(faq.id)}>
+                        <span>{faq.question}</span>
+                        <ChevronDown size={16} aria-hidden="true" className={`ac-chevron ${open ? 'is-open' : ''}`} />
+                      </button>
+                      {open ? (
+                        <div className="ac-faq-a" id={contentId}>
+                          {faq.paragraphs.map((paragraph) => <p key={paragraph}>{paragraph}</p>)}
+                          {faq.points.length ? (
+                            <ul>{faq.points.map((point) => <li key={point}>{point}</li>)}</ul>
+                          ) : null}
+                          {faq.note ? <p className="ac-faq-note">{faq.note}</p> : null}
+                        </div>
+                      ) : null}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        </aside>
+      </div>
+    </div>
+  );
+}

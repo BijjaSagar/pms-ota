@@ -10,6 +10,10 @@ function createBooking({
   addons,
   earlyCheckIn,
   lateCheckOut,
+  addBreakfast,
+  tripSecure,
+  redeemRewards,
+  termsAccepted,
   couponCode,
   paymentMode
 }) {
@@ -26,6 +30,10 @@ function createBooking({
     addons,
     earlyCheckIn,
     lateCheckOut,
+    addBreakfast: Boolean(addBreakfast),
+    tripSecure: Boolean(tripSecure),
+    redeemRewards: Number(redeemRewards) || 0,
+    termsAccepted: termsAccepted !== false,
     couponCode,
     paymentMode
   };

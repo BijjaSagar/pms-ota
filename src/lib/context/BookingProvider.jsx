@@ -1,11 +1,13 @@
 // Ported from pms-ota/src/context/BookingProvider.tsx (types removed, logic unchanged).
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { defaultSearch } from "../utils/date";
+import { defaultSearch, sanitizeSearch } from "../utils/date";
 import {
   BookingContext,
   emptyCheckout,
   emptyGuest
 } from "./booking-context";
+import { TRAVELLER_SIGNED_OUT } from "./auth-events.js";
+import { useAuth } from "./useAuth.js";
 const STORAGE_KEY = "triponx.booking.v1";
 function createInitialState() {
   const fallback = {
@@ -14,7 +16,9 @@ function createInitialState() {
     selectedRoom: null,
     guest: emptyGuest,
     checkout: emptyCheckout,
-    confirmation: null
+    confirmation: null,
+    // The traveller account these guest details belong to: they are dropped when another account signs in.
+    ownerId: null
   };
   if (typeof window === "undefined") return fallback;
   try {
@@ -22,7 +26,7 @@ function createInitialState() {
     if (!raw) return fallback;
     const parsed = JSON.parse(raw);
     return {
-      search: { ...fallback.search, ...parsed.search ?? {} },
+      search: sanitizeSearch(parsed.search ?? {}, fallback.search),
       selectedHotel: parsed.selectedHotel ?? null,
       selectedRoom: parsed.selectedRoom ?? null,
       guest: {
@@ -35,7 +39,8 @@ function createInitialState() {
         ...parsed.checkout ?? {},
         addons: parsed.checkout?.addons ?? []
       },
-      confirmation: parsed.confirmation ?? null
+      confirmation: parsed.confirmation ?? null,
+      ownerId: typeof parsed.ownerId === "string" ? parsed.ownerId : null
     };
   } catch {
     return fallback;
@@ -43,6 +48,20 @@ function createInitialState() {
 }
 function BookingProvider({ children }) {
   const [state, setState] = useState(createInitialState);
+  const { travellerId } = useAuth();
+  // Guest details (PII) belong to one traveller account. When an account signs in, keep them only if they are
+  // that account's; details from another account (or with no owner recorded) are cleared.
+  useEffect(() => {
+    if (!travellerId) return;
+    setState((current) => {
+      if (current.ownerId === travellerId) return current;
+      const hasPersonalData = Boolean(current.guest?.firstName || current.guest?.email || current.guest?.phone || current.confirmation);
+      if (current.ownerId || hasPersonalData) {
+        return { ...current, selectedHotel: null, selectedRoom: null, guest: emptyGuest, checkout: emptyCheckout, confirmation: null, ownerId: travellerId };
+      }
+      return { ...current, ownerId: travellerId };
+    });
+  }, [travellerId]);
   useEffect(() => {
     try {
       window.sessionStorage.setItem(STORAGE_KEY, JSON.stringify(state));
@@ -79,9 +98,16 @@ function BookingProvider({ children }) {
       selectedRoom: null,
       guest: emptyGuest,
       checkout: emptyCheckout,
-      confirmation: null
+      confirmation: null,
+      ownerId: null
     }));
   }, []);
+  // Traveller signed out (here, in another tab, or the session ended): drop their guest details,
+  // checkout and confirmation so the next person on this browser doesn't see them. The search stays.
+  useEffect(() => {
+    window.addEventListener(TRAVELLER_SIGNED_OUT, resetBooking);
+    return () => window.removeEventListener(TRAVELLER_SIGNED_OUT, resetBooking);
+  }, [resetBooking]);
   const value = useMemo(
     () => ({
       ...state,

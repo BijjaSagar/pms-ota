@@ -18,8 +18,13 @@ const emptyCheckout = {
   addons: [],
   earlyCheckIn: false,
   lateCheckOut: false,
+  addBreakfast: false,
+  tripSecure: false,
+  redeemRewards: 0,
+  termsAccepted: false,
   couponCode: "",
-  paymentMode: "now"
+  paymentMode: "now",
+  serverPrice: null
 };
 const BookingContext = createContext(null);
 export {

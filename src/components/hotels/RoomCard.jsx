@@ -12,7 +12,6 @@ export function RoomCard({ room, nights, selected, onSelect }) {
     <div className={`room-card ${selected ? 'is-active' : ''}`}>
       <div className="room-thumb photo has-img">
         <img className="photo-img" src={room.image} alt={room.name} loading="lazy" decoding="async" />
-        {room.remaining <= 2 && <span className="hd-left">Only {room.remaining} left</span>}
       </div>
       <div className="room-body">
         <h3 className="h-room">{room.name}</h3>
