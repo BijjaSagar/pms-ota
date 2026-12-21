@@ -5,7 +5,7 @@
 .lc {
   --lc-ivory: #F8F4EC; --lc-paper: #FFFDF9; --lc-ink: #1C2B2D; --lc-ink-2: #4A5A5C; --lc-muted: #6E7B7C; --lc-line: #E8E0D2;
   --lc-gold: #B08D57; --lc-gold-deep: #8A6A38; --lc-wash: #F3EADB; --lc-good: #1F7A4D; --lc-bad: #B3261E;
-  --lc-serif: 'Cormorant Garamond', Georgia, 'Times New Roman', serif; --lc-ease: cubic-bezier(.2, .7, .2, 1);
+  --lc-serif: var(--font-display); --lc-ease: cubic-bezier(.2, .7, .2, 1);
   --lc-gutter: clamp(14px, 2.6vw, 40px);
   width: 100%; max-width: 1320px; margin: 0 auto; padding: 0 var(--lc-gutter) 60px; color: var(--lc-ink); min-width: 0;
 }
@@ -48,7 +48,7 @@ body:has(.lc) .site-header:not(.is-overlay)::before {
 /* sections */
 .lc-sec { padding: clamp(16px, 2.2vw, 26px); border: 1px solid var(--lc-line); border-radius: 26px; background: var(--lc-paper); scroll-margin-top: 100px; }
 .lc-sec-head { display: flex; align-items: flex-start; gap: 14px; margin-bottom: 16px; }
-.lc-no { flex: 0 0 auto; min-width: 34px; font-family: var(--lc-serif); font-size: 30px; font-weight: 600; line-height: 1; color: var(--lc-gold); }
+.lc-no { flex: 0 0 auto; min-width: 34px; font-family: var(--font); font-size: 20px; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1.1; color: var(--lc-gold); }
 .lc-sec-head > div { flex: 1; min-width: 0; }
 .lc-sec-head h2 { margin: 0; font-family: var(--lc-serif); font-size: clamp(24px, 2.4vw, 30px); font-weight: 600; line-height: 1.05; }
 .lc-sec-head p { margin: 4px 0 0; font-size: 13px; line-height: 1.5; color: var(--lc-muted); }
@@ -155,7 +155,7 @@ body:has(.lc) .site-header:not(.is-overlay)::before {
   background: #fff; color: inherit; text-align: left; cursor: pointer; transition: border-color .2s, background .2s;
 }
 .lc-pay button svg { color: var(--lc-gold-deep); }
-.lc-pay button strong { font-family: var(--lc-serif); font-size: 22px; font-weight: 600; line-height: 1.1; }
+.lc-pay button strong { font-family: var(--font); font-size: 16px; font-weight: 800; line-height: 1.2; }
 .lc-pay button small { font-size: 12.5px; line-height: 1.45; color: var(--lc-muted); }
 .lc-pay button.is-on { border-color: var(--lc-gold); background: #FFF8EA; }
 .lc-pay-tag { position: absolute; right: 14px; top: 14px; padding: 3px 9px; border-radius: 999px; background: var(--lc-ivory); font-size: 10.5px; font-weight: 800; color: var(--lc-gold-deep); }
@@ -177,7 +177,7 @@ body:has(.lc) .site-header:not(.is-overlay)::before {
 .lc-dates > div { display: grid; gap: 1px; min-width: 0; }
 .lc-dates > div:last-child { text-align: right; }
 .lc-dates small { font-size: 10.5px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; color: var(--lc-muted); }
-.lc-dates b { font-family: var(--lc-serif); font-size: 24px; font-weight: 600; line-height: 1.05; font-variant-numeric: lining-nums; }
+.lc-dates b { font-family: var(--font); font-size: 18px; font-weight: 800; line-height: 1.15; font-variant-numeric: tabular-nums; }
 .lc-dates em { font-size: 12px; font-style: normal; color: var(--lc-ink-2); }
 .lc-nights { display: grid; justify-items: center; gap: 2px; font-size: 11px; font-weight: 800; color: var(--lc-gold-deep); white-space: nowrap; }
 .lc-pass-who { display: flex; align-items: center; gap: 7px; margin: 0; font-size: 13px; color: var(--lc-ink-2); }
@@ -193,7 +193,7 @@ body:has(.lc) .site-header:not(.is-overlay)::before {
 .lc .breakdown .good { color: var(--lc-good); }
 .lc .breakdown-total { align-items: baseline; margin-top: 4px; padding-top: 12px; border-top: 1px solid var(--lc-line); }
 .lc .breakdown-total span:first-child { font-size: 14px; font-weight: 800; color: var(--lc-ink); }
-.lc .breakdown-total .price-lg { font-family: var(--lc-serif); font-size: 34px; font-weight: 600; line-height: 1; color: var(--lc-ink); font-variant-numeric: lining-nums; }
+.lc .breakdown-total .price-lg { font-family: var(--font); font-size: 28px; font-weight: 800; line-height: 1; letter-spacing: -.025em; color: var(--lc-ink); font-variant-numeric: tabular-nums; }
 .lc .pay-note { margin: 0; font-size: 12px; color: var(--lc-good); font-weight: 700; }
 .lc-coupon { display: flex; gap: 8px; }
 .lc-coupon input { flex: 1; min-width: 0; height: 44px; padding: 0 14px; border: 1.5px dashed #D9CBB2; border-radius: 14px; background: #fff; font-size: 14px; letter-spacing: .06em; text-transform: uppercase; outline: none; }
@@ -235,7 +235,7 @@ body:has(.lc) .site-header:not(.is-overlay)::before {
   }
   .lc-bar-sum { display: grid; flex: 1; min-width: 0; padding: 0; border: 0; background: none; color: inherit; text-align: left; cursor: pointer; }
   .lc-bar-sum small { font-size: 11px; color: var(--lc-muted); }
-  .lc-bar-sum b { font-family: var(--lc-serif); font-size: 26px; font-weight: 600; line-height: 1.05; font-variant-numeric: lining-nums; }
+  .lc-bar-sum b { font-family: var(--font); font-size: 21px; font-weight: 800; line-height: 1.05; font-variant-numeric: tabular-nums; }
   .lc-bar-sum em { font-size: 11.5px; font-style: normal; font-weight: 800; color: var(--lc-gold-deep); text-decoration: underline; text-underline-offset: 3px; }
   .lc-bar .lc-cta { flex: 0 0 auto; width: auto; min-width: 150px; min-height: 50px; }
 }

@@ -9,6 +9,7 @@ import { AmenityIcon } from '../components/hotels/AmenityIcon.jsx';
 import { Gallery } from '../components/hotels/Gallery.jsx';
 import { ReviewList } from '../components/hotels/ReviewList.jsx';
 import { RoomCard } from '../components/hotels/RoomCard.jsx';
+import { SearchBar } from '../components/hotels/SearchBar.jsx';
 import { Stars } from '../components/ui/Badge.jsx';
 import { useAuth } from '../lib/context/useAuth.js';
 import { useBooking } from '../lib/context/useBooking.js';
@@ -16,7 +17,7 @@ import { useWishlist } from '../lib/context/useWishlist.js';
 import { useCatalogue } from '../lib/context/useCatalogue.js';
 import { recordHotelVisit } from '../lib/api/analytics.js';
 import { AuthLoading } from '../components/auth/RequireAuth.jsx';
-import { formatDate, nightsBetween } from '../lib/utils/date.js';
+import { formatDate, formatPolicyTime, nightsBetween } from '../lib/utils/date.js';
 import { calculatePrice, formatCurrency, TAX_RATE } from '../lib/utils/pricing.js';
 import { PortalModal } from '../components/profile/PortalModal.jsx';
 import NotFoundPage from './NotFoundPage.jsx';
@@ -136,8 +137,8 @@ export default function HotelDetailsPage() {
   };
 
   const facts = [
-    ['Check-in', policies.checkIn],
-    ['Check-out', policies.checkOut],
+    ['Check-in', formatPolicyTime(policies.checkIn)],
+    ['Check-out', formatPolicyTime(policies.checkOut)],
     ['Guest rating', hasReviews ? `${hotel.rating.toFixed(1)} / 5` : 'New · no reviews yet'],
     ['Location', hotel.distance],
   ].filter(([, value]) => value);
@@ -146,6 +147,36 @@ export default function HotelDetailsPage() {
 
   const designSwitch = <DesignSwitch value={design} onChange={setDesign} />;
 
+  const propertyLabel = `${hotel.name}${hotel.location?.city ? `, ${hotel.location.city}` : ''}`;
+  const staySearchInitial = { ...search, destination: propertyLabel };
+  const handleStaySearch = (next) => {
+    const dest = String(next.destination ?? '').trim();
+    const norm = dest.toLowerCase();
+    const sameProperty = !norm || norm === propertyLabel.toLowerCase() || norm === hotel.name.toLowerCase();
+    updateSearch({
+      ...next,
+      destination: sameProperty ? (search.destination || hotel.location?.city || '') : dest,
+    });
+    if (sameProperty) return;
+    const directHotel = hotels.find((h) => {
+      const label = `${h.name}${h.location?.city ? `, ${h.location.city}` : ''}`.toLowerCase();
+      return label === norm || h.name.toLowerCase() === norm;
+    });
+    if (directHotel) {
+      navigate(`/hotels/${directHotel.slug}`);
+      return;
+    }
+    const params = new URLSearchParams({
+      destination: dest,
+      checkIn: next.checkIn,
+      checkOut: next.checkOut,
+      adults: String(next.adults),
+      kids: String(next.kids),
+      rooms: String(next.rooms),
+    });
+    navigate(`/hotels?${params.toString()}`);
+  };
+
   if (design === 'luxe') {
     // Up to three other stays in the same city.
     const similar = hotels
@@ -153,7 +184,9 @@ export default function HotelDetailsPage() {
       .slice(0, 3);
     return (
       <LuxeStay
-        hotel={hotel} search={search} updateSearch={updateSearch} activeRoom={activeRoom} price={price}
+        hotel={hotel} search={search} updateSearch={updateSearch}
+        staySearchInitial={staySearchInitial} onStaySearch={handleStaySearch}
+        activeRoom={activeRoom} price={price}
         nights={nights} nightsText={nightsText} saved={saved} onToggleSave={() => toggleWishlist(hotel.id)}
         onShare={handleShare} shared={shared} closedForBookings={closedForBookings} guestsOverCapacity={guestsOverCapacity}
         onChooseRoom={(room) => selectRoom(hotel, room)} onReserve={handleReserve} designSwitch={designSwitch} similar={similar}
@@ -164,6 +197,17 @@ export default function HotelDetailsPage() {
   return (
     <div className="container stay-wrap">
       <div className="design-switch-row hd-design-switch">{designSwitch}</div>
+      <div className="mb-20">
+        <SearchBar
+          key={`${hotel.slug}-${search.checkIn}-${search.checkOut}-${search.adults}-${search.kids}-${search.rooms}`}
+          initial={staySearchInitial}
+          onSearch={handleStaySearch}
+          variant="compact"
+          destinationLabel="City, area or property"
+          destinationPlaceholder="City, area or property"
+          submitLabel="Search"
+        />
+      </div>
       <div className="section-head">
         <div>
           <div className="row-gap-8 wrap mb-12">
@@ -196,7 +240,9 @@ export default function HotelDetailsPage() {
           <section>
             <h2 className="h2-sm mb-12">About this stay</h2>
             <p className="about mb-12"><strong>{hotel.tagline}.</strong> {hotel.description}</p>
-            <p className="about hd-story">{hotel.story}</p>
+            {String(hotel.story ?? '').split(/\r?\n+/).map((p) => p.trim()).filter(Boolean).map((p, i) => (
+              <p key={i} className="about hd-story mb-12">{p}</p>
+            ))}
           </section>
 
           {hotel.highlights.length > 0 && (

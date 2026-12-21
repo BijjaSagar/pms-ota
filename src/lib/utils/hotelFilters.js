@@ -5,6 +5,7 @@
 // Groups: within star category and property type a stay may match ANY ticked option; every other
 // ticked option must ALL hold (e.g. Free WiFi AND Parking).
 import { hotelToday } from './offers.js';
+import { parsePolicyHour } from './date.js';
 
 export const EMPTY_FILTERS = {
   minPrice: null, // null = no limit
@@ -20,13 +21,8 @@ export const EMPTY_FILTERS = {
 
 // ---------- reading a stay ----------
 
-/** "From 09:30" / "Until 00:00" -> hours as a number (00:00 check-out = midnight = 24). */
-const hoursOf = (text, { midnightIs24 = false } = {}) => {
-  const m = /(\d{1,2}):(\d{2})/.exec(String(text ?? ''));
-  if (!m) return null;
-  const h = Number(m[1]) + Number(m[2]) / 60;
-  return midnightIs24 && h === 0 ? 24 : h;
-};
+/** "From 9:30 AM" / "From 09:30" / "Until 12:00 AM" -> hours as a number (midnight check-out = 24). */
+const hoursOf = parsePolicyHour;
 
 const hasLiveOffer = (hotel) => {
   const today = hotelToday();

@@ -1,4 +1,5 @@
 // Ported from pms-ota/src/utils/calendar.ts (types removed).
+import { formatPolicyTime } from "./date.js";
 // RFC 5545 TEXT: escape backslash, semicolon and comma; every kind of line break becomes a literal \n.
 function escapeIcs(value) {
   return String(value ?? "").replace(/([\\;,])/g, "\\$1").replace(/\r\n|\r|\n/g, "\\n");
@@ -20,7 +21,7 @@ function buildCalendarFile(booking) {
     `SUMMARY:${escapeIcs(`${booking?.hotel?.name ?? ""} — ${booking?.room?.name ?? ""}`)}`,
     `LOCATION:${escapeIcs(booking?.hotel?.address)}`,
     `DESCRIPTION:${escapeIcs(
-      `Booking reference ${reference}. Check-in ${booking?.hotel?.policies?.checkIn ?? ""}.`
+      `Booking reference ${reference}. Check-in ${formatPolicyTime(booking?.hotel?.policies?.checkIn)}.`
     )}`,
     "END:VEVENT",
     "END:VCALENDAR"

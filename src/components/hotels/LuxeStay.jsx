@@ -14,8 +14,9 @@ import { ReviewList } from './ReviewList.jsx';
 import { PortalModal } from '../profile/PortalModal.jsx';
 import { PhotoGallery } from './PhotoGallery.jsx';
 import { LuxeRooms } from './LuxeRooms.jsx';
+import { SearchBar } from './SearchBar.jsx';
 import { formatCurrency, TAX_RATE } from '../../lib/utils/pricing.js';
-import { todayISO } from '../../lib/utils/date.js';
+import { formatPolicyTime, todayISO } from '../../lib/utils/date.js';
 import { MEAL_LABELS, roomAtPlan } from '../../lib/utils/ratePlans.js';
 import '../../styles/stay-luxe.css';
 
@@ -25,6 +26,35 @@ const SECTIONS = [
 const DAY_MS = 24 * 60 * 60 * 1000;
 const plusDays = (iso, n) => new Date(Date.parse(`${iso}T00:00:00Z`) + n * DAY_MS).toISOString().slice(0, 10);
 const prettyDate = (iso) => (iso ? new Intl.DateTimeFormat('en-IN', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }).format(new Date(`${iso}T00:00:00Z`)) : '—');
+
+/** Splits a partner's multi-line description into titled sections (e.g. "Property Highlights") + bullet lines. */
+function parseDescriptionSections(text) {
+  const lines = String(text ?? '')
+    .split(/\r?\n+/)
+    .map((line) => line.replace(/^[•\-–—*]\s*/, '').trim())
+    .filter(Boolean);
+  if (!lines.length) return [];
+
+  const isHeading = (line, index) => (
+    index < lines.length - 1
+    && line.length <= 58
+    && !/[.!?]$/.test(line)
+    && line.split(/\s+/).length <= 7
+  );
+
+  const sections = [];
+  let current = { title: null, items: [] };
+  lines.forEach((line, idx) => {
+    if (isHeading(line, idx)) {
+      if (current.title || current.items.length) sections.push(current);
+      current = { title: line, items: [] };
+    } else {
+      current.items.push(line);
+    }
+  });
+  if (current.title || current.items.length) sections.push(current);
+  return sections;
+}
 
 
 /** The section being read (for the tabs): the last one whose top has passed under the tabs bar. */
@@ -132,10 +162,13 @@ function StayCard({ hotel, search, updateSearch, activeRoom, price, nightsText, 
 }
 
 export function LuxeStay({
-  hotel, search, updateSearch, activeRoom, price, nights, nightsText, saved, onToggleSave, onShare, shared,
+  hotel, search, updateSearch, staySearchInitial, onStaySearch, activeRoom, price, nights, nightsText, saved, onToggleSave, onShare, shared,
   closedForBookings, guestsOverCapacity, onChooseRoom, onReserve, designSwitch, similar,
 }) {
   const [allAmenities, setAllAmenities] = useState(false);
+  const [aboutOpen, setAboutOpen] = useState(false);
+  const storySections = useMemo(() => parseDescriptionSections(hotel.story), [hotel.story]);
+  const storyHasModal = String(hotel.story ?? '').length > 340 || storySections.reduce((n, s) => n + s.items.length + (s.title ? 1 : 0), 0) > 3;
   // Photo gallery: null = closed, { index } = a photo in the viewer, { category } = the gallery at a category.
   const [gallery, setGallery] = useState(null);
   const galleryPhotos = useMemo(
@@ -155,7 +188,7 @@ export function LuxeStay({
   // "Non-smoking" next to a ✕ reads as if it were forbidden: say what is not allowed instead.
   const ruleLabel = (r) => (/^non-smoking$/i.test(r) ? 'No smoking' : r);
 
-  // Tabs lock to the top as soon as the page scrolls; the site navbar slides away (as on the hotels list).
+  // Docked: as soon as the page scrolls, the navbar slides away and only the search bar locks to top.
   const [docked, setDocked] = useState(false);
   useEffect(() => {
     let frame = 0;
@@ -165,21 +198,31 @@ export function LuxeStay({
     window.addEventListener('scroll', onScroll, { passive: true });
     return () => { cancelAnimationFrame(frame); window.removeEventListener('scroll', onScroll); };
   }, []);
+
   const rootRef = useRef(null);
+  const dockRef = useRef(null);
   useEffect(() => {
     const header = document.querySelector('.site-header');
-    if (!header || !rootRef.current) return undefined;
-    const apply = () => rootRef.current?.style.setProperty('--ls-top', `${Math.round(header.getBoundingClientRect().height) - 6}px`);
+    if (!rootRef.current) return undefined;
+    const apply = () => {
+      if (header) rootRef.current?.style.setProperty('--ls-top', `${Math.round(header.getBoundingClientRect().height) - 6}px`);
+      const dockH = dockRef.current && window.innerWidth > 980 ? Math.round(dockRef.current.getBoundingClientRect().height) : 0;
+      rootRef.current?.style.setProperty('--ls-dock-h', `${dockH}px`);
+    };
     apply();
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(apply) : null;
+    if (header) ro?.observe(header);
+    if (dockRef.current) ro?.observe(dockRef.current);
     window.addEventListener('resize', apply);
-    return () => window.removeEventListener('resize', apply);
+    return () => { ro?.disconnect(); window.removeEventListener('resize', apply); };
   }, []);
 
   const goTo = (id) => (event) => {
     event.preventDefault();
     const el = document.getElementById(`ls-${id}`);
     if (!el) return;
-    window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - 92, behavior: 'smooth' });
+    const dockH = dockRef.current && window.innerWidth > 980 ? dockRef.current.getBoundingClientRect().height : 0;
+    window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - dockH - 64, behavior: 'smooth' });
   };
 
   const choose = (room, plan) => onChooseRoom(roomAtPlan(room, plan));
@@ -187,18 +230,37 @@ export function LuxeStay({
     const el = document.getElementById('ls-rooms');
     if (el) window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - 60, behavior: 'smooth' });
   }, 60);
+  const checkInText = formatPolicyTime(policies?.checkIn);
+  const checkOutText = formatPolicyTime(policies?.checkOut);
   const facts = [
-    { icon: Clock, label: 'Check-in', value: policies?.checkIn },
-    { icon: Clock, label: 'Check-out', value: policies?.checkOut },
+    { icon: Clock, label: 'Check-in', value: checkInText },
+    { icon: Clock, label: 'Check-out', value: checkOutText },
     { icon: ShieldCheck, label: 'Cancellation', value: hotel.rooms.some((r) => r.refundable) ? 'Free cancellation available' : 'Non-refundable' },
     { icon: BedDouble, label: 'Room types', value: `${hotel.rooms.length}` },
   ].filter((f) => f.value);
 
   return (
     <div className={`ls ${docked ? 'is-docked' : ''}`} ref={rootRef}>
+      {onStaySearch ? (
+        <div className="ls-dock" ref={dockRef}>
+          <div className="ls-dock-inner">
+            <SearchBar
+              key={`${hotel.slug}-${search.checkIn}-${search.checkOut}-${search.adults}-${search.kids}-${search.rooms}`}
+              initial={staySearchInitial}
+              onSearch={onStaySearch}
+              variant="compact"
+              destinationLabel="City, area or property"
+              destinationPlaceholder="City, area or property"
+              submitLabel="Search"
+            />
+          </div>
+        </div>
+      ) : null}
+
       <div className="ls-wrap">
         <div className="ls-top">
           <p className="ls-crumbs">
+            <Link to="/">Home</Link><span aria-hidden="true">/</span>
             <Link to="/hotels">Hotels</Link><span aria-hidden="true">/</span>
             <Link to={`/hotels?destination=${encodeURIComponent(hotel.location.city)}`}>{hotel.location.city}</Link><span aria-hidden="true">/</span>
             <span>{hotel.name}</span>
@@ -258,19 +320,41 @@ export function LuxeStay({
               </span>
             </div>
           </nav>
-          <section id="ls-overview" className="ls-section">
-            <div className="ls-facts">
-              {facts.map(({ icon: Icon, label, value }) => (
-                <div key={label}><Icon size={17} aria-hidden="true" /><span>{label}</span><strong>{value}</strong></div>
-              ))}
+          <section id="ls-overview" className="ls-section ls-section-overview">
+            <div className="ls-card-section ls-facts-card">
+              <div className="ls-facts">
+                {facts.map(({ icon: Icon, label, value }) => (
+                  <div key={label}><Icon size={17} aria-hidden="true" /><span>{label}</span><strong>{value}</strong></div>
+                ))}
+              </div>
             </div>
-            <h2 className="ls-h2">About the stay</h2>
-            {hotel.tagline ? <p className="ls-lede">{hotel.tagline}</p> : null}
-            {hotel.description ? <p className="ls-text">{hotel.description}</p> : null}
-            {hotel.story ? <p className="ls-text">{hotel.story}</p> : null}
+            <div className="ls-card-section">
+              <h2 className="ls-h2">About the stay</h2>
+              {hotel.tagline ? <p className="ls-lede">{hotel.tagline}</p> : null}
+              {hotel.description ? <p className="ls-text">{hotel.description}</p> : null}
+              {storySections.length ? (
+                <>
+                  <div className={`ls-story ${storyHasModal ? 'is-clamped' : ''}`}>
+                    {storySections.slice(0, storyHasModal ? 1 : storySections.length).map((sec, idx) => (
+                      <div key={sec.title ?? idx} className="ls-story-preview">
+                        {sec.title ? <h3 className="ls-story-sub">{sec.title}</h3> : null}
+                        {(storyHasModal ? sec.items.slice(0, 3) : sec.items).map((item, i) => (
+                          <p key={i} className="ls-text">{item}</p>
+                        ))}
+                      </div>
+                    ))}
+                  </div>
+                  {storyHasModal ? (
+                    <button type="button" className="ls-outline" onClick={() => setAboutOpen(true)} aria-haspopup="dialog">
+                      Read full description
+                    </button>
+                  ) : null}
+                </>
+              ) : null}
+            </div>
           </section>
 
-          <section id="ls-rooms" className="ls-section">
+          <section id="ls-rooms" className="ls-section ls-card-section">
             <div className="ls-section-head">
               <h2 className="ls-h2">Choose your room</h2>
               <p>{prettyDate(search.checkIn)} – {prettyDate(search.checkOut)} · {nightsText} · {search.adults + search.kids} {search.adults + search.kids === 1 ? 'guest' : 'guests'}</p>
@@ -283,7 +367,7 @@ export function LuxeStay({
               }} />
           </section>
 
-          <section id="ls-amenities" className="ls-section">
+          <section id="ls-amenities" className="ls-section ls-card-section">
             <div className="ls-section-head">
               <h2 className="ls-h2">Amenities</h2>
               <p>{hotel.amenities.length} in total</p>
@@ -298,7 +382,7 @@ export function LuxeStay({
             ) : null}
           </section>
 
-          <section id="ls-location" className="ls-section">
+          <section id="ls-location" className="ls-section ls-card-section">
             <h2 className="ls-h2">Location</h2>
             <p className="ls-text"><MapPin size={15} aria-hidden="true" /> {hotel.address || `${hotel.location.city}, ${hotel.location.region}`}</p>
             {hasMap ? (
@@ -312,12 +396,12 @@ export function LuxeStay({
             ) : <p className="ls-muted">The exact map pin is shared after booking.</p>}
           </section>
 
-          <section id="ls-policies" className="ls-section">
+          <section id="ls-policies" className="ls-section ls-card-section">
             <h2 className="ls-h2">House policies</h2>
             <div className="ls-times">
-              <div><span>Check-in</span><strong>{policies?.checkIn ?? '—'}</strong></div>
+              <div><span>Check-in</span><strong>{checkInText || '—'}</strong></div>
               <i aria-hidden="true" />
-              <div><span>Check-out</span><strong>{policies?.checkOut ?? '—'}</strong></div>
+              <div><span>Check-out</span><strong>{checkOutText || '—'}</strong></div>
             </div>
             <ul className="ls-rules">
               {houseRules.map((r) => (
@@ -329,7 +413,7 @@ export function LuxeStay({
             </div>
           </section>
 
-          <section id="ls-reviews" className="ls-section">
+          <section id="ls-reviews" className="ls-section ls-card-section">
             {hotel.reviewCount > 0 ? (
               <ReviewList reviews={hotel.reviews} rating={hotel.rating} reviewCount={hotel.reviewCount} aspectRatings={hotel.aspectRatings} />
             ) : (
@@ -341,7 +425,7 @@ export function LuxeStay({
           </section>
 
           {similar.length ? (
-            <section className="ls-section">
+            <section className="ls-section ls-card-section">
               <h2 className="ls-h2">More stays in {hotel.location.city}</h2>
               <div className="ls-similar">
                 {similar.map((h) => (
@@ -378,6 +462,37 @@ export function LuxeStay({
           if (room) choose(room, room.ratePlans?.find((p) => p.code === (activeRoom.ratePlan ?? 'EP')) ?? room.ratePlans?.[0]);
           scrollToRooms();
         }} />
+
+      {aboutOpen ? (
+        <PortalModal title={`About ${hotel.name}`} onClose={() => setAboutOpen(false)} wide>
+          <div className="ls-about-modal">
+            <div className="ls-about-hero">
+              <span className="ls-about-kicker">{hotel.tagline || hotel.propertyType}</span>
+              <h3>{hotel.name}</h3>
+              {hotel.description ? <p>{hotel.description}</p> : null}
+            </div>
+            <div className="ls-about-sections">
+              {storySections.map((sec, idx) => (
+                <section key={sec.title ?? idx} className="ls-about-sec">
+                  {sec.title ? (
+                    <div className="ls-about-sec-head">
+                      <span className="ls-about-num">{String(idx + 1).padStart(2, '0')}</span>
+                      <h4>{sec.title}</h4>
+                    </div>
+                  ) : null}
+                  {sec.items.length > 1 ? (
+                    <ul className="ls-about-list">
+                      {sec.items.map((item, i) => <li key={i}>{item}</li>)}
+                    </ul>
+                  ) : sec.items[0] ? (
+                    <p className="ls-about-prose">{sec.items[0]}</p>
+                  ) : null}
+                </section>
+              ))}
+            </div>
+          </div>
+        </PortalModal>
+      ) : null}
 
       {allAmenities ? (
         <PortalModal title={`All amenities · ${hotel.amenities.length}`} onClose={() => setAllAmenities(false)} wide>
