@@ -75,7 +75,23 @@ function guestBody(guest = {}) {
 }
 
 /** The body POST /me/bookings expects, from the booking object the checkout builds. */
-function toBookingBody({ hotel, room, search, guest, price, paymentLast4, addons, earlyCheckIn, lateCheckOut, couponCode, paymentMode }) {
+function toBookingBody({
+  hotel,
+  room,
+  search,
+  guest,
+  price,
+  paymentLast4,
+  addons,
+  earlyCheckIn,
+  lateCheckOut,
+  addBreakfast,
+  tripSecure,
+  redeemRewards,
+  termsAccepted,
+  couponCode,
+  paymentMode,
+}) {
   return {
     paymentMode,
     // The rate plan chosen on the hotel page (Luxe design); room only (EP) when not set.
@@ -94,6 +110,10 @@ function toBookingBody({ hotel, room, search, guest, price, paymentLast4, addons
     addons: (addons ?? []).map(({ id, name, price: amount }) => ({ id, name, price: amount })),
     earlyCheckIn: Boolean(earlyCheckIn),
     lateCheckOut: Boolean(lateCheckOut),
+    ...(addBreakfast ? { addBreakfast: true } : {}),
+    ...(tripSecure ? { tripSecure: true } : {}),
+    ...(redeemRewards > 0 ? { redeemRewards: Math.round(redeemRewards) } : {}),
+    ...(termsAccepted !== undefined ? { termsAccepted: Boolean(termsAccepted) } : {}),
     ...(couponCode ? { couponCode } : {}),
     ...(paymentMode === 'now' && paymentLast4 ? { paymentLast4 } : {}),
   };

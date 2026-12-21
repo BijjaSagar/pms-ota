@@ -52,10 +52,11 @@ export default function PaymentPage() {
   if (!selectedHotel || !selectedRoom) return <EmptyBookingState />;
   if (!guest.firstName || !guest.email) return <Navigate to="/checkout" replace />;
 
-  const { price, bookingAddons } = computeCheckoutPrice({
+  const { price: computedPrice, bookingAddons } = computeCheckoutPrice({
     hotel: selectedHotel, room: selectedRoom, search, addonIds: checkout.addons,
     earlyCheckIn: checkout.earlyCheckIn, lateCheckOut: checkout.lateCheckOut, couponCode: checkout.couponCode,
   });
+  const price = checkout.serverPrice ?? computedPrice;
   const brand = detectCardBrand(form.cardNumber);
 
   const setField = (key, value) => {
@@ -97,7 +98,9 @@ export default function PaymentPage() {
       hotel: selectedHotel, room: selectedRoom, search, guest, price,
       paymentLast4: cardDigits(form.cardNumber).slice(-4),
       addons: bookingAddons, earlyCheckIn: checkout.earlyCheckIn, lateCheckOut: checkout.lateCheckOut,
-      couponCode: price.couponCode ?? '', paymentMode: 'now',
+      addBreakfast: checkout.addBreakfast, tripSecure: checkout.tripSecure,
+      redeemRewards: checkout.redeemRewards, termsAccepted: checkout.termsAccepted,
+      couponCode: price.couponCode ?? checkout.couponCode ?? '', paymentMode: 'now',
     });
     // No payment gateway yet: the server saves the booking as "pending payment" until one confirms it.
     try {
