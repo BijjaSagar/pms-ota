@@ -15,6 +15,7 @@ import { useBooking } from '../lib/context/useBooking.js';
 import { useWishlist } from '../lib/context/useWishlist.js';
 import { useCatalogue } from '../lib/context/useCatalogue.js';
 import { recordHotelVisit } from '../lib/api/analytics.js';
+import { getHotelReviews } from '../lib/api/reviews.js';
 import { AuthLoading } from '../components/auth/RequireAuth.jsx';
 import { formatDate, nightsBetween } from '../lib/utils/date.js';
 import { calculatePrice, formatCurrency, TAX_RATE } from '../lib/utils/pricing.js';
@@ -52,6 +53,21 @@ export default function HotelDetailsPage() {
 
   const hotel = slug ? getHotelBySlug(slug) : undefined;
   const visitedSlugRef = useRef('');
+  const [liveReviews, setLiveReviews] = useState(null);
+
+  useEffect(() => {
+    if (!hotel?.slug) {
+      setLiveReviews(null);
+      return undefined;
+    }
+    const controller = new AbortController();
+    getHotelReviews(hotel.slug, { signal: controller.signal })
+      .then((data) => setLiveReviews(data))
+      .catch((err) => {
+        if (err?.name !== 'AbortError') setLiveReviews(null);
+      });
+    return () => controller.abort();
+  }, [hotel?.slug]);
 
   useEffect(() => {
     if (!hotel?.isPartnerProperty || !hotel.slug) return;
@@ -209,10 +225,10 @@ export default function HotelDetailsPage() {
 
           <section>
             <ReviewList
-              reviews={hotel.reviews}
-              rating={hotel.rating}
-              reviewCount={hotel.reviewCount}
-              aspectRatings={hotel.aspectRatings}
+              reviews={liveReviews?.reviews ?? hotel.reviews}
+              rating={liveReviews?.rating ?? hotel.rating}
+              reviewCount={liveReviews?.reviewCount ?? hotel.reviewCount}
+              aspectRatings={liveReviews?.aspectRatings ?? hotel.aspectRatings}
             />
           </section>
 

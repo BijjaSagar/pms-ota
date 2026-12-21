@@ -18,8 +18,7 @@ import {
 import { PARTNER_PATHS, currentPropertyId, moduleSoonPath, propertyDetailsPath, propertyOverviewPath } from './paths.js';
 
 export const MORE_MODULES = [
-  // No offers / promotions backend yet: opens the "Coming soon" page.
-  { id: 'margin-offers', label: 'Margin Offers', note: 'Creating promotional offers for your property is not available on TriponX yet.' },
+  { id: 'margin-offers', label: 'Margin Offers', to: PARTNER_PATHS.marginOffers },
   { id: 'reports', label: 'Reports', to: PARTNER_PATHS.reports },
   { id: 'action-center', label: 'Action Center', to: PARTNER_PATHS.actionCenter },
 ].map((m) => ({ ...m, href: m.to ?? moduleSoonPath(m.id), soon: !m.to }));

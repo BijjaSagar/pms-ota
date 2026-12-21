@@ -5,6 +5,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { ReviewBookingModal } from '../components/booking/ReviewBookingModal.jsx';
 import { PortalModal as Modal } from '../components/profile/PortalModal.jsx';
 import { Badge } from '../components/ui/Badge.jsx';
+import { useCatalogue } from '../lib/context/useCatalogue.js';
 import { useTrips } from '../lib/context/useTrips.js';
 import { downloadCalendarFile } from '../lib/utils/calendar.js';
 import { formatDate, guestsLabel, nightsLabel, parseISODate, todayISO } from '../lib/utils/date.js';
@@ -84,6 +85,40 @@ function TripPass({ booking, onCancel, onReview }) {
             <button type="button" className="pill-btn danger" onClick={() => onCancel(booking)}><XCircle size={14} aria-hidden="true" />Cancel booking</button>
           ) : null}
         </div>
+        {booking.hasReview && booking.review ? (
+          <div
+            style={{
+              marginTop: 10,
+              padding: '10px 12px',
+              borderRadius: 10,
+              background: 'var(--surface-alt, #f4f7f5)',
+              fontSize: 13,
+              display: 'grid',
+              gap: 6,
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+              <strong>Your review · {Number(booking.review.rating).toFixed(1)} ★</strong>
+              <span className="muted-sm">{booking.review.title}</span>
+            </div>
+            <p style={{ margin: 0 }}>{booking.review.feedback}</p>
+            {booking.review.replyText ? (
+              <div
+                style={{
+                  marginTop: 4,
+                  padding: '8px 10px',
+                  borderRadius: 8,
+                  background: '#ffffff',
+                  border: '1px solid var(--line, #e2e8e4)',
+                  fontSize: 12,
+                }}
+              >
+                <strong style={{ display: 'block', marginBottom: 2 }}>Property response</strong>
+                <span>{booking.review.replyText}</span>
+              </div>
+            ) : null}
+          </div>
+        ) : null}
       </div>
     </article>
   );
@@ -92,6 +127,7 @@ function TripPass({ booking, onCancel, onReview }) {
 export default function MyTripsPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const { bookings, cancelBooking, loading, error, reload } = useTrips();
+  const { refresh: refreshCatalogue } = useCatalogue();
   const [filter, setFilter] = useState(() => (bookings.length > 0 && !bookings.some(isUpcoming) ? 'all' : 'upcoming'));
   const [bookingToCancel, setBookingToCancel] = useState(null);
   const [bookingToReview, setBookingToReview] = useState(null);
@@ -225,7 +261,10 @@ export default function MyTripsPage() {
         <ReviewBookingModal
           booking={bookingToReview}
           onClose={() => setBookingToReview(null)}
-          onSubmitted={reload}
+          onSubmitted={async () => {
+            await reload();
+            refreshCatalogue();
+          }}
         />
       ) : null}
     </div>
