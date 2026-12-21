@@ -12,7 +12,7 @@ import {
   LockKeyhole, Plus, Shirt, Sparkles, Tag, Users, X,
 } from 'lucide-react';
 import { addonTotal, addons, getAddon, EARLY_CHECK_IN_ID, LATE_CHECK_OUT_ID } from '../../lib/data/addons.js';
-import { cancellationDeadline, formatDate } from '../../lib/utils/date.js';
+import { cancellationDeadline, formatDate, formatPolicyTime, shortPolicyTime } from '../../lib/utils/date.js';
 import { formatCurrency } from '../../lib/utils/pricing.js';
 import { EMAIL_MAX, MOBILE_INPUT_PROPS, sanitizeMobileInput, upperAlnum } from '../../lib/utils/validation.js';
 import { SPECIAL_REQUESTS_MAX, fieldError, fieldLabel, suggestEmail } from '../../lib/utils/checkoutValidation.js';
@@ -24,7 +24,6 @@ import '../../styles/checkout-luxe.css';
 const TITLES = ['Mr', 'Ms', 'Mrs', 'Dr', 'Mx'];
 const ICONS = { coffee: Coffee, car: Car, sparkles: Sparkles, shirt: Shirt, bed: BedDouble, baby: Baby, clock: Clock };
 const fieldId = (key) => `lc-${key.replace(/[^a-zA-Z0-9]/g, '-')}`;
-const short = (t) => String(t ?? '').replace(/^(From|Until)\s+/i, '');
 
 function Field({ k, label, hint, error, ok, children, optional }) {
   return (
@@ -288,8 +287,8 @@ export function LuxeCheckout({
 
           <Section no="III" id="lc-policy" title="Before you arrive" status={{ tone: 'opt', text: 'Read' }}>
             <ul className="lc-facts">
-              <li><Clock size={16} aria-hidden="true" /><span><b>Check-in</b>{hotel.policies.checkIn}</span></li>
-              <li><Clock size={16} aria-hidden="true" /><span><b>Check-out</b>{hotel.policies.checkOut}</span></li>
+              <li><Clock size={16} aria-hidden="true" /><span><b>Check-in</b>{formatPolicyTime(hotel.policies.checkIn)}</span></li>
+              <li><Clock size={16} aria-hidden="true" /><span><b>Check-out</b>{formatPolicyTime(hotel.policies.checkOut)}</span></li>
               <li className={room.refundable ? 'is-good' : ''}><Check size={16} aria-hidden="true" />
                 <span><b>Cancellation</b>{room.refundable ? `Free until ${deadline ? formatDate(deadline, 'medium') : 'the policy deadline'}` : 'Non-refundable rate'}</span></li>
               {hotel.policies.children ? <li><Users size={16} aria-hidden="true" /><span><b>Children</b>{hotel.policies.children}</span></li> : null}
@@ -332,9 +331,9 @@ export function LuxeCheckout({
               <h2>{hotel.name}</h2>
               <p className="lc-pass-room">{room.name} · {room.ratePlanName ?? MEAL_LABELS[room.ratePlan ?? 'EP']}</p>
               <div className="lc-dates">
-                <div><small>Check-in</small><b>{formatDate(search.checkIn, 'short')}</b><em>{short(hotel.policies.checkIn)}</em></div>
+                <div><small>Check-in</small><b>{formatDate(search.checkIn, 'short')}</b><em>{shortPolicyTime(hotel.policies.checkIn)}</em></div>
                 <span className="lc-nights">{price.nights} {price.nights === 1 ? 'night' : 'nights'}<ArrowRight size={14} aria-hidden="true" /></span>
-                <div><small>Check-out</small><b>{formatDate(search.checkOut, 'short')}</b><em>{short(hotel.policies.checkOut)}</em></div>
+                <div><small>Check-out</small><b>{formatDate(search.checkOut, 'short')}</b><em>{shortPolicyTime(hotel.policies.checkOut)}</em></div>
               </div>
               <p className="lc-pass-who"><Users size={14} aria-hidden="true" />{search.adults} {search.adults === 1 ? 'adult' : 'adults'}{search.kids ? ` · ${search.kids} ${search.kids === 1 ? 'child' : 'children'}` : ''} · {search.rooms} {search.rooms === 1 ? 'room' : 'rooms'}</p>
             </div>

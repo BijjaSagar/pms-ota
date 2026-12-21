@@ -88,46 +88,120 @@ function Shelf({ rooms, chosenId, guests, onPick }) {
 
 /* ---------- 1b. compare ---------- */
 function Compare({ rooms, chosenId, onPick }) {
+  const [leftId, setLeftId] = useState(() => chosenId || rooms[0]?.id || '');
+  const [rightId, setRightId] = useState(() => rooms.find((r) => r.id !== (chosenId || rooms[0]?.id))?.id ?? rooms[0]?.id ?? '');
+
+  const leftRoom = rooms.find((r) => r.id === leftId) ?? rooms[0];
+  const rightRoom =
+    rooms.find((r) => r.id === rightId && r.id !== leftRoom?.id) ??
+    rooms.find((r) => r.id !== leftRoom?.id) ??
+    leftRoom;
+  const leftOptions = rooms.length > 1 ? rooms.filter((r) => r.id !== rightRoom?.id) : rooms;
+  const rightOptions = rooms.length > 1 ? rooms.filter((r) => r.id !== leftRoom?.id) : rooms;
+  const pair = rightRoom && rightRoom.id !== leftRoom?.id ? [leftRoom, rightRoom] : leftRoom ? [leftRoom] : [];
+
   const rows = [
     ['Size', (r) => (r.size ? `${r.size} m²` : '—')],
     ['Bed', (r) => r.bed || '—'],
     ['View', (r) => r.view || '—'],
     ['Bathrooms', (r) => r.bathrooms || '—'],
-    ['Sleeps', (r) => r.maxGuests],
-    ['Breakfast option', (r) => (plansOf(r).some((p) => p.code !== 'EP') ? 'Yes' : 'No')],
-    ['Cancellation', (r) => (r.refundable ? 'Free' : 'Non-refundable')],
+    ['Sleeps', (r) => `${r.maxGuests} ${r.maxGuests === 1 ? 'guest' : 'guests'}`],
+    ['Breakfast option', (r) => (plansOf(r).some((p) => p.code !== 'EP') ? 'Available' : 'Room only')],
+    ['Cancellation', (r) => (r.refundable ? 'Free cancellation' : 'Non-refundable')],
   ];
+
   return (
-    <div className="cs-compare" role="region" aria-label="Compare rooms" tabIndex={0}>
-      <table>
-        <thead>
-          <tr>
-            <th scope="col"><span className="cs-sr">Feature</span></th>
-            {rooms.map((r) => (
-              <th key={r.id} scope="col" className={r.id === chosenId ? 'is-on' : ''}>
-                {photosOf(r)[0] ? <img src={photosOf(r)[0]} alt="" /> : null}
+    <div className="cs-compare-wrap">
+      {/* Desktop / Tablet: full multi-column comparison table */}
+      <div className="cs-compare cs-compare-desktop" role="region" aria-label="Compare rooms" tabIndex={0}>
+        <table>
+          <thead>
+            <tr>
+              <th scope="col"><span className="cs-sr">Feature</span></th>
+              {rooms.map((r) => (
+                <th key={r.id} scope="col" className={r.id === chosenId ? 'is-on' : ''}>
+                  {photosOf(r)[0] ? <img src={photosOf(r)[0]} alt="" /> : null}
+                  <strong>{r.name}</strong>
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map(([label, get]) => (
+              <tr key={label}><th scope="row">{label}</th>{rooms.map((r) => <td key={r.id} className={r.id === chosenId ? 'is-on' : ''}>{get(r)}</td>)}</tr>
+            ))}
+            <tr className="cs-compare-price">
+              <th scope="row">From</th>
+              {rooms.map((r) => (
+                <td key={r.id} className={r.id === chosenId ? 'is-on' : ''}>
+                  <b>{formatCurrency(fromPrice(r))}</b>
+                  <button type="button" className={`cs-btn ${r.id === chosenId ? '' : 'is-ghost'}`} onClick={() => onPick(r)}>
+                    {r.id === chosenId ? <><Check size={14} aria-hidden="true" />Chosen</> : 'Choose'}
+                  </button>
+                </td>
+              ))}
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      {/* Mobile / Foldables: clean 2-room side-by-side picker (no cramped table scrolling) */}
+      <div className="cs-compare-mobile" role="region" aria-label="Compare two rooms side by side">
+        {rooms.length > 1 ? (
+          <div className="cs-cm-pickers">
+            <label className="cs-cm-select">
+              <span>Room A</span>
+              <select value={leftRoom?.id ?? ''} onChange={(e) => setLeftId(e.target.value)} aria-label="Select first room to compare">
+                {leftOptions.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
+              </select>
+            </label>
+            <label className="cs-cm-select">
+              <span>Room B</span>
+              <select value={rightRoom?.id ?? ''} onChange={(e) => setRightId(e.target.value)} aria-label="Select second room to compare">
+                {rightOptions.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
+              </select>
+            </label>
+          </div>
+        ) : null}
+
+        <div className={`cs-cm-cards ${pair.length === 1 ? 'is-single' : ''}`}>
+          {pair.map((r) => {
+            const isChosen = r.id === chosenId;
+            return (
+              <div key={r.id} className={`cs-cm-card ${isChosen ? 'is-on' : ''}`}>
+                <div className="cs-cm-photo">
+                  {photosOf(r)[0] ? <img src={photosOf(r)[0]} alt="" /> : <span>{r.name}</span>}
+                </div>
                 <strong>{r.name}</strong>
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map(([label, get]) => (
-            <tr key={label}><th scope="row">{label}</th>{rooms.map((r) => <td key={r.id} className={r.id === chosenId ? 'is-on' : ''}>{get(r)}</td>)}</tr>
-          ))}
-          <tr className="cs-compare-price">
-            <th scope="row">From</th>
-            {rooms.map((r) => (
-              <td key={r.id} className={r.id === chosenId ? 'is-on' : ''}>
-                <b>{formatCurrency(fromPrice(r))}</b>
-                <button type="button" className={`cs-btn ${r.id === chosenId ? '' : 'is-ghost'}`} onClick={() => onPick(r)}>
-                  {r.id === chosenId ? <><Check size={14} aria-hidden="true" />Chosen</> : 'Choose'}
+                <div className="cs-cm-price">
+                  <b>{formatCurrency(fromPrice(r))}</b>
+                  <small>/ night</small>
+                </div>
+                <button type="button" className={`cs-btn ${isChosen ? '' : 'is-ghost'}`} onClick={() => onPick(r)}>
+                  {isChosen ? <><Check size={14} aria-hidden="true" />Chosen</> : 'Choose'}
                 </button>
-              </td>
-            ))}
-          </tr>
-        </tbody>
-      </table>
+              </div>
+            );
+          })}
+        </div>
+
+        <dl className="cs-cm-specs">
+          {rows.map(([label, get]) => {
+            const vals = pair.map((r) => String(get(r)));
+            const differs = vals.length === 2 && vals[0] !== vals[1];
+            return (
+              <div key={label} className={`cs-cm-row ${differs ? 'is-diff' : ''}`}>
+                <dt>{label}</dt>
+                <div className={`cs-cm-vals ${pair.length === 1 ? 'is-single' : ''}`}>
+                  {pair.map((r, idx) => (
+                    <dd key={r.id} className={r.id === chosenId ? 'is-on' : ''}>{vals[idx]}</dd>
+                  ))}
+                </div>
+              </div>
+            );
+          })}
+        </dl>
+      </div>
     </div>
   );
 }

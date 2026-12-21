@@ -5,9 +5,14 @@ import { useCatalogue } from '../../lib/context/useCatalogue.js';
 import { SEARCH_LIMITS, addDays, clampInt, toISODate, todayISO } from '../../lib/utils/date.js';
 import '../../styles/hotels.css';
 
-/** Suggestions: places that really have stays on TriponX. */
+/** Suggestions: places and properties that really have stays on TriponX. */
 const destinationOptionsOf = (hotels) => Array.from(new Set(
-  hotels.flatMap((h) => [h.location?.city, h.location?.region, h.location?.country]).filter(Boolean),
+  hotels.flatMap((h) => [
+    h.location?.city,
+    h.location?.region,
+    h.location?.country,
+    h.name ? `${h.name}${h.location?.city ? `, ${h.location.city}` : ''}` : null,
+  ]).filter(Boolean),
 ));
 
 function formatNumericDate(value) {
@@ -34,7 +39,15 @@ export function Counter({ label, value, min, max = Infinity, onChange }) {
 }
 
 // variant: 'hero' | 'compact'
-export function SearchBar({ initial, onSearch, variant = 'hero', className = '' }) {
+export function SearchBar({
+  initial,
+  onSearch,
+  variant = 'hero',
+  className = '',
+  destinationLabel = 'Where are you going?',
+  destinationPlaceholder = 'Where to?',
+  submitLabel = 'Search hotels',
+}) {
   const [search, setSearch] = useState(initial);
   const { hotels } = useCatalogue();
   const destinationOptions = useMemo(() => destinationOptionsOf(hotels), [hotels]);
@@ -96,13 +109,13 @@ export function SearchBar({ initial, onSearch, variant = 'hero', className = '' 
         <div className="sb-field">
           <MapPin size={18} className="sb-icon" aria-hidden="true" />
           <div className="sb-body">
-            <label htmlFor={`${variant}-destination`} className="sb-label">Where are you going?</label>
+            <label htmlFor={`${variant}-destination`} className="sb-label">{destinationLabel}</label>
             <input
               id={`${variant}-destination`}
               list="triponx-destinations"
               value={search.destination}
               onChange={(e) => setField('destination', e.target.value)}
-              placeholder="Where to?"
+              placeholder={destinationPlaceholder}
               className="sb-input"
               autoComplete="off"
             />
@@ -163,9 +176,9 @@ export function SearchBar({ initial, onSearch, variant = 'hero', className = '' 
         </div>
 
         <div className="sb-submit-wrap">
-          <button type="submit" aria-label="Search hotels" className="btn btn-primary sb-submit">
+          <button type="submit" aria-label={submitLabel} className="btn btn-primary sb-submit">
             <Search size={18} aria-hidden="true" />
-            <span>Search hotels</span>
+            <span>{submitLabel}</span>
           </button>
         </div>
       </div>

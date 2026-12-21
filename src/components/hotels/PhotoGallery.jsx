@@ -1,15 +1,14 @@
-// "Photo Journal": TriponX's hotel photo gallery (Luxe design). Light throughout.
-//   Journal   -> photos as numbered chapters (a room's photos under the room, others by tag), each laid out
-//                editorially (one wide photo, then pairs); a chapter rail on the side (a dock on phones).
-//   Spotlight -> one photo on ivory with its own colours blurred behind it, story-style progress segments,
-//                double-click / double-tap to zoom, swipe, a "next chapter" card, and, for a room's photo,
-//                that room's price with "Choose this room".
-// Esc closes the spotlight, then the journal; the browser Back button closes it too.
+// Hotel Photo Gallery (Luxe theme): sticky horizontal category tabs + separate
+// rounded category cards with 3-column photo grids (+N Photos expand) + Spotlight
+// fullscreen zoom viewer.
+// Esc closes the spotlight, then the gallery; the browser Back button closes it too.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ArrowLeft, ArrowRight, ChevronLeft, ChevronRight, Maximize2, Minimize2, X } from 'lucide-react';
 import { formatCurrency } from '../../lib/utils/pricing.js';
 import '../../styles/photo-gallery.css';
+
+const PREVIEW_LIMIT = 6;
 
 /** Photos grouped by category, in first-seen order: [{ name, roomId, items: [{ photo, index }] }]. */
 function chaptersOf(photos) {
@@ -21,18 +20,6 @@ function chaptersOf(photos) {
   });
   return [...groups.values()];
 }
-const num = (i) => String(i + 1).padStart(2, '0');
-
-/** Rows of a chapter: one wide photo, then pairs, repeating (a lone last photo goes wide). */
-function rowsOf(items) {
-  const rows = [];
-  let i = 0;
-  while (i < items.length) {
-    if (rows.length % 2 === 0 || i === items.length - 1) { rows.push([items[i]]); i += 1; }
-    else { rows.push(items.slice(i, i + 2)); i += 2; }
-  }
-  return rows;
-}
 
 function Spotlight({ photos, chapters, index, onIndex, onClose, hotelName, roomOf, onPickRoom }) {
   const photo = photos[index];
@@ -41,7 +28,7 @@ function Spotlight({ photos, chapters, index, onIndex, onClose, hotelName, roomO
   const posInChapter = chapter.items.findIndex((it) => it.index === index);
   const nextChapter = chapters[chapterAt + 1];
   const room = roomOf(photo);
-  const [zoom, setZoom] = useState(null); // null | { x, y } origin in %
+  const [zoom, setZoom] = useState(null);
   const touch = useRef(null);
   const lastTap = useRef(0);
   const go = useCallback((step) => { setZoom(null); onIndex((index + step + photos.length) % photos.length); }, [index, photos.length, onIndex]);
@@ -55,6 +42,7 @@ function Spotlight({ photos, chapters, index, onIndex, onClose, hotelName, roomO
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
   }, [go, onClose, zoom]);
+
   useEffect(() => {
     [index + 1, index - 1].forEach((i) => { const p = photos[(i + photos.length) % photos.length]; if (p) { const img = new Image(); img.src = p.url; } });
   }, [index, photos]);
@@ -73,7 +61,7 @@ function Spotlight({ photos, chapters, index, onIndex, onClose, hotelName, roomO
           {chapter.items.map((it, k) => <span key={it.photo.url} className={k < posInChapter ? 'is-past' : k === posInChapter ? 'is-on' : ''} />)}
         </div>
         <div className="pj-spot-row">
-          <p className="pj-spot-title"><span>Chapter {num(chapterAt)}</span><b>{chapter.name}</b><em>{posInChapter + 1} / {chapter.items.length}</em></p>
+          <p className="pj-spot-title"><span>{hotelName}</span><b>{chapter.name}</b><em>{posInChapter + 1} / {chapter.items.length}</em></p>
           <div className="pj-spot-tools">
             <button type="button" className="pj-round" onClick={() => setZoom(zoom ? null : { x: 50, y: 50 })} aria-label={zoom ? 'Zoom out' : 'Zoom in'}>
               {zoom ? <Minimize2 size={17} aria-hidden="true" /> : <Maximize2 size={17} aria-hidden="true" />}
@@ -121,7 +109,7 @@ function Spotlight({ photos, chapters, index, onIndex, onClose, hotelName, roomO
           {nextChapter ? (
             <button type="button" className="pj-next" onClick={() => { setZoom(null); onIndex(nextChapter.items[0].index); }}>
               <img src={nextChapter.items[0].photo.url} alt="" />
-              <span><small>Next chapter</small><strong>{nextChapter.name}</strong></span>
+              <span><small>Next category</small><strong>{nextChapter.name}</strong></span>
               <ArrowRight size={16} aria-hidden="true" />
             </button>
           ) : null}
@@ -134,16 +122,20 @@ function Spotlight({ photos, chapters, index, onIndex, onClose, hotelName, roomO
 /**
  * open: null (closed) | { index?: number, category?: string }.
  * rooms: the hotel's rooms (a room's photo offers "Choose this room"); onPickRoom(roomId).
- * onChooseRoom(): close and go to the rooms ("See rooms").
+ * onChooseRoom(): close and go to the rooms ("Select Room").
  */
 export function PhotoGallery({ open, onClose, photos, hotelName, rooms = [], onPickRoom, onChooseRoom }) {
   const chapters = useMemo(() => chaptersOf(photos), [photos]);
   const [viewing, setViewing] = useState(null);
   const [active, setActive] = useState(0);
+  const [expanded, setExpanded] = useState({});
   const bodyRef = useRef(null);
   const isOpen = Boolean(open);
+
   const roomById = useMemo(() => new Map(rooms.map((r) => [r.id, {
-    id: r.id, name: r.name, from: Math.min(...(r.ratePlans?.length ? r.ratePlans : [r]).map((p) => p.pricePerNight)),
+    id: r.id,
+    name: r.name,
+    from: Math.min(...(r.ratePlans?.length ? r.ratePlans : [r]).map((p) => p.pricePerNight)),
   }])), [rooms]);
   const roomOf = (photo) => (photo.roomId ? roomById.get(photo.roomId) ?? null : null);
 
@@ -151,11 +143,11 @@ export function PhotoGallery({ open, onClose, photos, hotelName, rooms = [], onP
     const body = bodyRef.current;
     const el = body?.querySelector(`[data-ch="${i}"]`);
     if (!body || !el) return;
-    body.scrollTo({ top: i === 0 ? 0 : el.offsetTop - 12, behavior: smooth ? 'smooth' : 'auto' });
+    body.scrollTo({ top: i === 0 ? 0 : el.offsetTop - 16, behavior: smooth ? 'smooth' : 'auto' });
   };
 
   useEffect(() => {
-    if (!open) { setViewing(null); return; }
+    if (!open) { setViewing(null); setExpanded({}); return; }
     if (typeof open.index === 'number') setViewing(open.index);
     const name = open.category ?? (typeof open.index === 'number' ? photos[open.index]?.category : null);
     const at = Math.max(0, chapters.findIndex((c) => c.name === name));
@@ -163,7 +155,6 @@ export function PhotoGallery({ open, onClose, photos, hotelName, rooms = [], onP
     requestAnimationFrame(() => scrollToChapter(at, false));
   }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Lock the page; Back closes the journal instead of leaving the page.
   useEffect(() => {
     if (!isOpen) return undefined;
     const { overflow } = document.body.style;
@@ -190,10 +181,11 @@ export function PhotoGallery({ open, onClose, photos, hotelName, rooms = [], onP
     const body = bodyRef.current;
     if (!body) return;
     let current = 0;
-    body.querySelectorAll('[data-ch]').forEach((el) => { if (el.offsetTop - body.scrollTop <= 120) current = Number(el.dataset.ch); });
+    body.querySelectorAll('[data-ch]').forEach((el) => { if (el.offsetTop - body.scrollTop <= 100) current = Number(el.dataset.ch); });
     if (body.scrollTop > 0 && body.scrollTop + body.clientHeight >= body.scrollHeight - 4) current = chapters.length - 1;
     setActive(current);
   };
+
   const pickRoom = (roomId) => {
     close();
     setTimeout(() => (onPickRoom ? onPickRoom(roomId) : onChooseRoom?.()), 80);
@@ -201,60 +193,101 @@ export function PhotoGallery({ open, onClose, photos, hotelName, rooms = [], onP
 
   if (!isOpen) return null;
   return createPortal(
-    <div className="pj" role="dialog" aria-modal="true" aria-label={`${hotelName} photo journal`}>
-      <header className="pj-head">
-        <button type="button" className="pj-round" onClick={close} aria-label="Back to the hotel"><ArrowLeft size={19} aria-hidden="true" /></button>
-        <div className="pj-head-title">
-          <small>Photo journal</small>
-          <h2>{hotelName}</h2>
+    <div className="pj" role="dialog" aria-modal="true" aria-label={`${hotelName} photos`}>
+      <header className="pj-header">
+        <div className="pj-header-inner">
+          <div className="pj-head-top">
+            <button type="button" className="pj-back" onClick={close} aria-label="Back to hotel">
+              <ArrowLeft size={18} aria-hidden="true" />
+              <h2>{hotelName}</h2>
+            </button>
+            <div className="pj-head-right">
+              <span className="pj-head-count"><b>{photos.length}</b> {photos.length === 1 ? 'photo' : 'photos'}</span>
+              {onChooseRoom ? (
+                <button type="button" className="pj-cta" onClick={() => { close(); setTimeout(onChooseRoom, 80); }}>
+                  Select room
+                </button>
+              ) : null}
+            </div>
+          </div>
+
+          <div className="pj-tab-strip">
+            <span className="pj-scope-pill">Property Photos ({photos.length})</span>
+            <nav className="pj-tabs" aria-label="Photo categories">
+              {chapters.map((c, i) => (
+                <button
+                  key={c.name}
+                  type="button"
+                  className={active === i ? 'is-on' : ''}
+                  aria-current={active === i ? 'true' : undefined}
+                  onClick={() => { setActive(i); scrollToChapter(i, true); }}
+                >
+                  {c.name}
+                  <span>{c.items.length}</span>
+                </button>
+              ))}
+            </nav>
+          </div>
         </div>
-        <p className="pj-head-count"><b>{photos.length}</b> {photos.length === 1 ? 'photo' : 'photos'} · <b>{chapters.length}</b> {chapters.length === 1 ? 'chapter' : 'chapters'}</p>
-        {onChooseRoom ? <button type="button" className="pj-cta is-head" onClick={() => { close(); setTimeout(onChooseRoom, 80); }}>See rooms</button> : null}
       </header>
 
-      <div className="pj-main">
-        <nav className="pj-rail" aria-label="Chapters">
-          {chapters.map((c, i) => (
-            <button key={c.name} type="button" className={active === i ? 'is-on' : ''} aria-current={active === i ? 'true' : undefined}
-              onClick={() => { setActive(i); scrollToChapter(i, true); }}>
-              <img src={c.items[0].photo.url} alt="" loading="lazy" />
-              <span><small>{num(i)}</small><strong>{c.name}</strong><em>{c.items.length} {c.items.length === 1 ? 'photo' : 'photos'}</em></span>
-            </button>
-          ))}
-        </nav>
-
-        <div className="pj-body" ref={bodyRef} onScroll={onScroll}>
+      <div className="pj-body" ref={bodyRef} onScroll={onScroll}>
+        <div className="pj-body-inner">
           {chapters.map((c, i) => {
             const room = c.roomId ? roomById.get(c.roomId) : null;
+            const isExpanded = Boolean(expanded[c.name]);
+            const hiddenCount = !isExpanded && c.items.length > PREVIEW_LIMIT ? c.items.length - PREVIEW_LIMIT : 0;
+            const visibleItems = hiddenCount > 0 ? c.items.slice(0, PREVIEW_LIMIT) : c.items;
+
             return (
-              <section key={c.name} className="pj-chapter" data-ch={i} aria-labelledby={`pj-h-${i}`}>
-                <header className="pj-ch-head">
-                  <span className="pj-ch-num">{num(i)}</span>
+              <section key={c.name} className="pj-card" data-ch={i} aria-labelledby={`pj-h-${i}`}>
+                <header className="pj-card-head">
                   <div>
                     <h3 id={`pj-h-${i}`}>{c.name}</h3>
                     <p>{c.items.length} {c.items.length === 1 ? 'photo' : 'photos'}{room ? ` · from ${formatCurrency(room.from)} / night` : ''}</p>
                   </div>
-                  {room ? (
-                    <button type="button" className="pj-chip-cta" onClick={() => pickRoom(room.id)}>Choose this room<ArrowRight size={14} aria-hidden="true" /></button>
-                  ) : null}
+                  <div className="pj-card-actions">
+                    {isExpanded && c.items.length > PREVIEW_LIMIT ? (
+                      <button type="button" className="pj-text-btn" onClick={() => setExpanded((e) => ({ ...e, [c.name]: false }))}>
+                        Show less
+                      </button>
+                    ) : null}
+                    {room ? (
+                      <button type="button" className="pj-chip-cta" onClick={() => pickRoom(room.id)}>
+                        Choose this room<ArrowRight size={14} aria-hidden="true" />
+                      </button>
+                    ) : null}
+                  </div>
                 </header>
-                <div className="pj-rows">
-                  {rowsOf(c.items).map((row) => (
-                    <div key={row[0].photo.url} className={`pj-row is-${row.length}`}>
-                      {row.map(({ photo, index }) => (
-                        <button key={photo.url} type="button" className="pj-shot" onClick={() => setViewing(index)}
-                          aria-label={`Open photo: ${photo.caption || c.name}`}>
-                          <img src={photo.url} alt="" loading="lazy" decoding="async" />
-                          {photo.caption ? <span>{photo.caption}</span> : null}
-                        </button>
-                      ))}
-                    </div>
-                  ))}
+
+                <div className="pj-grid">
+                  {visibleItems.map(({ photo, index }, idx) => {
+                    const isMoreTile = hiddenCount > 0 && idx === visibleItems.length - 1;
+                    return (
+                      <button
+                        key={photo.url}
+                        type="button"
+                        className={`pj-tile ${isMoreTile ? 'has-more' : ''}`}
+                        onClick={() => (isMoreTile ? setExpanded((e) => ({ ...e, [c.name]: true })) : setViewing(index))}
+                        aria-label={isMoreTile ? `Show ${hiddenCount} more photos in ${c.name}` : `Open photo: ${photo.caption || c.name}`}
+                      >
+                        <img src={photo.url} alt="" loading="lazy" decoding="async" />
+                        {isMoreTile ? (
+                          <span className="pj-more-overlay">+{hiddenCount} Photos</span>
+                        ) : photo.caption ? (
+                          <span className="pj-tile-cap">{photo.caption}</span>
+                        ) : null}
+                      </button>
+                    );
+                  })}
                 </div>
               </section>
             );
           })}
-          <p className="pj-end">End of the journal · <button type="button" onClick={close}>Back to {hotelName}</button></p>
+
+          <p className="pj-end">
+            Showing all {photos.length} {photos.length === 1 ? 'photo' : 'photos'} · <button type="button" onClick={close}>Back to {hotelName}</button>
+          </p>
         </div>
       </div>
 

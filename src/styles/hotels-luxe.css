@@ -1,19 +1,5 @@
 /* Hotels list, "Luxe" design (components/hotels/LuxeHotels.jsx). Light only: warm ivory, deep green
-   ink and champagne gold. Display type is Cormorant Garamond (self-hosted, /public/fonts). */
-@font-face {
-  font-family: 'Cormorant Garamond';
-  font-style: normal;
-  font-weight: 300 700;
-  font-display: swap;
-  src: url('/fonts/cormorant-garamond-latin-wght-normal.woff2') format('woff2');
-}
-@font-face {
-  font-family: 'Cormorant Garamond';
-  font-style: italic;
-  font-weight: 300 700;
-  font-display: swap;
-  src: url('/fonts/cormorant-garamond-latin-wght-italic.woff2') format('woff2');
-}
+   ink and champagne gold. Headings use Playfair Display; subheadings, body & prices use Manrope. */
 
 .lx {
   --lx-ivory: #F8F4EC;
@@ -26,7 +12,7 @@
   --lx-gold-deep: #8A6A38;
   --lx-gold-wash: #F3EADB;
   --lx-green: #2F5447;
-  --lx-serif: 'Cormorant Garamond', 'Cormorant', Georgia, 'Times New Roman', serif;
+  --lx-serif: var(--font-display);
   --lx-ease: cubic-bezier(.2, .7, .2, 1);
   /* Page width: uses wide screens (no big empty sides), with a margin that grows with the screen. */
   --lx-max: 2000px;
@@ -189,7 +175,7 @@ body:has(.lx.is-docked) .site-header { transform: translateY(-110%); opacity: 0;
 
 .lx-body { display: flex; flex-direction: column; gap: 10px; flex: 1; min-width: 0; padding: 20px 22px 18px; }
 .lx-title-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
-.lx-name { margin: 0; font-family: var(--lx-serif); font-size: 26px; font-weight: 600; line-height: 1.1; letter-spacing: -.005em; }
+.lx-name { margin: 0; font-family: var(--font-display); font-size: 23px; font-weight: 600; line-height: 1.2; letter-spacing: -.02em; font-variation-settings: 'SOFT' 50, 'WONK' 0; }
 .lx-name a { color: var(--lx-ink); text-decoration: none; background: linear-gradient(var(--lx-gold), var(--lx-gold)) 0 100% / 0 1px no-repeat; transition: background-size .35s var(--lx-ease); }
 .lx-name a:hover { background-size: 100% 1px; }
 .lx-score { display: grid; justify-items: end; flex: 0 0 auto; }
@@ -205,13 +191,13 @@ body:has(.lx.is-docked) .site-header { transform: translateY(-110%); opacity: 0;
   display: -webkit-box; margin: 6px 0 0; overflow: hidden; -webkit-line-clamp: 4; -webkit-box-orient: vertical;
   font-size: 14px; line-height: 1.65; color: var(--lx-ink-2);
 }
-.lx-quote { margin: 4px 0 0; font-family: var(--lx-serif); font-size: 19px; font-style: italic; line-height: 1.35; color: var(--lx-ink-2); }
+.lx-quote { margin: 4px 0 0; font-family: var(--font); font-size: 14px; font-style: normal; font-weight: 500; line-height: 1.55; color: var(--lx-ink-2); }
 
 .lx-foot { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; margin-top: auto; padding-top: 14px; border-top: 1px solid var(--lx-line); }
 .lx-price { display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px; }
 .lx-from { font-size: 11.5px; color: var(--lx-muted); }
 .lx-price s { font-size: 13px; color: var(--lx-muted); }
-.lx-price strong { font-family: var(--lx-serif); font-size: 30px; font-weight: 600; line-height: 1; color: var(--lx-ink); }
+.lx-price strong { font-family: var(--font); font-size: 25px; font-weight: 800; line-height: 1; letter-spacing: -.025em; font-variant-numeric: tabular-nums; color: var(--lx-ink); }
 .lx-per { font-size: 12px; color: var(--lx-muted); }
 .lx-cta {
   display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 16px; border: 1px solid var(--lx-ink);
@@ -258,7 +244,7 @@ body:has(.lx.is-docked) .site-header { transform: translateY(-110%); opacity: 0;
 .lx-drawer.is-open .lx-drawer-backdrop { opacity: 1; }
 .lx-drawer.is-open .lx-drawer-panel { transform: none; }
 .lx-drawer-head { display: flex; align-items: center; justify-content: space-between; padding: 20px 22px; border-bottom: 1px solid #E8E0D2; }
-.lx-drawer-head h2 { margin: 0; font-family: 'Cormorant Garamond', Georgia, serif; font-size: 28px; font-weight: 600; color: #1C2B2D; }
+.lx-drawer-head h2 { margin: 0; font-family: var(--font-display); font-size: 23px; font-weight: 600; letter-spacing: -.015em; font-variation-settings: 'SOFT' 50, 'WONK' 0; color: #1C2B2D; }
 .lx-icon { display: grid; place-items: center; width: 38px; height: 38px; border: 1px solid #E8E0D2; border-radius: 50%; background: #fff; color: #1C2B2D; cursor: pointer; }
 .lx-drawer-body { flex: 1; overflow-y: auto; padding: 16px 18px; overscroll-behavior: contain; }
 .lx-drawer-foot { display: flex; justify-content: space-between; gap: 10px; padding: 14px 22px; border-top: 1px solid #E8E0D2; }
@@ -326,6 +312,8 @@ body:has(.lx.is-docked) .site-header { transform: translateY(-110%); opacity: 0;
   .lx-showing { display: none; }
   .lx-sort { white-space: nowrap; }
   .lx-title-row { flex-wrap: wrap; }
+  .lx-name, .lx-card .lx-name { font-size: 20px; }
+  .lx-price strong { font-size: 22px; }
   .lx-foot { flex-wrap: wrap; }
   .lx-cta { flex: 1; justify-content: center; }
   .lx-meta { flex-wrap: wrap; }

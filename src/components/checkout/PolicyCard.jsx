@@ -1,7 +1,7 @@
 // "Good to know before you book" — TriponX sand card with pms-ota's policies; full rules in a modal.
 import { Info } from 'lucide-react';
 import { useState } from 'react';
-import { cancellationDeadline, formatDate } from '../../lib/utils/date.js';
+import { cancellationDeadline, formatDate, formatPolicyTime, formatPolicyTimeInline } from '../../lib/utils/date.js';
 import { Modal } from '../Layout.jsx';
 import '../../styles/checkout.css';
 
@@ -10,7 +10,7 @@ export function PolicyCard({ hotel, room, checkIn }) {
   const { policies } = hotel;
   const deadline = room.refundable ? cancellationDeadline(checkIn, policies.cancellation) : '';
   const items = [
-    `Check-in ${policies.checkIn.toLowerCase()}, check-out ${policies.checkOut.toLowerCase()}.`,
+    `Check-in ${formatPolicyTimeInline(policies.checkIn)}, check-out ${formatPolicyTimeInline(policies.checkOut)}.`,
     room.refundable
       ? `Free cancellation until ${deadline ? formatDate(deadline, 'medium') : 'the policy deadline'}. ${policies.cancellation}`
       : 'This rate is non-refundable: it can’t be cancelled or refunded after booking.',
@@ -32,7 +32,7 @@ export function PolicyCard({ hotel, room, checkIn }) {
         <Modal title={`${hotel.name} — good to know`} onClose={() => setOpen(false)} wide>
           <dl className="co-policy-dl">
             {[
-              ['Check-in', policies.checkIn], ['Check-out', policies.checkOut], ['Cancellation', policies.cancellation],
+              ['Check-in', formatPolicyTime(policies.checkIn)], ['Check-out', formatPolicyTime(policies.checkOut)], ['Cancellation', policies.cancellation],
               ['Children', policies.children], ['Pets', policies.pets],
               ['Payment', 'Pay by card, or at the hotel where offered. Online card payment is not live yet, so no card is charged.'],
             ].map(([k, v]) => (

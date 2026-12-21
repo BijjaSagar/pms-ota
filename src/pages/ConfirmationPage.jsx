@@ -10,7 +10,7 @@ import { PriceBreakdown } from '../components/booking/PriceBreakdown.jsx';
 import { useBooking } from '../lib/context/useBooking.js';
 import { useTrips } from '../lib/context/useTrips.js';
 import { downloadCalendarFile } from '../lib/utils/calendar.js';
-import { formatDate, guestsLabel, nightsLabel } from '../lib/utils/date.js';
+import { formatDate, formatPolicyTime, formatPolicyTimeInline, guestsLabel, nightsLabel } from '../lib/utils/date.js';
 import '../styles/checkout.css';
 
 export default function ConfirmationPage() {
@@ -77,7 +77,7 @@ export default function ConfirmationPage() {
 
   const next = [
     { Icon: Mail, title: 'Check your inbox', text: `Your confirmation is on its way to ${booking.email}.` },
-    { Icon: Sparkles, title: `${hotel.name} is expecting you`, text: `Check-in ${hotel.policies.checkIn.toLowerCase()}. ${hotel.policies.cancellation}` },
+    { Icon: Sparkles, title: `${hotel.name} is expecting you`, text: `Check-in ${formatPolicyTimeInline(hotel.policies.checkIn)}. ${hotel.policies.cancellation}` },
     { Icon: Phone, title: 'Need a change?', text: 'Open My trips to see or cancel this booking with your reference.' },
   ];
 
@@ -103,7 +103,7 @@ export default function ConfirmationPage() {
               <div><dt className="mini-label">ROOM</dt><dd>{room.name}</dd></div>
               <div><dt className="mini-label">DATES</dt><dd>{formatDate(search.checkIn, 'short')} – {formatDate(search.checkOut, 'short')} · {nightsLabel(price.nights)}</dd></div>
               <div><dt className="mini-label">GUESTS</dt><dd>{guestsLabel(search.guests, search.rooms)}</dd></div>
-              <div><dt className="mini-label">CHECK-IN / OUT</dt><dd>{hotel.policies.checkIn} · {hotel.policies.checkOut}</dd></div>
+              <div><dt className="mini-label">CHECK-IN / OUT</dt><dd>{formatPolicyTime(hotel.policies.checkIn)} · {formatPolicyTime(hotel.policies.checkOut)}</dd></div>
             </dl>
           </div>
           <a href={directionsUrl} target="_blank" rel="noreferrer" className="co-directions no-print">
