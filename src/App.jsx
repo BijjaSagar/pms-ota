@@ -109,6 +109,7 @@ export default function App() {
         <Route element={<Protected />}>
           <Route path="checkout" element={<CheckoutPage />} />
           <Route path="payment" element={<PaymentPage />} />
+          <Route path="payment/:reference" element={<PaymentPage />} />
           <Route path="confirmation/:bookingId" element={<ConfirmationPage />} />
           <Route path="trips" element={<MyTripsPage />} />
           <Route path="profile" element={<ProfilePage />} />
