@@ -12,7 +12,7 @@ export function ProfileNav({ active, onChange }) {
   return (
     <nav aria-label="Profile sections" className="seg-tabs prof-tabs">
       {items.map(({ id, label, icon: Icon }) => (
-        <button key={id} type="button" onClick={() => onChange(id)} aria-current={active === id ? 'page' : undefined}
+        <button key={id} type="button" onClick={() => onChange(id)} data-track-action="PROFILE_TAB" data-track-module="PROFILE" data-track-label={id} aria-current={active === id ? 'page' : undefined}
           className={`seg-tab ${active === id ? 'is-active' : ''}`}>
           <Icon size={15} aria-hidden="true" />{label}
         </button>

@@ -26,6 +26,7 @@ export function RoomCard({ room, nights, selected, onSelect }) {
         <p className="muted-xs">{formatCurrency(room.pricePerNight)} / night · {nights} {nights === 1 ? 'night' : 'nights'}</p>
         <p className={`hd-refund ${room.refundable ? 'is-yes' : ''}`}>{room.refundable ? 'Free cancellation available' : 'Non-refundable rate'}</p>
         <button type="button" role="radio" aria-checked={selected} onClick={() => onSelect(room)}
+          data-track-action="SELECT_ROOM" data-track-module="BOOKING" data-track-label={room.name} data-track-record-type="ROOM_TYPE" data-track-record-id={room.id}
           className={`btn btn-sm ${selected ? 'btn-primary' : 'btn-outline-dark'}`}>
           {selected ? 'Selected' : 'Select room'}
         </button>

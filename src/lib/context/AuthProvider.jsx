@@ -14,6 +14,7 @@ import { announceTravellerSignedOut } from './auth-events.js';
 
 export const PARTNER_PATH = '/list-property';
 export const isPartnerPath = (pathname = '') => pathname === PARTNER_PATH || pathname.startsWith(PARTNER_PATH + '/');
+const isAdminDomainPath = (pathname = '') => pathname === '/admin' || pathname.startsWith('/admin/');
 
 // Email is compared case-insensitively; phone by its digits only (Indian numbers, without +91).
 /** The API refused a contact change because the "confirm it's you" step is missing or has expired. */
@@ -59,10 +60,12 @@ const emit = (area, event) => listeners[area].forEach((fn) => fn(event));
 
 export const travellerApi = createSession({
   refreshPath: '/auth/refresh',
+  sendGuestId: true,
   onLost: () => emit('traveller', { type: 'lost' }),
 });
 export const partnerApi = createSession({
   refreshPath: '/partner/auth/refresh',
+  sendGuestId: true,
   onRefreshed: (data) => emit('partner', { type: 'user', user: partnerFromApi(data?.partner) }),
   onLost: () => emit('partner', { type: 'lost' }),
 });
@@ -94,6 +97,7 @@ function AuthProvider({ children }) {
 
   const { pathname } = useLocation();
   const isPartner = isPartnerPath(pathname);
+  const isAdminDomain = isAdminDomainPath(pathname);
   const area = isPartner ? 'partner' : 'traveller';
 
   useEffect(() => { dropDemoStorage(); }, []);
@@ -126,7 +130,10 @@ function AuthProvider({ children }) {
     setReady((r) => ({ ...r, [which]: true }));
     restoring.current[which] = false;
   }, []);
-  useEffect(() => { if (!ready[area]) restore(area); }, [area, ready, restore]);
+  useEffect(() => {
+    if (isAdminDomain) return;
+    if (!ready[area]) restore(area);
+  }, [area, isAdminDomain, ready, restore]);
 
   // Another tab signed in or out.
   useEffect(() => {
@@ -209,6 +216,9 @@ function AuthProvider({ children }) {
     forgotPassword: (email) => publicApi.post('/partner/auth/password/forgot', { email }),
     verifyResetOtp: (email, otp) => publicApi.post('/partner/auth/password/verify-otp', { email, otp }), // -> { resetToken }
     resetPassword: (resetToken, password, confirmPassword) => publicApi.post('/partner/auth/password/reset', { resetToken, password, confirmPassword }),
+    // Signed in. On success the server signs this partner out on every device (this one too).
+    changePassword: (currentPassword, password, confirmPassword) =>
+      partnerApi.post('/partner/auth/password/change', { currentPassword, password, confirmPassword }),
   }), [signedInPartner]);
 
   // ---------- Sign out (the area on screen) ----------

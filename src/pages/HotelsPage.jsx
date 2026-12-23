@@ -1,7 +1,7 @@
 // Hotels list: pms-ota data and features (search, every filter, sorting, URL params, wishlist),
 // in TriponX's own results layout (glass filter cards, horizontal result cards, map, compare tray).
 import { AlertCircle, CheckCircle2, Heart, Images, SearchX, SlidersHorizontal, Sparkles } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { FilterPanel } from '../components/hotels/FilterPanel.jsx';
 import { SearchBar } from '../components/hotels/SearchBar.jsx';
@@ -12,9 +12,12 @@ import { useWishlist } from '../lib/context/useWishlist.js';
 import { useCatalogue } from '../lib/context/useCatalogue.js';
 import { EMPTY_FILTERS, activeFilterCount as countActive, matchesFilters } from '../lib/utils/hotelFilters.js';
 import { formatDate, nightsBetween, sanitizeSearch } from '../lib/utils/date.js';
+import { buildHotelListingParams, hotelDetailsUrl, readSearchFromUrlParams } from '../lib/utils/hotelUrls.js';
+import { isValidCurrency, useLocale } from '../lib/utils/locale.js';
 import { formatCurrency } from '../lib/utils/pricing.js';
 import { LuxeHotels } from '../components/hotels/LuxeHotels.jsx';
 import { DesignSwitch, useDesign } from '../components/hotels/DesignSwitch.jsx';
+import { trackEvent } from '../lib/analytics/monitoringTracker.js';
 import '../styles/hotels.css';
 
 // Filters are worked out from the real catalogue: lib/utils/hotelFilters.js.
@@ -35,6 +38,7 @@ const MAP_POS = [[80, 18], [170, 58], [270, 28], [360, 70], [460, 22], [540, 52]
 
 export default function HotelsPage() {
   const [searchParams, setSearchParams] = useSearchParams();
+  const [locale, setLocale] = useLocale();
   const { search, updateSearch } = useBooking();
   const { isSaved, toggleWishlist } = useWishlist();
   // Approved partner properties (from the API).
@@ -45,26 +49,49 @@ export default function HotelsPage() {
     const type = searchParams.get('type');
     return type ? { ...defaultFilters, propertyTypes: [type] } : defaultFilters;
   });
-  const [sort, setSort] = useState('recommended');
+  const [sort, setSort] = useState(() => {
+    const raw = searchParams.get('sort');
+    return SORTS.some(([id]) => id === raw) ? raw : 'recommended';
+  });
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [compare, setCompare] = useState([]);
   const [active, setActive] = useState(null);
   const [design, setDesign] = useDesign();
 
-  // URL params are user input: validate dates and clamp counts, falling back to the stored search / defaults.
+  // URL params are user input: accept canonical MMT-style params (checkin/checkout/rsc/roomStayQualifier/searchText/_uCurrency)
+  // as well as legacy params (checkIn/checkOut/destination), then validate and clamp.
+  const urlParsed = useMemo(() => readSearchFromUrlParams(searchParams), [searchParams]);
   const query = useMemo(() => sanitizeSearch({
-    destination: searchParams.get('destination') ?? '',
-    checkIn: searchParams.get('checkIn'),
-    checkOut: searchParams.get('checkOut'),
-    rooms: searchParams.get('rooms'),
-    adults: searchParams.get('adults'),
-    kids: searchParams.get('kids'),
+    destination: urlParsed.destination,
+    checkIn: urlParsed.checkIn,
+    checkOut: urlParsed.checkOut,
+    rooms: urlParsed.rooms,
+    adults: urlParsed.adults,
+    kids: urlParsed.kids,
   }, {
     checkIn: search.checkIn, checkOut: search.checkOut, rooms: search.rooms, adults: search.adults, kids: search.kids,
-  }), [searchParams, search.checkIn, search.checkOut, search.rooms, search.adults, search.kids]);
+  }), [urlParsed, search.checkIn, search.checkOut, search.rooms, search.adults, search.kids]);
 
+  // Sync navbar currency if opened via a shared URL carrying _uCurrency (once on mount).
+  useEffect(() => {
+    const code = String(urlParsed.currency ?? '').toUpperCase();
+    if (isValidCurrency(code) && code !== locale.currency) setLocale({ currency: code });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const buildListingParams = (p, nextSort = sort, typeFilter = searchParams.get('type')) =>
+    buildHotelListingParams(p, { sort: nextSort, type: typeFilter, currency: locale.currency, country: locale.country });
 
   useEffect(() => { updateSearch(query); }, [query, updateSearch]);
+
+  // Keep the browser URL canonical & shareable in MMT format (including live navbar currency updates).
+  useEffect(() => {
+    const desired = buildListingParams(query, sort, searchParams.get('type'));
+    if (desired.toString() !== searchParams.toString()) {
+      setSearchParams(desired, { replace: true });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [query.checkIn, query.checkOut, query.rooms, query.adults, query.kids, query.destination, sort, locale.currency, locale.country]);
 
   // Stays matching the destination: what the filter options and their counts are worked out from.
   const pool = useMemo(() => {
@@ -88,16 +115,35 @@ export default function HotelsPage() {
 
   const activeFilterCount = countActive(filters);
 
-  const paramsFrom = (p) => ({
-    destination: p.destination, checkIn: p.checkIn, checkOut: p.checkOut,
-    guests: String(p.guests), rooms: String(p.rooms), adults: String(p.adults), kids: String(p.kids),
-  });
+  // Filter changes are tracked once they settle (debounced), as counts only — never the filter values typed.
+  // Only a real change counts: re-renders, StrictMode re-runs and the page restoring its
+  // filters on load used to log a false FILTERS_CLEARED on every visit.
+  const lastFiltersRef = useRef(null);
+  const resultCountRef = useRef(0);
+  resultCountRef.current = results.length;
+  useEffect(() => {
+    const snapshot = JSON.stringify(filters);
+    if (lastFiltersRef.current === null) { lastFiltersRef.current = snapshot; return undefined; }
+    if (lastFiltersRef.current === snapshot) return undefined;
+    lastFiltersRef.current = snapshot;
+    const timer = setTimeout(() => {
+      trackEvent({
+        actionName: activeFilterCount > 0 ? 'FILTERS_APPLIED' : 'FILTERS_CLEARED',
+        moduleName: 'HOTELS',
+        description: activeFilterCount > 0 ? `Applied ${activeFilterCount} filter(s)` : 'Cleared filters',
+        metadata: { filterCount: activeFilterCount, resultCount: resultCountRef.current, sort },
+      });
+    }, 1200);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [filters]);
+
   const handleSearch = (params) => {
     updateSearch(params);
-    setSearchParams(paramsFrom(params), { replace: true });
+    setSearchParams(buildListingParams(params, sort, null), { replace: true });
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
-  const handleDestinationChange = (destination) => setSearchParams(paramsFrom({ ...query, destination }), { replace: true });
+  const handleDestinationChange = (destination) => setSearchParams(buildListingParams({ ...query, destination }, sort, null), { replace: true });
   const resetFilters = () => setFilters(defaultFilters);
 
   const nights = nightsBetween(query.checkIn, query.checkOut);
@@ -145,6 +191,7 @@ export default function HotelsPage() {
             <span className="label-muted">Sort</span>
             {SORTS.map(([value, label]) => (
               <button key={value} type="button" aria-pressed={sort === value}
+                data-track-action="SORT_RESULTS" data-track-module="HOTELS" data-track-label={`Sort: ${label}`}
                 className={`seg-btn ${sort === value ? 'is-active' : ''}`} onClick={() => setSort(value)}>{label}</button>
             ))}
           </div>
@@ -154,11 +201,11 @@ export default function HotelsPage() {
           <div className="intent-banner">
             <Sparkles size={18} color="#2F5447" aria-hidden="true" />
             <span><strong>{activeFilterCount} {activeFilterCount === 1 ? 'filter' : 'filters'}</strong> applied · {results.length} of {pool.length} stays match.</span>
-            <button type="button" className="btn-mini" onClick={resetFilters}>Clear</button>
+            <button type="button" className="btn-mini" data-track-action="CLEAR_FILTERS" data-track-module="HOTELS" data-track-label="Clear filters" onClick={resetFilters}>Clear</button>
           </div>
         )}
 
-        <button type="button" className="btn btn-outline btn-sm filters-toggle" aria-expanded={filtersOpen}
+        <button type="button" className="btn btn-outline btn-sm filters-toggle" data-track-action="TOGGLE_FILTERS" data-track-module="HOTELS" data-track-label="Filters" aria-expanded={filtersOpen}
           aria-controls="filters" onClick={() => setFiltersOpen((v) => !v)}>
           <SlidersHorizontal size={16} aria-hidden="true" />
           {filtersOpen ? 'Hide filters' : 'Filters'}
@@ -182,7 +229,7 @@ export default function HotelsPage() {
                 <span className="empty-icon"><AlertCircle size={22} /></span>
                 <p className="h-card">We couldn’t load stays right now</p>
                 <p className="muted-sm mb-16">{catalogueError}</p>
-                <button type="button" className="btn btn-primary btn-sm" onClick={refresh}>Try again</button>
+                <button type="button" className="btn btn-primary btn-sm" data-track-action="RETRY_LOAD_STAYS" data-track-module="HOTELS" onClick={refresh}>Try again</button>
               </div>
             )}
 
@@ -196,7 +243,7 @@ export default function HotelsPage() {
                     {cities.length > 0 && (
                       <div className="row-gap-10 wrap justify-center mb-16">
                         {cities.map((city) => (
-                          <button key={city} type="button" className="btn btn-outline btn-sm" onClick={() => handleDestinationChange(city)}>{city}</button>
+                          <button key={city} type="button" className="btn btn-outline btn-sm" data-track-action="SELECT_SUGGESTED_DESTINATION" data-track-module="HOTELS" data-track-label={city} onClick={() => handleDestinationChange(city)}>{city}</button>
                         ))}
                       </div>
                     )}
@@ -208,7 +255,7 @@ export default function HotelsPage() {
                   </>
                 )}
                 <div className="row-gap-10 wrap justify-center">
-                  <button type="button" className="btn btn-primary btn-sm" onClick={resetFilters}>Clear filters</button>
+                  <button type="button" className="btn btn-primary btn-sm" data-track-action="CLEAR_FILTERS" data-track-module="HOTELS" data-track-label="Clear filters" onClick={resetFilters}>Clear filters</button>
                   <Link to="/hotels" className="btn btn-outline btn-sm">Browse all stays</Link>
                 </div>
               </div>
@@ -222,8 +269,8 @@ export default function HotelsPage() {
                   style={{ animationDelay: `${i * 60}ms` }}
                   onMouseEnter={() => setActive(hotel.id)} onMouseLeave={() => setActive(null)}>
                   <Photo src={hotel.images[0]} eager={i < 2} label={`${hotel.name} in ${hotel.location.city}`} className="result-photo">
-                    <Link to={`/hotels/${hotel.slug}`} className="result-photo-link" aria-label={`View ${hotel.name}`} />
-                    <Link to={`/hotels/${hotel.slug}/photos`} className="photo-count result-photos-link">
+                    <Link to={hotelDetailsUrl(hotel, query, { rank: i + 1 })} className="result-photo-link" data-track-action="VIEW_HOTEL" data-track-module="HOTELS" data-track-label={hotel.name} data-track-record-type="PROPERTY" data-track-record-id={hotel.id} aria-label={`View ${hotel.name}`} />
+                    <Link to={`/hotels/${hotel.slug}/photos`} className="photo-count result-photos-link" data-track-action="VIEW_PHOTOS" data-track-module="HOTELS" data-track-record-type="PROPERTY" data-track-record-id={hotel.id}>
                       <Images size={12} aria-hidden="true" />1 / {hotel.images.length}
                     </Link>
                   </Photo>
@@ -231,10 +278,12 @@ export default function HotelsPage() {
                     <div className="result-head">
                       <div>
                         <p className="label-muted result-type">{hotel.propertyType} · <Stars count={hotel.stars} /></p>
-                        <h3 className="h3"><Link to={`/hotels/${hotel.slug}`}>{hotel.name}</Link></h3>
+                        <h3 className="h3"><Link to={hotelDetailsUrl(hotel, query, { rank: i + 1 })}>{hotel.name}</Link></h3>
                         <p className="muted-sm">{hotel.location.city}, {hotel.location.country} · {hotel.distance}</p>
                       </div>
                       <button type="button" className={`icon-btn ${saved ? 'is-saved' : ''}`} aria-pressed={saved}
+                        data-track-action={saved ? 'WISHLIST_REMOVE' : 'WISHLIST_ADD'} data-track-module="WISHLIST" data-track-label={hotel.name}
+                        data-track-record-type="PROPERTY" data-track-record-id={hotel.id}
                         aria-label={saved ? `Remove ${hotel.name} from saved stays` : `Save ${hotel.name}`}
                         onClick={() => toggleWishlist(hotel.id)}>
                         <Heart size={18} />
@@ -267,7 +316,7 @@ export default function HotelsPage() {
                           <p className="price-lg">{formatCurrency(hotel.pricePerNight)}</p>
                           <p className="muted-xs">per night · taxes shown before you pay</p>
                         </div>
-                        <Link to={`/hotels/${hotel.slug}`} className="btn btn-primary">View rooms</Link>
+                        <Link to={hotelDetailsUrl(hotel, query, { rank: i + 1 })} className="btn btn-primary" data-track-action="VIEW_ROOMS" data-track-module="HOTELS" data-track-label={hotel.name} data-track-record-type="PROPERTY" data-track-record-id={hotel.id}>View rooms</Link>
                       </div>
                     </div>
                   </div>
@@ -288,7 +337,7 @@ export default function HotelsPage() {
               {results.map((hotel, i) => {
                 const [top, left] = MAP_POS[i % MAP_POS.length];
                 return (
-                  <Link key={hotel.id} to={`/hotels/${hotel.slug}`} className={`map-pin ${active === hotel.id ? 'is-active' : ''}`}
+                  <Link key={hotel.id} to={hotelDetailsUrl(hotel, query, { rank: i + 1 })} className={`map-pin ${active === hotel.id ? 'is-active' : ''}`}
                     style={{ top, left: `${left}%` }} aria-label={`${hotel.name}, ${formatCurrency(hotel.pricePerNight)} per night`}
                     onMouseEnter={() => setActive(hotel.id)} onMouseLeave={() => setActive(null)}>
                     {formatCurrency(hotel.pricePerNight)}
@@ -309,7 +358,7 @@ export default function HotelsPage() {
         <div className="compare-tray" role="region" aria-label="Compare tray">
           <span className="ct-count">{chosen.length} of 3 selected to compare</span>
           <span className="ct-names">{chosen.map((h) => h.name).join(' · ')}</span>
-          <button type="button" className="btn btn-light btn-sm" onClick={() => setCompare([])}>Clear</button>
+          <button type="button" className="btn btn-light btn-sm" data-track-action="CLEAR_COMPARE" data-track-module="HOTELS" onClick={() => setCompare([])}>Clear</button>
         </div>
       )}
     </div>

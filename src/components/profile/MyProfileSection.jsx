@@ -16,6 +16,7 @@ import { OtpInput, emptyOtp } from '../auth/OtpInput.jsx';
 import { SelectField, TextField } from '../Layout.jsx';
 import { PortalModal as Modal } from './PortalModal.jsx';
 import { SectionCard } from './SectionCard.jsx';
+import { trackFormSubmit } from '../../lib/analytics/monitoringTracker.js';
 
 const opts = (list) => [['', 'Select'], ...list.map((o) => [o, o])];
 const initials = (f, l) => `${(f || '').charAt(0)}${(l || '').charAt(0)}`.toUpperCase() || 'TX';
@@ -260,13 +261,22 @@ export function MyProfileSection({ profile, photoSrc, displayName, onChange, onS
     });
     setErrors(next);
     setFormError('');
-    if (Object.keys(next).length) { revealFirstError(formRef.current); return; }
+    // Profile telemetry: form name + error COUNT only — never names, DOB, city or any typed value.
+    if (Object.keys(next).length) {
+      trackFormSubmit({ formName: 'TRAVELLER_PROFILE', moduleName: 'PROFILE', success: false, errorCount: Object.keys(next).length, reason: 'VALIDATION' });
+      revealFirstError(formRef.current);
+      return;
+    }
     setSaving(true);
     try {
       await onSave();
       setSaved(true);
     } catch (err) {
       const fieldErrs = Object.fromEntries(Object.entries(err.fieldErrors ?? {}).map(([k, v]) => [k, fieldText(k, v)]));
+      trackFormSubmit({
+        formName: 'TRAVELLER_PROFILE', moduleName: 'PROFILE', success: false,
+        errorCount: Object.keys(fieldErrs).length || 1, reason: `API_${err?.status ?? 'ERROR'}`,
+      });
       setErrors(fieldErrs);
       if (Object.keys(fieldErrs).length) revealFirstError(formRef.current);
       else setFormError(err.message || 'Could not save your profile. Please try again.');

@@ -1,31 +1,51 @@
-import { useEffect } from 'react';
+import { Suspense, lazy, useCallback, useEffect } from 'react';
 import { Navigate, Outlet, Route, Routes, useLocation, useParams, useSearchParams } from 'react-router-dom';
 import { Header, Footer } from './components/Layout.jsx';
 import MobileNav from './components/MobileNav.jsx';
-import Home from './pages/Home.jsx';
-import HotelsPage from './pages/HotelsPage.jsx';
-import HotelDetailsPage from './pages/HotelDetailsPage.jsx';
-import HotelGalleryPage from './pages/HotelGalleryPage.jsx';
-import CheckoutPage from './pages/CheckoutPage.jsx';
-import PaymentPage from './pages/PaymentPage.jsx';
-import ConfirmationPage from './pages/ConfirmationPage.jsx';
-import MyTripsPage from './pages/MyTripsPage.jsx';
-import WishlistPage from './pages/WishlistPage.jsx';
-import ProfilePage from './pages/ProfilePage.jsx';
-import MakeAPaymentPage from './pages/MakeAPaymentPage.jsx';
-import ListPropertyPage from './pages/ListPropertyPage.jsx';
-import PartnerPropertiesPage from './pages/PartnerPropertiesPage.jsx';
-import PartnerPropertyPage from './pages/PartnerPropertyPage.jsx';
-import PartnerNewPropertyPage from './pages/PartnerNewPropertyPage.jsx';
-import PartnerPaymentsPage from './pages/PartnerPaymentsPage.jsx';
-import PartnerMarginOffersPage from './pages/PartnerMarginOffersPage.jsx';
-import PartnerReportsPage from './pages/PartnerReportsPage.jsx';
-import PartnerActionCenterPage from './pages/PartnerActionCenterPage.jsx';
-import PartnerModuleSoonPage from './pages/PartnerModuleSoonPage.jsx';
-import NotFoundPage from './pages/NotFoundPage.jsx';
-import { PARTNER_PATH } from './lib/context/AuthProvider.jsx';
+import { MonitoringTrackerBridge } from './components/analytics/MonitoringTrackerBridge.jsx';
+import { AdminAuthProvider } from './lib/context/AdminAuthContext.jsx';
+import { PARTNER_PATH, partnerApi, travellerApi } from './lib/context/AuthProvider.jsx';
+import { getAdminAccessToken } from './lib/api/adminClient.js';
 import { RequireAuth } from './components/auth/RequireAuth.jsx';
 import { ErrorBoundary } from './components/ErrorBoundary.jsx';
+
+// Route-level code splitting keeps Traveller, Partner Hub, and Super Admin bundles isolated:
+// guests never download Partner Hub or Super Admin Monitoring code, and /admin/login never
+// downloads the Monitoring Console views until after authentication.
+const Home = lazy(() => import('./pages/Home.jsx'));
+const HotelsPage = lazy(() => import('./pages/HotelsPage.jsx'));
+const HotelDetailsPage = lazy(() => import('./pages/HotelDetailsPage.jsx'));
+const HotelGalleryPage = lazy(() => import('./pages/HotelGalleryPage.jsx'));
+const CheckoutPage = lazy(() => import('./pages/CheckoutPage.jsx'));
+const PaymentPage = lazy(() => import('./pages/PaymentPage.jsx'));
+const ConfirmationPage = lazy(() => import('./pages/ConfirmationPage.jsx'));
+const MyTripsPage = lazy(() => import('./pages/MyTripsPage.jsx'));
+const WishlistPage = lazy(() => import('./pages/WishlistPage.jsx'));
+const ProfilePage = lazy(() => import('./pages/ProfilePage.jsx'));
+const MakeAPaymentPage = lazy(() => import('./pages/MakeAPaymentPage.jsx'));
+const ListPropertyPage = lazy(() => import('./pages/ListPropertyPage.jsx'));
+const PartnerPropertiesPage = lazy(() => import('./pages/PartnerPropertiesPage.jsx'));
+const PartnerPropertyPage = lazy(() => import('./pages/PartnerPropertyPage.jsx'));
+const PartnerNewPropertyPage = lazy(() => import('./pages/PartnerNewPropertyPage.jsx'));
+const PartnerPaymentsPage = lazy(() => import('./pages/PartnerPaymentsPage.jsx'));
+const PartnerMarginOffersPage = lazy(() => import('./pages/PartnerMarginOffersPage.jsx'));
+const PartnerReportsPage = lazy(() => import('./pages/PartnerReportsPage.jsx'));
+const PartnerActionCenterPage = lazy(() => import('./pages/PartnerActionCenterPage.jsx'));
+const PartnerModuleSoonPage = lazy(() => import('./pages/PartnerModuleSoonPage.jsx'));
+const AdminLoginPage = lazy(() => import('./pages/admin/AdminLoginPage.jsx'));
+const AdminMonitoringPage = lazy(() => import('./pages/admin/AdminMonitoringPage.jsx'));
+const NotFoundPage = lazy(() => import('./pages/NotFoundPage.jsx'));
+
+const ADMIN_PATH = '/admin';
+const isAdminPath = (pathname = '') => pathname === ADMIN_PATH || pathname.startsWith(`${ADMIN_PATH}/`);
+
+function AdminDomain() {
+  return (
+    <AdminAuthProvider>
+      <Outlet />
+    </AdminAuthProvider>
+  );
+}
 
 // Booking and personal pages need an account; signed-out visitors see a sign-in card (no auto popup).
 function Protected() {
@@ -63,22 +83,31 @@ function ScrollToTop() {
 function AppLayout() {
   const { pathname } = useLocation();
   const isHome = pathname === '/';
-  // Partner Hub is a separate, standalone experience (own top bar, opened in a new tab).
+  // Partner Hub and Super Admin Console are standalone experiences with their own shells.
   const isPartner = pathname.startsWith(PARTNER_PATH);
-  const siteChrome = !isHome && !isPartner;
+  const isAdmin = isAdminPath(pathname);
+  const siteChrome = !isHome && !isPartner && !isAdmin;
+  const resolveAccessToken = useCallback(() => {
+    const path = typeof window !== 'undefined' ? window.location.pathname : pathname;
+    if (isAdminPath(path)) return getAdminAccessToken();
+    if (path === PARTNER_PATH || path.startsWith(`${PARTNER_PATH}/`)) return partnerApi.getToken();
+    return travellerApi.getToken();
+  }, [pathname]);
   return (
     <div className="page">
-      <a href="#main-content" className="skip-link">Skip to content</a>
       <ScrollToTop />
+      <MonitoringTrackerBridge tokenProvider={resolveAccessToken} />
       {siteChrome && <Header />}
-      <main id="main-content" key={pathname} className="page-main">
+      <main key={pathname} className="page-main">
         {/* One boundary per page: main is keyed by pathname, so a crash resets when the visitor moves on. */}
         <ErrorBoundary>
-          <Outlet />
+          <Suspense fallback={null}>
+            <Outlet />
+          </Suspense>
         </ErrorBoundary>
       </main>
       {siteChrome && <Footer />}
-      {!isPartner && <MobileNav />}
+      {!isPartner && !isAdmin && <MobileNav />}
     </div>
   );
 }
@@ -87,11 +116,22 @@ function AppLayout() {
 function LegacySearch() {
   const [params] = useSearchParams();
   const where = params.get('where');
-  return <Navigate replace to={where ? `/hotels?destination=${encodeURIComponent(where)}` : '/hotels'} />;
+  return <Navigate replace to={where ? `/hotels/hotel-listing?searchText=${encodeURIComponent(where)}` : '/hotels/hotel-listing'} />;
+}
+function LegacyHotels() {
+  const { search } = useLocation();
+  return <Navigate replace to={`/hotels/hotel-listing${search}`} />;
+}
+function LegacyHotelDetails() {
+  const { slug } = useParams();
+  const { search } = useLocation();
+  const params = new URLSearchParams(search);
+  if (slug) params.set('hotelId', slug);
+  return <Navigate replace to={`/hotels/hotel-details?${params.toString()}`} />;
 }
 function LegacyStay() {
   const { id } = useParams();
-  return <Navigate replace to={`/hotels/${id}`} />;
+  return <Navigate replace to={`/hotels/hotel-details?hotelId=${encodeURIComponent(id ?? '')}`} />;
 }
 
 export default function App() {
@@ -100,14 +140,17 @@ export default function App() {
       <Route element={<AppLayout />}>
         <Route index element={<Home />} />
         {/* Browsing is open to everyone — no sign-in prompt just for visiting */}
-        <Route path="hotels" element={<HotelsPage />} />
-        <Route path="hotels/:slug" element={<HotelDetailsPage />} />
+        <Route path="hotels" element={<LegacyHotels />} />
+        <Route path="hotels/hotel-listing" element={<HotelsPage />} />
+        <Route path="hotels/hotel-details" element={<HotelDetailsPage />} />
+        <Route path="hotels/:slug" element={<LegacyHotelDetails />} />
         <Route path="hotels/:slug/photos" element={<HotelGalleryPage />} />
         <Route path="wishlist" element={<WishlistPage />} />
         <Route path="make-a-payment" element={<MakeAPaymentPage />} />
         {/* Booking + personal pages need an account (reached by clicking Reserve / account links) */}
         <Route element={<Protected />}>
-          <Route path="checkout" element={<CheckoutPage />} />
+          <Route path="hotels/hotel-review" element={<CheckoutPage />} />
+          <Route path="checkout" element={<Navigate replace to="/hotels/hotel-review" />} />
           <Route path="payment" element={<PaymentPage />} />
           <Route path="payment/:reference" element={<PaymentPage />} />
           <Route path="confirmation/:bookingId" element={<ConfirmationPage />} />
@@ -127,6 +170,13 @@ export default function App() {
         {/* Modules not built yet show "Coming soon" */}
         <Route path="list-property/module/:moduleId" element={<PartnerModuleSoonPage />} />
         <Route path="list-property/dashboard" element={<Navigate replace to="/list-property/properties" />} />
+        {/* Isolated Super Admin Console (separate auth, sessions, and monitoring dashboard) */}
+        <Route path="admin" element={<AdminDomain />}>
+          <Route index element={<Navigate replace to="/admin/monitoring/overview" />} />
+          <Route path="login" element={<AdminLoginPage />} />
+          <Route path="monitoring" element={<AdminMonitoringPage />} />
+          <Route path="monitoring/:view" element={<AdminMonitoringPage />} />
+        </Route>
         <Route path="search" element={<LegacySearch />} />
         <Route path="stay/:id" element={<LegacyStay />} />
         <Route path="*" element={<NotFoundPage />} />

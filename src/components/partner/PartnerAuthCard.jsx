@@ -13,6 +13,7 @@ import { OTP_LENGTH } from '../../lib/utils/otp.js';
 import { EMAIL_MAX, OTP_RE, isValidEmail } from '../../lib/utils/validation.js';
 import { PASSWORD_MAX, PASSWORD_MIN, PASSWORD_RULES, isStrongPassword } from '../../lib/utils/password.js';
 import { revealFirstError } from '../../lib/utils/revealError.js';
+import { trackFormSubmit } from '../../lib/analytics/monitoringTracker.js';
 import '../../styles/auth.css';
 
 const RESEND_SECONDS = 60;
@@ -35,7 +36,7 @@ function formErrors(error, { passwordField = 'newPassword' } = {}) {
 }
 
 // ---------- small pieces ----------
-function PasswordField({ label, value, onChange, error, placeholder, autoComplete, hint, children }) {
+export function PasswordField({ label, value, onChange, error, placeholder, autoComplete, hint, children }) {
   const [show, setShow] = useState(false);
   return (
     <label className={`form-field ${error ? 'has-error' : ''}`}>
@@ -55,7 +56,7 @@ function PasswordField({ label, value, onChange, error, placeholder, autoComplet
   );
 }
 
-function PasswordChecklist({ password }) {
+export function PasswordChecklist({ password }) {
   if (!password) return null;
   return (
     <ul className="pw-rules" aria-label="Password requirements">
@@ -101,9 +102,12 @@ function OtpDialog({ purpose, destination, resendAfter, onVerify, onResend, onCl
     const value = code.join('');
     if (!OTP_RE.test(value)) { setError(`Enter the ${OTP_LENGTH}-digit code.`); return; }
     setBusy(true);
+    const formName = `PARTNER_OTP_${String(purpose).toUpperCase()}`;
     try {
       await onVerify(value);
+      trackFormSubmit({ formName, moduleName: 'PARTNER_AUTH', success: true });
     } catch (err) {
+      trackFormSubmit({ formName, moduleName: 'PARTNER_AUTH', success: false, errorCount: 1, reason: `API_${err?.status ?? 'ERROR'}` });
       setError(err?.fieldErrors?.otp ? 'That code is wrong or has expired. Check it or ask for a new one.' : (err?.message || 'That code didn’t work. Please try again.'));
       setBusy(false);
     }
@@ -136,7 +140,7 @@ function OtpDialog({ purpose, destination, resendAfter, onVerify, onResend, onCl
         <div className="auth-otp-links">
           {resendIn > 0
             ? <span className="muted-xs">Resend code in {resendIn}s</span>
-            : <button type="button" className="auth-link" onClick={resend} disabled={busy}>Resend code</button>}
+            : <button type="button" className="auth-link" data-track-action="RESEND_OTP" data-track-module="PARTNER_AUTH" data-track-label={purpose} onClick={resend} disabled={busy}>Resend code</button>}
         </div>
       </form>
     </Modal>,
@@ -161,7 +165,15 @@ export function PartnerAuthCard() {
   };
   const go = (next) => { setView(next); setErrors({}); setNotice(''); };
   const closeOtp = useCallback(() => setOtp(null), []); // stable: Modal re-focuses when onClose changes
-  const fail = (er) => { setErrors(er); revealFirstError(); };
+  // Partner auth telemetry: form name + error COUNT only — never the email, name or password.
+  const trackForm = (formName, success, errorCount = 0, reason) => trackFormSubmit({
+    formName, moduleName: 'PARTNER_AUTH', success, errorCount, reason,
+  });
+  const fail = (er, formName, reason = 'VALIDATION') => {
+    setErrors(er);
+    revealFirstError();
+    if (formName) trackForm(formName, false, Object.keys(er).length, reason);
+  };
 
   // ----- Sign in: email + password, then a code -----
   const signIn = async (e) => {
@@ -170,12 +182,13 @@ export function PartnerAuthCard() {
     const er = {};
     if (!isValidEmail(form.identifier)) er.identifier = 'Enter the email address you signed up with.';
     if (!form.password) er.password = 'Enter your password.';
-    if (Object.keys(er).length) { fail(er); return; }
+    if (Object.keys(er).length) { fail(er, 'PARTNER_SIGN_IN'); return; }
     setBusy(true);
     try {
       const email = form.identifier.trim().toLowerCase();
       const challenge = await partner.login(email, form.password);
       setErrors({});
+      trackForm('PARTNER_SIGN_IN', true);
       setOtp({
         purpose: 'signin',
         destination: challenge.destination,
@@ -185,7 +198,7 @@ export function PartnerAuthCard() {
       });
     } catch (err) {
       // Same message for unknown email and wrong password (the API does the same), so accounts can't be probed.
-      fail(err.status === 401 || err.status === 400 ? { form: err.message || 'Incorrect email or password.' } : { form: err.message });
+      fail(err.status === 401 || err.status === 400 ? { form: err.message || 'Incorrect email or password.' } : { form: err.message }, 'PARTNER_SIGN_IN', `API_${err?.status ?? 'ERROR'}`);
     } finally {
       setBusy(false);
     }
@@ -202,12 +215,13 @@ export function PartnerAuthCard() {
     if (!isStrongPassword(form.newPassword)) er.newPassword = PASSWORD_HINT;
     if (!form.confirm) er.confirm = 'Confirm your password.';
     else if (form.confirm !== form.newPassword) er.confirm = 'Passwords do not match.';
-    if (Object.keys(er).length) { fail(er); return; }
+    if (Object.keys(er).length) { fail(er, 'PARTNER_SIGN_UP'); return; }
     setBusy(true);
     const email = form.email.trim().toLowerCase();
     try {
       const sent = await partner.signup({ fullName, email, password: form.newPassword, confirmPassword: form.confirm });
       setErrors({});
+      trackForm('PARTNER_SIGN_UP', true);
       // signupId ties the code to this sign-up attempt: verify and resend must send it back.
       const signupId = sent?.signupId;
       setOtp({
@@ -218,7 +232,7 @@ export function PartnerAuthCard() {
         onResend: () => partner.resendOtp('signup', { email, signupId }),
       });
     } catch (err) {
-      fail(formErrors(err));
+      fail(formErrors(err), 'PARTNER_SIGN_UP', `API_${err?.status ?? 'ERROR'}`);
     } finally {
       setBusy(false);
     }
@@ -228,12 +242,13 @@ export function PartnerAuthCard() {
   const forgot = async (e) => {
     e.preventDefault();
     if (busy) return;
-    if (!isValidEmail(form.email)) { fail({ email: 'Enter a valid email address.' }); return; }
+    if (!isValidEmail(form.email)) { fail({ email: 'Enter a valid email address.' }, 'PARTNER_FORGOT_PASSWORD'); return; }
     const email = form.email.trim().toLowerCase();
     setBusy(true);
     try {
       const sent = await partner.forgotPassword(email);
       setErrors({});
+      trackForm('PARTNER_FORGOT_PASSWORD', true);
       setOtp({
         purpose: 'forgot',
         destination: sent?.destination || email,
@@ -248,7 +263,7 @@ export function PartnerAuthCard() {
         onResend: () => partner.forgotPassword(email),
       });
     } catch (err) {
-      fail(formErrors(err));
+      fail(formErrors(err), 'PARTNER_FORGOT_PASSWORD', `API_${err?.status ?? 'ERROR'}`);
     } finally {
       setBusy(false);
     }
@@ -261,12 +276,13 @@ export function PartnerAuthCard() {
     if (!isStrongPassword(form.newPassword)) er.newPassword = PASSWORD_HINT;
     if (!form.confirm) er.confirm = 'Confirm your password.';
     else if (form.confirm !== form.newPassword) er.confirm = 'Passwords do not match.';
-    if (Object.keys(er).length) { fail(er); return; }
+    if (Object.keys(er).length) { fail(er, 'PARTNER_RESET_PASSWORD'); return; }
     setBusy(true);
     try {
       await partner.resetPassword(resetToken, form.newPassword, form.confirm);
       const email = form.email.trim().toLowerCase();
       setResetToken(null);
+      trackForm('PARTNER_RESET_PASSWORD', true);
       setForm((f) => ({ ...f, identifier: email, password: '', newPassword: '', confirm: '' }));
       go('signin');
       setNotice('Password updated. Sign in with your new password.');
@@ -275,7 +291,7 @@ export function PartnerAuthCard() {
         go('forgot');
         setErrors({ email: 'That reset link has expired. Ask for a new code.' });
       } else {
-        fail(formErrors(err));
+        fail(formErrors(err), 'PARTNER_RESET_PASSWORD', `API_${err?.status ?? 'ERROR'}`);
       }
     } finally {
       setBusy(false);
@@ -307,12 +323,12 @@ export function PartnerAuthCard() {
             value={form.identifier} onChange={set('identifier')} error={errors.identifier} />
           <PasswordField label="Password" placeholder="Enter your password" autoComplete="current-password"
             value={form.password} onChange={set('password')} error={errors.password} />
-          <button type="button" className="auth-link lp-forgot" onClick={() => { setForm((f) => ({ ...f, email: f.identifier.includes('@') ? f.identifier : f.email })); go('forgot'); }}>
+          <button type="button" className="auth-link lp-forgot" data-track-action="OPEN_FORGOT_PASSWORD" data-track-module="PARTNER_AUTH" onClick={() => { setForm((f) => ({ ...f, email: f.identifier.includes('@') ? f.identifier : f.email })); go('forgot'); }}>
             Forgot your password?
           </button>
           {errors.form && <p className="field-error" role="alert">{errors.form}</p>}
           <button type="submit" className="btn btn-dark btn-block auth-cta" disabled={busy} aria-busy={busy}>{busy ? 'Checking…' : 'Sign in'}</button>
-          <p className="auth-switch">New to TriponX?<button type="button" className="auth-link" onClick={() => go('signup')}>Create an account</button></p>
+          <p className="auth-switch">New to TriponX?<button type="button" className="auth-link" data-track-action="SWITCH_TO_SIGN_UP" data-track-module="PARTNER_AUTH" onClick={() => go('signup')}>Create an account</button></p>
         </form>
       )}
 
@@ -331,7 +347,7 @@ export function PartnerAuthCard() {
             value={form.confirm} onChange={set('confirm')} error={errors.confirm} />
           {errors.form && <p className="field-error" role="alert">{errors.form}</p>}
           <button type="submit" className="btn btn-dark btn-block auth-cta" disabled={busy} aria-busy={busy}>{busy ? 'Creating…' : 'Create account'}</button>
-          <p className="auth-switch">Already have an account?<button type="button" className="auth-link" onClick={() => go('signin')}>Sign in</button></p>
+          <p className="auth-switch">Already have an account?<button type="button" className="auth-link" data-track-action="SWITCH_TO_SIGN_IN" data-track-module="PARTNER_AUTH" onClick={() => go('signin')}>Sign in</button></p>
         </form>
       )}
 

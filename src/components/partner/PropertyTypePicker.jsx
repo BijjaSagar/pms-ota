@@ -9,6 +9,7 @@ import { PropertyIcon } from './PropertyIcons.jsx';
 import { usePropertyTypes } from '../../lib/api/propertyTypes.js';
 import '../../styles/account.css';
 import '../../styles/partner.css';
+import { trackFormSubmit } from '../../lib/analytics/monitoringTracker.js';
 
 // onContinue(typeCode) may return a promise; `busy` blocks Continue and `error` shows above the bar.
 export function PropertyTypePicker({ initialType = '', cancelTo, onContinue, busy = false, error = '' }) {
@@ -30,6 +31,10 @@ export function PropertyTypePicker({ initialType = '', cancelTo, onContinue, bus
     setSending(true);
     try {
       await onContinue(chosen.code);
+      trackFormSubmit({ formName: 'NEW_PROPERTY_TYPE', moduleName: 'PARTNER_HUB', success: true, recordType: 'PROPERTY_TYPE', recordId: chosen.code });
+    } catch (problem) {
+      trackFormSubmit({ formName: 'NEW_PROPERTY_TYPE', moduleName: 'PARTNER_HUB', success: false, errorCount: 1, reason: `API_${problem?.status ?? 'ERROR'}` });
+      throw problem;
     } finally {
       setSending(false);
     }

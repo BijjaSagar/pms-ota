@@ -1,4 +1,5 @@
 import { buildVoucher, payoutLabels } from './voucher.js';
+import { trackDownload } from '../analytics/monitoringTracker.js';
 
 const pdfMoney = (value) => `INR ${new Intl.NumberFormat('en-IN', { maximumFractionDigits: 2 }).format(value)}`;
 
@@ -187,4 +188,5 @@ export async function downloadVoucherPdf(booking, property) {
   doc.text('Generated from your TriponX Partner Hub booking.', margin, y);
 
   doc.save(`hotelier-voucher-${voucher.reference}.pdf`);
+  trackDownload({ fileType: 'pdf', fileKind: 'hotelier voucher', moduleName: 'PARTNER_HUB', recordType: 'BOOKING', recordId: voucher.reference });
 }

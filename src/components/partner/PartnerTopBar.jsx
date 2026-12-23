@@ -1,11 +1,12 @@
 // Partner Hub top bar, shared by the landing page and the signed-in pages.
 // Signed out: Visit TriponX.
-// Signed in: avatar "Hi, Name ▾" menu (email, Visit TriponX, Sign out).
+// Signed in: avatar "Hi, Name ▾" menu (email, Visit TriponX, Change password, Sign out).
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowUpRight, ChevronDown, LogOut } from 'lucide-react';
+import { ArrowUpRight, ChevronDown, KeyRound, LogOut } from 'lucide-react';
 import { Brand } from '../Layout.jsx';
 import { PARTNER_PATHS } from './paths.js';
+import { ChangePasswordDialog } from './ChangePasswordDialog.jsx';
 import '../../styles/partner.css';
 
 export const PARTNER_SUPPORT_EMAIL = 'partners@triponx.travel';
@@ -18,6 +19,7 @@ function initials(user) {
 
 function AccountMenu({ user, onSignOut }) {
   const [open, setOpen] = useState(false);
+  const [changingPassword, setChangingPassword] = useState(false);
   const ref = useRef(null);
   const firstName = (user.name || '').trim().split(/\s+/)[0];
 
@@ -46,10 +48,21 @@ function AccountMenu({ user, onSignOut }) {
           <Link to="/" role="menuitem" className="pt-menu-item" onClick={() => setOpen(false)}>
             <ArrowUpRight size={16} aria-hidden="true" />Visit TriponX
           </Link>
-          <button type="button" role="menuitem" className="pt-menu-item" onClick={() => { setOpen(false); onSignOut(); }}>
+          <button type="button" role="menuitem" className="pt-menu-item" onClick={() => { setOpen(false); setChangingPassword(true); }}
+            data-track-action="OPEN_CHANGE_PASSWORD" data-track-module="PARTNER_AUTH">
+            <KeyRound size={16} aria-hidden="true" />Change password
+          </button>
+          <button type="button" role="menuitem" className="pt-menu-item" onClick={() => { setOpen(false); onSignOut(); }}
+            data-track-action="LOGOUT" data-track-module="PARTNER_AUTH">
             <LogOut size={16} aria-hidden="true" />Sign out
           </button>
         </div>
+      )}
+      {changingPassword && (
+        <ChangePasswordDialog
+          onClose={() => setChangingPassword(false)}
+          onSignedOut={() => { setChangingPassword(false); onSignOut(); }}
+        />
       )}
     </div>
   );

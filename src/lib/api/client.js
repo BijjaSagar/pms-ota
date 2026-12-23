@@ -6,6 +6,8 @@
 //   - before the token runs out, or after a 401, we call /refresh once and retry the request.
 // The backend ends a session when an old refresh cookie is reused, so refreshes are single-flight.
 
+import { getGuestId } from '../analytics/guestId.js';
+
 const BASE = (import.meta.env.VITE_API_URL || '/api/v1').replace(/\/+$/, '');
 /** The API root, for building URLs of public files (e.g. hotel photos). */
 export const API_BASE = BASE;
@@ -43,9 +45,15 @@ export function fieldMessage(error, field, label) {
 }
 
 // `cache: 'no-store'` skips the browser's HTTP cache (e.g. a re-check after the server said a price changed).
-async function send(path, { method = 'GET', body, token, form, signal, cache, headers: extraHeaders } = {}) {
+// `guest: true` adds the browser's anonymous guest ID (X-Guest-Id) so server-side events such as failed
+// sign-ins can be tied to the same guest visitor. Traveller / partner / public calls only — never admin.
+async function send(path, { method = 'GET', body, token, form, signal, cache, headers: extraHeaders, guest = false } = {}) {
   const headers = { ...(extraHeaders ?? {}), Accept: 'application/json' };
   if (token) headers.Authorization = `Bearer ${token}`;
+  if (guest) {
+    const guestId = getGuestId();
+    if (guestId) headers['X-Guest-Id'] = guestId;
+  }
   let payload;
   if (form) payload = form; // FormData: the browser sets the multipart boundary
   else if (body !== undefined) { headers['Content-Type'] = 'application/json'; payload = JSON.stringify(body); }
@@ -71,8 +79,8 @@ async function send(path, { method = 'GET', body, token, form, signal, cache, he
 
 /** Calls that need no sign-in (sign-up, login, OTP …). */
 export const publicApi = {
-  get: (path, opts) => send(path, { ...opts, method: 'GET' }),
-  post: (path, body, opts) => send(path, { ...opts, method: 'POST', body }),
+  get: (path, opts) => send(path, { guest: true, ...opts, method: 'GET' }),
+  post: (path, body, opts) => send(path, { guest: true, ...opts, method: 'POST', body }),
 };
 
 /**
@@ -87,7 +95,7 @@ function oneTabAtATime(name, task) {
   return locks?.request ? locks.request(name, task) : task();
 }
 
-export function createSession({ refreshPath, onRefreshed, onLost }) {
+export function createSession({ refreshPath, onRefreshed, onLost, sendGuestId = false }) {
   let token = null;
   let expiresAt = 0;
   let refreshing = null;
@@ -103,7 +111,7 @@ export function createSession({ refreshPath, onRefreshed, onLost }) {
   // also accepts the just-replaced cookie for a moment, so a tab that still races is never signed out.
   const refresh = () => {
     if (!refreshing) {
-      refreshing = oneTabAtATime(`triponx-refresh:${refreshPath}`, () => send(refreshPath, { method: 'POST' }))
+      refreshing = oneTabAtATime(`triponx-refresh:${refreshPath}`, () => send(refreshPath, { method: 'POST', guest: sendGuestId }))
         .then((data) => { set(data); onRefreshed?.(data); return data; })
         .catch((error) => { clear(); throw error; })
         .finally(() => { refreshing = null; });
@@ -132,7 +140,7 @@ export function createSession({ refreshPath, onRefreshed, onLost }) {
       throw error.status === 401 ? new ApiError(401) : error;
     }
     try {
-      return await send(path, { ...opts, token: current });
+      return await send(path, { guest: sendGuestId, ...opts, token: current });
     } catch (error) {
       if (error.status !== 401) throw error;
       // Token revoked or expired early: renew once and retry.
@@ -142,7 +150,7 @@ export function createSession({ refreshPath, onRefreshed, onLost }) {
         lost(refreshError);
         throw new ApiError(401);
       }
-      return send(path, { ...opts, token });
+      return send(path, { guest: sendGuestId, ...opts, token });
     }
   }
 
@@ -151,6 +159,7 @@ export function createSession({ refreshPath, onRefreshed, onLost }) {
     clear,
     refresh,
     hasToken: () => Boolean(token),
+    getToken: () => (token && Date.now() < expiresAt ? token : null),
     get: (path, opts) => request(path, { ...opts, method: 'GET' }),
     post: (path, body, opts) => request(path, { ...opts, method: 'POST', body }),
     patch: (path, body, opts) => request(path, { ...opts, method: 'PATCH', body }),
