@@ -67,6 +67,25 @@ export function activeFilterCount(f) {
     + f.deals.length + f.starCategories.length + f.propertyTypes.length + f.amenities.length + f.timings.length + f.houseRules.length;
 }
 
+/**
+ * Every active filter as a removable chip: [{ key, label, remove(filters) -> filters }].
+ * `money` formats a price (passed in so this file stays free of locale code).
+ */
+export function activeFilterChips(f, money = (n) => String(n)) {
+  const chips = [];
+  const without = (field, value) => (current) => ({ ...current, [field]: current[field].filter((v) => v !== value) });
+  if (f.minPrice !== null) chips.push({ key: 'minPrice', label: `From ${money(f.minPrice)}`, remove: (c) => ({ ...c, minPrice: null }) });
+  if (f.maxPrice !== null) chips.push({ key: 'maxPrice', label: `Up to ${money(f.maxPrice)}`, remove: (c) => ({ ...c, maxPrice: null }) });
+  if (f.minRating > 0) chips.push({ key: 'minRating', label: `Rated ${f.minRating}+`, remove: (c) => ({ ...c, minRating: 0 }) });
+  for (const s of f.starCategories) chips.push({ key: `star-${s}`, label: `${s}-star`, remove: without('starCategories', s) });
+  for (const t of f.propertyTypes) chips.push({ key: `type-${t}`, label: t, remove: without('propertyTypes', t) });
+  for (const id of f.deals) chips.push({ key: `deal-${id}`, label: DEALS.find((d) => d.id === id)?.label ?? id, remove: without('deals', id) });
+  for (const id of f.timings) chips.push({ key: `time-${id}`, label: TIMINGS.find((t) => t.id === id)?.label ?? id, remove: without('timings', id) });
+  for (const a of f.amenities) chips.push({ key: `amenity-${a}`, label: a, remove: without('amenities', a) });
+  for (const r of f.houseRules) chips.push({ key: `rule-${r}`, label: r, remove: without('houseRules', r) });
+  return chips;
+}
+
 // ---------- options + live counts ----------
 
 const ANY_OF = new Set(['starCategories', 'propertyTypes']);

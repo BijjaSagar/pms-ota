@@ -1,3 +1,5 @@
+import { trackDownload } from '../analytics/monitoringTracker.js';
+
 const INK = [28, 43, 45];
 const MUTED = [91, 105, 101];
 const LINE = [210, 220, 215];
@@ -247,4 +249,5 @@ export async function downloadReviewsPdf({ propertyName, summaries, totalReviews
   }
 
   doc.save(`${safeFileName(propertyName)}-ratings-reviews.pdf`);
+  trackDownload({ fileType: 'pdf', fileKind: 'ratings and reviews report', moduleName: 'PARTNER_HUB' });
 }

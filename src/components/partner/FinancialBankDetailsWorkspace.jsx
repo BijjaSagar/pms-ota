@@ -55,6 +55,7 @@ import {
 } from '../../lib/data/financialBankDetails.js';
 import '../../styles/partner-financial-bank-details.css';
 import { PageHeadAside } from './PageHeadAside.jsx';
+import { trackDownload } from '../../lib/analytics/monitoringTracker.js';
 
 const PHASE_INDEX = Object.fromEntries(FINANCIAL_PHASES.map((item, index) => [item.id, index]));
 const SAVE = { payout: saveFinancePayout, tax: saveFinanceTax, compliance: saveFinanceCompliance };
@@ -500,6 +501,7 @@ export default function FinancialBankDetailsWorkspace({ property, onPropertyChan
       link.download = doc.name;
       link.click();
       setTimeout(() => URL.revokeObjectURL(url), 60_000);
+      trackDownload({ fileType: String(doc.name || '').split('.').pop(), fileKind: `financial document ${doc.type}`, moduleName: 'PARTNER_HUB', recordType: 'PROPERTY', recordId: property.id });
     } catch {
       setStatus({ type: 'error', message: 'This document could not be opened.' });
     } finally {

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Send, Star } from 'lucide-react';
 import { PortalModal as Modal } from '../profile/PortalModal.jsx';
 import { submitBookingReview } from '../../lib/api/reviews.js';
+import { trackFormSubmit } from '../../lib/analytics/monitoringTracker.js';
 
 const GUEST_TYPES = [
   { value: 'COUPLE', label: 'Couple' },
@@ -81,9 +82,11 @@ export function ReviewBookingModal({ booking, onClose, onSubmitted }) {
         feedback: feedback.trim(),
         categoryRatings,
       });
+      trackFormSubmit({ formName: 'GUEST_REVIEW', moduleName: 'TRIPS', success: true, recordType: 'BOOKING', recordId: booking.reference });
       await onSubmitted();
       onClose();
     } catch (problem) {
+      trackFormSubmit({ formName: 'GUEST_REVIEW', moduleName: 'TRIPS', success: false, reason: `API_${problem?.status ?? 'ERROR'}`, recordType: 'BOOKING', recordId: booking.reference });
       setError(problem?.message || 'Could not submit your review. Please try again.');
     } finally {
       setSubmitting(false);

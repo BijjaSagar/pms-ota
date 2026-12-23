@@ -5,12 +5,16 @@
 // the old demo hotels are no longer mixed in, so an unreachable API shows an empty list with `error` set.
 // refresh() loads it again (checkout uses it when the server says a price changed).
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useLocation } from 'react-router-dom';
 import { fetchHotels } from '../api/catalogue.js';
 import { CatalogueContext } from './catalogue-context.js';
 
 const FOCUS_REFRESH_COOLDOWN_MS = 10_000;
+const isAdminRoute = (pathname = '') => pathname === '/admin' || pathname.startsWith('/admin/');
 
 export function CatalogueProvider({ children }) {
+  const { pathname } = useLocation();
+  const skipOnAdmin = isAdminRoute(pathname);
   const [live, setLive] = useState([]);
   const [ready, setReady] = useState(false);
   const [error, setError] = useState('');
@@ -18,9 +22,10 @@ export function CatalogueProvider({ children }) {
   const lastFetchedAt = useRef(0);
 
   useEffect(() => {
+    if (skipOnAdmin) return undefined;
     const controller = new AbortController();
     // Only show initial loading state on the first load; background refreshes stay flicker-free.
-    if (version === 0) setReady(false);
+    if (version === 0 && lastFetchedAt.current === 0) setReady(false);
     // A refresh() (version > 0) must not get the browser's cached copy back.
     fetchHotels(controller.signal, { fresh: version > 0 })
       .then((found) => {
@@ -35,11 +40,12 @@ export function CatalogueProvider({ children }) {
         if (!controller.signal.aborted) setReady(true);
       });
     return () => controller.abort();
-  }, [version]);
+  }, [skipOnAdmin, version]);
 
   const refresh = useCallback(() => setVersion((v) => v + 1), []);
 
   useEffect(() => {
+    if (skipOnAdmin) return undefined;
     const onVisible = () => {
       if (document.visibilityState !== 'visible') return;
       if (Date.now() - lastFetchedAt.current < FOCUS_REFRESH_COOLDOWN_MS) return;
@@ -47,7 +53,7 @@ export function CatalogueProvider({ children }) {
     };
     document.addEventListener('visibilitychange', onVisible);
     return () => document.removeEventListener('visibilitychange', onVisible);
-  }, []);
+  }, [skipOnAdmin]);
 
   const hotels = live;
   const getHotelBySlug = useCallback((slug) => hotels.find((hotel) => hotel.slug === slug), [hotels]);

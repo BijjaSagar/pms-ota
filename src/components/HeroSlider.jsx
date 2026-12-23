@@ -106,6 +106,8 @@ export default function HeroSlider({ children }) {
   return (
     <section
       className="hero-slider"
+      data-section="hero"
+      data-section-name="Hero search"
       style={{ '--dock-h': `${dockH}px` }}
       aria-roledescription="carousel"
       aria-label="Featured destinations"
@@ -131,7 +133,7 @@ export default function HeroSlider({ children }) {
             <span className="glass-pill">{s.eyebrow}</span>
             <h2 className="slide-title">{s.title}</h2>
             <p className="slide-text">{s.text}</p>
-            <Link to={s.to} className="btn glass-btn" tabIndex={i === index ? 0 : -1}>
+            <Link to={s.to} className="btn glass-btn" data-track-action="HERO_SLIDE_CTA" data-track-module="HOME" data-track-label={s.cta} tabIndex={i === index ? 0 : -1}>
               {s.cta} <ArrowRight size={16} width={2} />
             </Link>
           </div>

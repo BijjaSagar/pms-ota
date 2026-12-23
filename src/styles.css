@@ -3667,23 +3667,6 @@ body::before {
 /* ==========================================================
    App shell (pms-ota navigation & footer in TriponX style)
    ========================================================== */
-.skip-link {
-  position: absolute;
-  left: -9999px;
-  top: 12px;
-  z-index: 200;
-  padding: 10px 18px;
-  border-radius: 999px;
-  background: var(--ink);
-  color: var(--bg);
-  font-weight: 700;
-}
-
-.skip-link:focus {
-  left: 16px;
-  color: var(--bg);
-}
-
 /* backwards, not both: a transform kept after the entry animation would make
    every position: fixed popup inside the page (modals, drawers, sheets)
    position against .page-main instead of the screen, so they scroll away. */

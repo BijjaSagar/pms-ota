@@ -2,7 +2,7 @@
 // (room selection -> booking context -> /checkout, lightbox, OpenStreetMap, reviews, policies,
 // capacity warning, wishlist).
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { ExternalLink } from 'lucide-react';
 import { HeartIcon, InfoIcon, ShareIcon } from '../components/Icons.jsx';
 import { AmenityIcon } from '../components/hotels/AmenityIcon.jsx';
@@ -18,7 +18,9 @@ import { useCatalogue } from '../lib/context/useCatalogue.js';
 import { recordHotelVisit } from '../lib/api/analytics.js';
 import { getHotelReviews } from '../lib/api/reviews.js';
 import { AuthLoading } from '../components/auth/RequireAuth.jsx';
-import { formatDate, formatPolicyTime, nightsBetween } from '../lib/utils/date.js';
+import { formatDate, formatPolicyTime, nightsBetween, sanitizeSearch } from '../lib/utils/date.js';
+import { buildHotelDetailsParams, hotelDetailsUrl, hotelListingUrl, hotelReviewUrl, readSearchFromUrlParams } from '../lib/utils/hotelUrls.js';
+import { isValidCurrency, useLocale } from '../lib/utils/locale.js';
 import { calculatePrice, formatCurrency, TAX_RATE } from '../lib/utils/pricing.js';
 import { PortalModal } from '../components/profile/PortalModal.jsx';
 import NotFoundPage from './NotFoundPage.jsx';
@@ -32,13 +34,17 @@ const pct = (r) => `${Math.round(r * 100)}%`;
 const POPULAR_SHOWN = 8;
 
 export default function HotelDetailsPage() {
-  const { slug } = useParams();
+  const params = useParams();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [locale, setLocale] = useLocale();
+  const slug = searchParams.get('hotelId') || params.slug;
   const navigate = useNavigate();
   const { search, selectedHotel, selectedRoom, selectRoom, updateSearch } = useBooking();
   const [design, setDesign] = useDesign();
   const { isSaved, toggleWishlist } = useWishlist();
   // Approved partner properties (from the API).
   const { getHotelBySlug, ready, hotels } = useCatalogue();
+  const hotel = slug ? getHotelBySlug(slug) : undefined;
   const [shared, setShared] = useState(false);
   const [allAmenities, setAllAmenities] = useState(false);
   const closeAmenities = useCallback(() => setAllAmenities(false), []);
@@ -46,19 +52,56 @@ export default function HotelDetailsPage() {
   // Set when a signed-out guest clicks Reserve: once they sign in, continue to checkout.
   const reservePending = useRef(false);
 
+  // Hydrate search dates/guests/currency once if the visitor opened a shared /hotels/hotel-details?... link.
+  const hydratedUrlRef = useRef(false);
+  useEffect(() => {
+    if (hydratedUrlRef.current) return;
+    hydratedUrlRef.current = true;
+    const parsed = readSearchFromUrlParams(searchParams);
+    const code = String(parsed.currency ?? '').toUpperCase();
+    if (isValidCurrency(code) && code !== locale.currency) setLocale({ currency: code });
+    const hasSearchInUrl = Boolean(parsed.checkIn || parsed.checkOut || parsed.rooms || parsed.adults || parsed.kids);
+    if (!hasSearchInUrl) return;
+    const fromUrl = sanitizeSearch({
+      destination: parsed.destination || search.destination,
+      checkIn: parsed.checkIn,
+      checkOut: parsed.checkOut,
+      rooms: parsed.rooms,
+      adults: parsed.adults,
+      kids: parsed.kids,
+    }, search);
+    updateSearch(fromUrl);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   useEffect(() => {
     if (isAuthenticated && reservePending.current) {
       reservePending.current = false;
-      navigate('/checkout');
+      const roomToBook = (selectedHotel?.id === hotel?.id && selectedRoom) ? selectedRoom : hotel?.rooms?.[0];
+      navigate(hotel && roomToBook
+        ? hotelReviewUrl(hotel, roomToBook, search, { rank: searchParams.get('rank') ?? undefined })
+        : '/hotels/hotel-review');
     }
-  }, [isAuthenticated, navigate]);
+  }, [isAuthenticated, navigate, hotel, selectedHotel?.id, selectedRoom, search, searchParams]);
 
   // Closing the popup without signing in cancels the pending reservation.
   useEffect(() => { if (!authOpen && !isAuthenticated) reservePending.current = false; }, [authOpen, isAuthenticated]);
 
-  const hotel = slug ? getHotelBySlug(slug) : undefined;
   const visitedSlugRef = useRef('');
   const [liveReviews, setLiveReviews] = useState(null);
+
+  // Keep the browser URL canonical & shareable in MMT style (/hotels/hotel-details?checkin=...&hotelId=...&_uCurrency=...).
+  useEffect(() => {
+    if (!hotel?.slug) return;
+    const desired = buildHotelDetailsParams(hotel, search, {
+      currency: locale.currency,
+      rank: searchParams.get('rank') ?? undefined,
+    });
+    if (desired.toString() !== searchParams.toString()) {
+      setSearchParams(desired, { replace: true });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hotel?.slug, search.checkIn, search.checkOut, search.rooms, search.adults, search.kids, search.destination, locale.currency]);
 
   useEffect(() => {
     if (!hotel?.slug) {
@@ -81,10 +124,13 @@ export default function HotelDetailsPage() {
     const stayNights = nightsBetween(search.checkIn, search.checkOut);
     const guestType =
       search.kids > 0 ? 'FAMILY' : search.adults === 1 ? 'SOLO' : search.adults === 2 ? 'COUPLE' : 'GROUP';
+    const rawRank = Number(searchParams.get('rank'));
+    const searchRank = Number.isInteger(rawRank) && rawRank >= 1 && rawRank <= 1000 ? rawRank : undefined;
     recordHotelVisit(hotel.slug, {
       ...(search.checkIn ? { checkIn: search.checkIn } : {}),
       ...(stayNights >= 1 && stayNights <= 60 ? { nights: stayNights } : {}),
       guestType,
+      ...(searchRank ? { searchRank } : {}),
     }).catch(() => {});
   }, [hotel?.isPartnerProperty, hotel?.slug, search.checkIn, search.checkOut, search.adults, search.kids]);
 
@@ -141,7 +187,7 @@ export default function HotelDetailsPage() {
       openAuth('login', 'Sign in to complete your booking.');
       return;
     }
-    navigate('/checkout');
+    navigate(hotelReviewUrl(hotel, activeRoom, search, { rank: searchParams.get('rank') ?? undefined }));
   };
 
   const handleShare = async () => {
@@ -179,18 +225,10 @@ export default function HotelDetailsPage() {
       return label === norm || h.name.toLowerCase() === norm;
     });
     if (directHotel) {
-      navigate(`/hotels/${directHotel.slug}`);
+      navigate(hotelDetailsUrl(directHotel, next));
       return;
     }
-    const params = new URLSearchParams({
-      destination: dest,
-      checkIn: next.checkIn,
-      checkOut: next.checkOut,
-      adults: String(next.adults),
-      kids: String(next.kids),
-      rooms: String(next.rooms),
-    });
-    navigate(`/hotels?${params.toString()}`);
+    navigate(hotelListingUrl({ ...next, destination: dest }));
   };
 
   if (design === 'luxe') {
@@ -236,8 +274,8 @@ export default function HotelDetailsPage() {
           <p className="section-sub">{hotel.address}{hasMap && <> · <a href="#map" className="link-strong">Show on map</a></>}</p>
         </div>
         <div className="row-gap-10">
-          <button type="button" className="btn btn-outline btn-sm" onClick={handleShare}><ShareIcon size={16} />{shared ? 'Link copied' : 'Share'}</button>
-          <button type="button" className={`btn btn-outline btn-sm ${saved ? 'hd-saved' : ''}`} aria-pressed={saved} onClick={() => toggleWishlist(hotel.id)}>
+          <button type="button" className="btn btn-outline btn-sm" data-track-action="SHARE_HOTEL" data-track-module="HOTELS" data-track-label={hotel.name} data-track-record-type="PROPERTY" data-track-record-id={hotel.id} onClick={handleShare}><ShareIcon size={16} />{shared ? 'Link copied' : 'Share'}</button>
+          <button type="button" className={`btn btn-outline btn-sm ${saved ? 'hd-saved' : ''}`} aria-pressed={saved} data-track-action={saved ? 'WISHLIST_REMOVE' : 'WISHLIST_ADD'} data-track-module="WISHLIST" data-track-label={hotel.name} data-track-record-type="PROPERTY" data-track-record-id={hotel.id} onClick={() => toggleWishlist(hotel.id)}>
             <HeartIcon size={16} />{saved ? 'Saved' : 'Save'}
           </button>
         </div>
@@ -315,7 +353,7 @@ export default function HotelDetailsPage() {
               ))}
             </div>
             {amenityTotal > popularAmenities.length && (
-              <button type="button" className="btn btn-outline btn-sm mt-14" aria-haspopup="dialog"
+              <button type="button" className="btn btn-outline btn-sm mt-14" aria-haspopup="dialog" data-track-action="VIEW_AMENITIES" data-track-module="HOTELS" data-track-record-type="PROPERTY" data-track-record-id={hotel.id}
                 onClick={() => setAllAmenities(true)}>
                 Show all {amenityTotal} amenities
               </button>
@@ -362,7 +400,7 @@ export default function HotelDetailsPage() {
             <p className="book-bar-price">{formatCurrency(price.total)}</p>
             <p className="muted-xs">{activeRoom.name} · {nightsText}, all-in</p>
           </div>
-          <button type="button" className="btn btn-primary" onClick={handleReserve} disabled={closedForBookings}>{closedForBookings ? 'Not bookable' : 'Reserve'}</button>
+          <button type="button" className="btn btn-primary" data-track-action="RESERVE_ROOM" data-track-module="BOOKING" data-track-label="Reserve" data-track-record-type="PROPERTY" data-track-record-id={hotel.id} onClick={handleReserve} disabled={closedForBookings}>{closedForBookings ? 'Not bookable' : 'Reserve'}</button>
         </div>
 
         <aside aria-label="Your booking" className="booking-col">
@@ -393,7 +431,7 @@ export default function HotelDetailsPage() {
             {closedForBookings ? (
               <p className="hd-warn" role="status">This property is not taking online bookings right now. Please check back later.</p>
             ) : null}
-            <button type="button" className="btn btn-primary btn-block btn-lg" onClick={handleReserve} disabled={closedForBookings}>{closedForBookings ? 'Not taking bookings' : 'Reserve now'}</button>
+            <button type="button" className="btn btn-primary btn-block btn-lg" data-track-action="RESERVE_ROOM" data-track-module="BOOKING" data-track-label="Reserve now" data-track-record-type="PROPERTY" data-track-record-id={hotel.id} onClick={handleReserve} disabled={closedForBookings}>{closedForBookings ? 'Not taking bookings' : 'Reserve now'}</button>
             {closedForBookings ? null : <p className="muted-sm center-text mt-12 mb-18">You won't be charged until the next step</p>}
             <div className="cancel-timeline">
               <p className="ct-title">{activeRoom.refundable ? 'Free cancellation available' : 'Non-refundable rate'}</p>

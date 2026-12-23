@@ -193,7 +193,7 @@ function EarningsFilters({ filters, setFilters, query, setQuery, hasActive, onCl
     <section className="pm-card pm-filters" aria-label="Net earnings filters">
       <div className="pm-filters-head">
         <span><SlidersHorizontal size={15} aria-hidden="true" /> Filters</span>
-        <button type="button" className="pm-clear" disabled={!hasActive} onClick={onClear}>Clear All</button>
+        <button type="button" className="pm-clear" data-track-action="CLEAR_FILTERS" data-track-module="PARTNER_PAYMENTS" disabled={!hasActive} onClick={onClear}>Clear All</button>
       </div>
       <div className="pm-filter-grid">
         <FilterSelect label="Date Range" value={filters.range} options={DATE_RANGES} onChange={set('range')} />
@@ -219,7 +219,7 @@ function PayoutFilters({ filters, setFilters, query, setQuery, hasActive, onClea
     <section className="pm-card pm-filters" aria-label="Payout filters">
       <div className="pm-filters-head">
         <span><SlidersHorizontal size={15} aria-hidden="true" /> Filters</span>
-        <button type="button" className="pm-clear" disabled={!hasActive} onClick={onClear}>Clear All</button>
+        <button type="button" className="pm-clear" data-track-action="CLEAR_FILTERS" data-track-module="PARTNER_PAYMENTS" disabled={!hasActive} onClick={onClear}>Clear All</button>
       </div>
       <div className="pm-filter-grid pm-filter-grid-two">
         <FilterSelect label="Payment Date Range" value={filters.range} options={DATE_RANGES} onChange={set('range')} />
@@ -357,7 +357,7 @@ function PayoutTable({ rows, onReport, pdfBusy }) {
               <td data-label="Amount Transferred">{inrExact(payout.transferred)}</td>
               <td data-label="Amount Adjusted">{inrExact(payout.adjusted)}</td>
               <td data-label="Reports">
-                <button type="button" className="pm-link" disabled={pdfBusy} onClick={() => onReport(payout)}>
+                <button type="button" className="pm-link" data-track-action="DOWNLOAD_PAYOUT_REPORT" data-track-module="PARTNER_PAYMENTS" data-track-record-type="PAYOUT" data-track-record-id={payout.id ?? payout.reference} disabled={pdfBusy} onClick={() => onReport(payout)}>
                   <FileText size={13} aria-hidden="true" /> Reports
                 </button>
               </td>
@@ -600,6 +600,7 @@ export function PartnerPaymentsDashboard({ propertyId, propertyName } = {}) {
       const propLabel = propertyName ? `${propertyName} · ` : '';
       const truncNote = res.truncated ? ' · First 500 records shown' : '';
       await downloadPaymentsPdf({
+        track: { fileKind: 'net earnings report' },
         title: 'Net Earnings Report',
         subtitle: `${propLabel}Booking-wise earnings and payable amounts · ${earningsFilters.range}${truncNote}`,
         summary: [
@@ -684,6 +685,7 @@ export function PartnerPaymentsDashboard({ propertyId, propertyName } = {}) {
                 type="button"
                 key={item.id}
                 aria-pressed={view === item.id}
+                data-track-action="PAYMENTS_VIEW" data-track-module="PARTNER_PAYMENTS" data-track-label={item.label}
                 className={view === item.id ? 'is-current' : ''}
                 onClick={() => updateParam('layout', item.id)}
               >
@@ -691,7 +693,7 @@ export function PartnerPaymentsDashboard({ propertyId, propertyName } = {}) {
               </button>
             ))}
           </div>
-          <button type="button" className="btn btn-dark btn-sm" disabled={pdfBusy} onClick={downloadCurrent}>
+          <button type="button" className="btn btn-dark btn-sm" data-track-action="DOWNLOAD_PAYMENTS_PDF" data-track-module="PARTNER_PAYMENTS" disabled={pdfBusy} onClick={downloadCurrent}>
             <Download size={14} aria-hidden="true" /> {pdfBusy ? 'Preparing…' : 'Convert to PDF'}
           </button>
         </div>
@@ -711,6 +713,7 @@ export function PartnerPaymentsDashboard({ propertyId, propertyName } = {}) {
             role="tab"
             key={item.id}
             aria-selected={tab === item.id}
+            data-track-action="PAYMENTS_TAB" data-track-module="PARTNER_PAYMENTS" data-track-label={item.label}
             className={tab === item.id ? 'is-current' : ''}
             onClick={() => updateParam('tab', item.id)}
           >
@@ -774,7 +777,7 @@ export function PartnerPaymentsDashboard({ propertyId, propertyName } = {}) {
           {view === 'new' ? (
             <>
               <div className="pm-statement-action">
-                <button type="button" className="btn btn-dark btn-sm" disabled={pdfBusy} onClick={downloadStatement}>
+                <button type="button" className="btn btn-dark btn-sm" data-track-action="DOWNLOAD_SETTLEMENT_STATEMENT" data-track-module="PARTNER_PAYMENTS" disabled={pdfBusy} onClick={downloadStatement}>
                   <Download size={14} aria-hidden="true" /> Download Detailed Statement
                 </button>
               </div>

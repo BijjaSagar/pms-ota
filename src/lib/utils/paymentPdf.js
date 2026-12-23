@@ -1,3 +1,5 @@
+import { trackDownload } from '../analytics/monitoringTracker.js';
+
 const sanitizeText = (value, maxLen = 160) =>
   String(value ?? '')
     .replace(/[\r\n\t]+/g, ' ')
@@ -147,12 +149,16 @@ function drawTable(doc, columns, rows, startY) {
   }
 }
 
-export async function downloadPaymentsPdf({ title, subtitle, summary, columns, rows, filename }) {
+export async function downloadPaymentsPdf({ title, subtitle, summary, columns, rows, filename, track = {} }) {
   const doc = await loadDoc(title);
   let y = drawHeading(doc, title, subtitle);
   y = drawSummary(doc, summary, y);
   drawTable(doc, columns, rows, y);
   doc.save(sanitizeFilename(filename));
+  trackDownload({
+    fileType: 'pdf', fileKind: track.fileKind || 'payments report', moduleName: 'PARTNER_PAYMENTS',
+    recordType: track.recordType, recordId: track.recordId,
+  });
 }
 
 export async function downloadDetailedStatementPdf({
@@ -188,6 +194,7 @@ export async function downloadDetailedStatementPdf({
       adjusted: pdfMoney(payout.adjusted, payout.currency || currency),
     })),
     filename: 'payment-settlement-statement.pdf',
+    track: { fileKind: 'settlement statement' },
   });
 }
 
@@ -240,6 +247,7 @@ export async function downloadPayoutReportPdf(payout, bookings = [], { truncated
           { label: 'Amount adjusted', value: pdfMoney(payout.adjusted, currency) },
         ],
     filename: `${sanitizeFilename(payout.reference)}-report.pdf`,
+    track: { fileKind: 'payout settlement report', recordType: 'PAYOUT', recordId: payout.id ?? payout.reference },
   });
 }
 

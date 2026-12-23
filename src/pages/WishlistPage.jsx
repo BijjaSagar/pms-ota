@@ -2,12 +2,14 @@
 import { ArrowRight, Heart, Plus, Trash2 } from 'lucide-react';
 import { useCallback, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { hotelDetailsUrl } from '../lib/utils/hotelUrls.js';
 import { HotelCard } from '../components/hotels/HotelCard.jsx';
 import { TextField } from '../components/Layout.jsx';
 import { PortalModal as Modal } from '../components/profile/PortalModal.jsx';
 import { useWishlist } from '../lib/context/useWishlist.js';
 import { useCatalogue } from '../lib/context/useCatalogue.js';
 import { formatCurrency } from '../lib/utils/pricing.js';
+import { trackFormSubmit } from '../lib/analytics/monitoringTracker.js';
 import '../styles/account.css';
 
 function ListTile({ wishlist, onDelete }) {
@@ -29,14 +31,14 @@ function ListTile({ wishlist, onDelete }) {
         </div>
         <div className="row-gap-8 center">
           <span className="fact-pill">{items.length} stay{items.length === 1 ? '' : 's'}</span>
-          <button type="button" className="pill-btn danger" aria-label={`Delete ${wishlist.name} wishlist`} onClick={() => onDelete(wishlist)}>
+          <button type="button" className="pill-btn danger" data-track-action="DELETE_WISHLIST_CLICKED" data-track-module="WISHLIST" data-track-record-type="WISHLIST" data-track-record-id={wishlist.id} aria-label={`Delete ${wishlist.name} wishlist`} onClick={() => onDelete(wishlist)}>
             <Trash2 size={14} aria-hidden="true" />
           </button>
         </div>
       </div>
       <div className="app-list">
         {items.length > 0 ? items.slice(0, 3).map((hotel) => (
-          <Link key={hotel.id} to={`/hotels/${hotel.slug}`} className="app-row">
+          <Link key={hotel.id} to={hotelDetailsUrl(hotel)} className="app-row" data-track-action="VIEW_HOTEL" data-track-module="WISHLIST" data-track-label={hotel.name} data-track-record-type="PROPERTY" data-track-record-id={hotel.id}>
             <div className="app-row-main">
               <p>{hotel.name}</p>
               <p className="muted-xs">{hotel.location.city}, {hotel.location.country}</p>
@@ -63,6 +65,8 @@ export default function WishlistPage() {
   const handleCreateWishlist = (event) => {
     event?.preventDefault();
     const created = createWishlist(name);
+    // Form name + outcome only; the wishlist name the guest typed is not sent.
+    trackFormSubmit({ formName: 'CREATE_WISHLIST', moduleName: 'WISHLIST', success: Boolean(created), errorCount: created ? 0 : 1, recordType: 'WISHLIST', recordId: created?.id });
     if (created) closeCreate();
   };
   const handleDeleteWishlist = () => {
@@ -80,8 +84,8 @@ export default function WishlistPage() {
           <p className="section-sub">{count === 0 ? 'No stays saved yet' : `${count} ${count === 1 ? 'stay' : 'stays'} saved`}</p>
         </div>
         <div className="row-gap-8 wrap">
-          <button type="button" className="pill-btn dark" onClick={() => setIsModalOpen(true)}><Plus size={14} aria-hidden="true" />Create new wishlist</button>
-          {count > 0 ? <button type="button" className="pill-btn" onClick={clearWishlist}><Trash2 size={14} aria-hidden="true" />Clear all</button> : null}
+          <button type="button" className="pill-btn dark" data-track-action="OPEN_CREATE_WISHLIST" data-track-module="WISHLIST" onClick={() => setIsModalOpen(true)}><Plus size={14} aria-hidden="true" />Create new wishlist</button>
+          {count > 0 ? <button type="button" className="pill-btn" data-track-action="CLEAR_WISHLIST" data-track-module="WISHLIST" onClick={clearWishlist}><Trash2 size={14} aria-hidden="true" />Clear all</button> : null}
         </div>
       </div>
 
@@ -135,7 +139,7 @@ export default function WishlistPage() {
           <p className="modal-text">Are you sure you want to delete “{wishlistToDelete.name}”? This action cannot be undone.</p>
           <div className="modal-actions">
             <button type="button" className="btn btn-outline" onClick={closeDelete}>Cancel</button>
-            <button type="button" className="btn btn-danger" onClick={handleDeleteWishlist}>Delete</button>
+            <button type="button" className="btn btn-danger" data-track-action="CONFIRM_DELETE_WISHLIST" data-track-module="WISHLIST" data-track-record-type="WISHLIST" data-track-record-id={wishlistToDelete.id} onClick={handleDeleteWishlist}>Delete</button>
           </div>
         </Modal>
       ) : null}

@@ -139,6 +139,7 @@ export function PropertyAnalytics({ property }) {
               .join(' | ') || 'No competitors tracked',
             `#${day.rank}`,
           ]),
+          { moduleName: 'PARTNER_HUB', fileKind: 'analytics ASP data' },
         );
       } else {
         const rows = [
@@ -161,6 +162,7 @@ export function PropertyAnalytics({ property }) {
           `analytics-${activeSection}-data.csv`,
           ['Analysis', 'Category', 'Our Property', 'Competitor Avg'],
           rows,
+          { moduleName: 'PARTNER_HUB', fileKind: `analytics ${activeSection} data` },
         );
       }
     } finally {

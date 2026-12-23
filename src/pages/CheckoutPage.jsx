@@ -1,15 +1,21 @@
 // Checkout / "Review your Booking" — two-column dynamic review page powered by
 // POST /api/v1/checkout/review (supports both Classic and Luxe themes).
-import { useCallback, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { EmptyBookingState } from '../components/booking/EmptyBookingState.jsx';
 import { ReviewBookingView } from '../components/checkout/ReviewBookingView.jsx';
+import { trackEvent, trackFormSubmit } from '../lib/analytics/monitoringTracker.js';
 import { DesignSwitch, useDesign } from '../components/hotels/DesignSwitch.jsx';
 import { isPriceChanged, newIdempotencyKey, saveBooking } from '../lib/api/bookings.js';
 import { useBooking } from '../lib/context/useBooking.js';
+import { useCatalogue } from '../lib/context/useCatalogue.js';
 import { useResolvedStay } from '../lib/context/useResolvedStay.js';
 import { useTrips } from '../lib/context/useTrips.js';
 import { createBooking } from '../lib/utils/booking.js';
+import { sanitizeSearch } from '../lib/utils/date.js';
+import { buildHotelReviewParams, parsePayMode, readSearchFromUrlParams } from '../lib/utils/hotelUrls.js';
+import { isValidCurrency, useLocale } from '../lib/utils/locale.js';
+import { roomAtPlan } from '../lib/utils/ratePlans.js';
 import { sanitizeMobileInput } from '../lib/utils/validation.js';
 import { validateCheckout } from '../lib/utils/checkoutValidation.js';
 import { revealFirstError } from '../lib/utils/revealError.js';
@@ -17,7 +23,10 @@ import '../styles/checkout.css';
 
 export default function CheckoutPage() {
   const navigate = useNavigate();
-  const { search, guest, checkout, updateGuest, updateCheckout, setConfirmation } = useBooking();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [locale, setLocale] = useLocale();
+  const { search, guest, checkout, selectRoom, updateSearch, updateGuest, updateCheckout, setConfirmation } = useBooking();
+  const { getHotelBySlug, ready: catalogueReady } = useCatalogue();
   const { hotel: selectedHotel, room: selectedRoom, loading: stayLoading, unavailable, refresh: refreshCatalogue } = useResolvedStay();
   const attemptKeyRef = useRef(null);
   const { addBooking } = useTrips();
@@ -26,7 +35,7 @@ export default function CheckoutPage() {
   const [form, setForm] = useState(() => ({ ...guest, phone: sanitizeMobileInput(guest.phone) }));
   const [errors, setErrors] = useState({});
   const [wantsGst, setWantsGst] = useState(Boolean(guest.gstNumber || guest.gstBusinessName));
-  const [paymentMode, setPaymentMode] = useState(checkout.paymentMode || 'now');
+  const [paymentMode, setPaymentMode] = useState(() => parsePayMode(searchParams.get('payMode')) ?? (checkout.paymentMode || 'now'));
   const [addBreakfast, setAddBreakfast] = useState(Boolean(checkout.addBreakfast));
   const [tripSecure, setTripSecure] = useState(Boolean(checkout.tripSecure));
   const [redeemRewards, setRedeemRewards] = useState(Boolean(checkout.redeemRewards));
@@ -36,6 +45,54 @@ export default function CheckoutPage() {
   const [reviewData, setReviewData] = useState(null);
   const [saving, setSaving] = useState(false);
   const [submitError, setSubmitError] = useState('');
+
+  // Hydrate hotel, room, dates/guests, and currency when opened via a direct /hotels/hotel-review?hotelId=... link.
+  const hydratedRef = useRef(false);
+  useEffect(() => {
+    if (hydratedRef.current || !catalogueReady) return;
+    const parsed = readSearchFromUrlParams(searchParams);
+    const code = String(parsed.currency ?? '').toUpperCase();
+    if (isValidCurrency(code) && code !== locale.currency) setLocale({ currency: code });
+    const urlHotelId = searchParams.get('hotelId');
+    if (!urlHotelId) { hydratedRef.current = true; return; }
+    const hasSearchInUrl = Boolean(parsed.checkIn || parsed.checkOut || parsed.rooms || parsed.adults || parsed.kids);
+    if (hasSearchInUrl) {
+      updateSearch(sanitizeSearch({
+        destination: parsed.destination || search.destination,
+        checkIn: parsed.checkIn,
+        checkOut: parsed.checkOut,
+        rooms: parsed.rooms,
+        adults: parsed.adults,
+        kids: parsed.kids,
+      }, search));
+    }
+    if (!selectedHotel || !selectedRoom || selectedHotel.slug !== urlHotelId) {
+      const matchHotel = getHotelBySlug(urlHotelId);
+      if (matchHotel?.rooms?.length) {
+        const urlRoomId = parsed.roomId;
+        const urlPlan = parsed.ratePlan;
+        const baseRoom = (urlRoomId && matchHotel.rooms.find((r) => String(r.id) === urlRoomId)) || matchHotel.rooms[0];
+        const plan = urlPlan ? baseRoom.ratePlans?.find((p) => p.code === urlPlan) : null;
+        selectRoom(matchHotel, plan ? roomAtPlan(baseRoom, plan) : baseRoom);
+      }
+    }
+    hydratedRef.current = true;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [catalogueReady]);
+
+  // Keep the browser URL canonical & shareable in MMT style (/hotels/hotel-review?_uCurrency=...&checkin=...&hotelId=...).
+  useEffect(() => {
+    if (!selectedHotel?.slug || !selectedRoom?.id) return;
+    const desired = buildHotelReviewParams(selectedHotel, selectedRoom, search, {
+      currency: locale.currency,
+      payMode: paymentMode,
+      rank: searchParams.get('rank') ?? undefined,
+    });
+    if (desired.toString() !== searchParams.toString()) {
+      setSearchParams(desired, { replace: true });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedHotel?.slug, selectedRoom?.id, selectedRoom?.ratePlan, search.checkIn, search.checkOut, search.rooms, search.adults, search.kids, search.destination, paymentMode, locale.currency]);
 
   const handleReviewLoaded = useCallback((data) => {
     setReviewData(data);
@@ -80,10 +137,17 @@ export default function CheckoutPage() {
   }));
 
   const handleSelectCoupon = (code) => {
+    trackEvent({
+      actionName: 'COUPON_APPLY_REQUESTED', moduleName: 'BOOKING', description: `Applied coupon ${code}`,
+      recordType: 'COUPON', recordId: code, metadata: { propertyId: selectedHotel?.id },
+    });
     setSkipAutoCoupon(false);
     setCouponCode(code);
   };
   const handleClearCoupon = () => {
+    if (couponCode) {
+      trackEvent({ actionName: 'COUPON_REMOVED', moduleName: 'BOOKING', description: `Removed coupon ${couponCode}`, recordType: 'COUPON', recordId: couponCode });
+    }
     setCouponCode('');
     setSkipAutoCoupon(true);
   };
@@ -94,14 +158,21 @@ export default function CheckoutPage() {
       next.terms = 'Please agree to the User Agreement, Terms of Service, and Cancellation Policies to continue.';
     }
     setErrors(next);
-    return Object.keys(next).length === 0;
+    return Object.keys(next).length;
   };
+  // Checkout telemetry: form name, outcome and error COUNT only — never guest names, email, phone or GST values.
+  const trackCheckout = (success, extra = {}) => trackFormSubmit({
+    formName: 'CHECKOUT_REVIEW_BOOKING', moduleName: 'BOOKING', success,
+    recordType: 'PROPERTY', recordId: selectedHotel?.id, ...extra,
+  });
 
   const submit = async (event) => {
     event?.preventDefault();
     if (saving || stayLoading) return;
     setSubmitError('');
-    if (!validate()) {
+    const errorCount = validate();
+    if (errorCount > 0) {
+      trackCheckout(false, { errorCount, reason: 'VALIDATION' });
       revealFirstError(document, { focus: '[aria-invalid="true"]' });
       return;
     }
@@ -125,6 +196,7 @@ export default function CheckoutPage() {
     });
 
     if (paymentMode === 'now') {
+      trackCheckout(true, { reason: 'PAY_NOW' });
       navigate('/payment');
       window.scrollTo({ top: 0, behavior: 'smooth' });
       return;
@@ -153,11 +225,13 @@ export default function CheckoutPage() {
       attemptKeyRef.current ??= newIdempotencyKey();
       const booking = await saveBooking(local, { idempotencyKey: attemptKeyRef.current });
       attemptKeyRef.current = null;
+      trackCheckout(true, { reason: 'PAY_AT_PROPERTY', recordType: 'BOOKING', recordId: booking.reference });
       setConfirmation(booking);
       addBooking(booking);
       navigate(`/confirmation/${booking.reference}`);
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (problem) {
+      trackCheckout(false, { reason: `API_${problem?.status ?? 'ERROR'}` });
       if (problem?.status === 409) {
         attemptKeyRef.current = null;
         refreshCatalogue();

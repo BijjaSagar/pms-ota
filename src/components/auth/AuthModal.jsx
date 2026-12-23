@@ -14,7 +14,13 @@ import {
   EMAIL_MAX, MOBILE_ERROR, MOBILE_INPUT_PROPS, OTP_RE, isValidEmail, isValidIndianMobile, sanitizeMobileInput,
 } from '../../lib/utils/validation.js';
 import { OtpInput, emptyOtp } from './OtpInput.jsx';
+import { trackFormSubmit } from '../../lib/analytics/monitoringTracker.js';
 import '../../styles/auth.css';
+
+// Auth form telemetry: form name + outcome + error count only (never the email, mobile or code).
+const trackAuthForm = (formName, success, reason) => trackFormSubmit({
+  formName, moduleName: 'AUTH', success, errorCount: success ? 0 : 1, reason,
+});
 
 const RESEND_SECONDS = 60;
 
@@ -100,6 +106,7 @@ export function AuthFlow({
     setNote('');
     if (usePhone ? !isValidIndianMobile(normalisedPhone) : !isValidEmail(email)) {
       setError(usePhone ? MOBILE_ERROR : 'Enter a valid email address.');
+      trackAuthForm(isSignUp ? 'SIGNUP_REQUEST_CODE' : 'SIGNIN_REQUEST_CODE', false, 'VALIDATION');
       return;
     }
     setBusy(true);
@@ -108,8 +115,10 @@ export function AuthFlow({
       setError('');
       codeSent(res, usePhone ? `+91 ${normalisedPhone}` : normalisedEmail);
       setStep('otp');
+      trackAuthForm(isSignUp ? 'SIGNUP_REQUEST_CODE' : 'SIGNIN_REQUEST_CODE', true);
     } catch (err) {
       setError(apiMessage(err, usePhone ? 'Mobile number' : 'Email'));
+      trackAuthForm(isSignUp ? 'SIGNUP_REQUEST_CODE' : 'SIGNIN_REQUEST_CODE', false, `API_${err?.status ?? 'ERROR'}`);
       if (err.status === 429 && err.retryAfterSeconds) setResendIn(err.retryAfterSeconds);
     } finally {
       setBusy(false);
@@ -123,7 +132,11 @@ export function AuthFlow({
     e.preventDefault();
     if (busy) return;
     const code = otp.join('');
-    if (!OTP_RE.test(code)) { setError(`Enter the ${OTP_LENGTH}-digit code.`); return; }
+    if (!OTP_RE.test(code)) {
+      setError(`Enter the ${OTP_LENGTH}-digit code.`);
+      trackAuthForm(isSignUp ? 'SIGNUP_VERIFY_CODE' : 'SIGNIN_VERIFY_CODE', false, 'VALIDATION');
+      return;
+    }
     setBusy(true);
     try {
       if (isSignUp) {
@@ -131,12 +144,15 @@ export function AuthFlow({
         setError('');
         setPhone('');
         setStep('phone'); // signed in; a mobile number is optional
+        trackAuthForm('SIGNUP_VERIFY_CODE', true);
       } else {
         await traveller.verifySignin(contact, code);
+        trackAuthForm('SIGNIN_VERIFY_CODE', true);
         onDone?.();
       }
     } catch (err) {
       setError(apiMessage(err, 'Code'));
+      trackAuthForm(isSignUp ? 'SIGNUP_VERIFY_CODE' : 'SIGNIN_VERIFY_CODE', false, `API_${err?.status ?? 'ERROR'}`);
     } finally {
       setBusy(false);
     }
@@ -196,13 +212,14 @@ export function AuthFlow({
   const sendPhoneCode = async (e) => {
     e.preventDefault();
     if (busy) return;
-    if (!isValidIndianMobile(normalisedPhone)) { setError(MOBILE_ERROR); return; }
+    if (!isValidIndianMobile(normalisedPhone)) { setError(MOBILE_ERROR); trackAuthForm('ADD_MOBILE', false, 'VALIDATION'); return; }
     setBusy(true);
     try {
       const res = await traveller.requestContactOtp({ mobile: normalisedPhone });
       setError('');
       codeSent(res, `+91 ${normalisedPhone}`);
       setStep('phoneOtp');
+      trackAuthForm('ADD_MOBILE', true);
     } catch (err) {
       if (isStepUpRequired(err)) await startPhoneStepUp();
       else setError(apiMessage(err, 'Mobile number'));
@@ -219,10 +236,12 @@ export function AuthFlow({
     setBusy(true);
     try {
       await traveller.verifyContactOtp({ mobile: normalisedPhone }, code);
+      trackAuthForm('VERIFY_MOBILE', true);
       onDone?.();
     } catch (err) {
       if (isStepUpRequired(err)) { setBusy(false); await startPhoneStepUp(); return; }
       setError(apiMessage(err, 'Code'));
+      trackAuthForm('VERIFY_MOBILE', false, `API_${err?.status ?? 'ERROR'}`);
     } finally {
       setBusy(false);
     }
@@ -247,7 +266,7 @@ export function AuthFlow({
       <div className="auth-otp-links">
         {resendIn > 0
           ? <span className="muted-xs">Resend code in {resendIn}s</span>
-          : <button type="button" className="auth-link" onClick={resend} disabled={busy}>Resend code</button>}
+          : <button type="button" className="auth-link" data-track-action="RESEND_OTP" data-track-module="AUTH" data-track-label="Resend code" onClick={resend} disabled={busy}>Resend code</button>}
         {back}
       </div>
     </form>
@@ -291,7 +310,7 @@ export function AuthFlow({
           {note && <p className="muted-xs auth-note" role="status">{note}</p>}
 
           {!isSignUp && (
-            <button type="button" className="auth-link auth-center" onClick={toggleMethod}>
+            <button type="button" className="auth-link auth-center" data-track-action="SWITCH_LOGIN_METHOD" data-track-module="AUTH" data-track-label={usePhone ? 'Use email' : 'Use mobile'} onClick={toggleMethod}>
               {usePhone ? 'Sign in with email instead' : 'Sign in with mobile instead'}
             </button>
           )}
@@ -299,7 +318,7 @@ export function AuthFlow({
           {onModeChange && (
             <p className="auth-switch">
               {switchPrompt}
-              <button type="button" className="auth-link" onClick={switchMode}>{switchAction}</button>
+              <button type="button" className="auth-link" data-track-action={isSignUp ? 'SWITCH_TO_SIGN_IN' : 'SWITCH_TO_SIGN_UP'} data-track-module="AUTH" onClick={switchMode}>{switchAction}</button>
             </p>
           )}
         </>
