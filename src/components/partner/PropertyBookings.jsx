@@ -34,7 +34,10 @@ import {
 import { buildVoucher, payoutLabels } from '../../lib/utils/voucher.js';
 import { downloadVoucherPdf } from '../../lib/utils/voucherPdf.js';
 import '../../styles/partner-properties.css';
+import { trackEvent } from '../../lib/analytics/monitoringTracker.js';
 import '../../styles/partner-bookings.css';
+
+const actionKey = (action) => String(action).toUpperCase().replace(/-/g, '_');
 
 const STATUS_META = {
   Confirmed: { tone: 'good', Icon: CircleCheck },
@@ -152,6 +155,7 @@ function BookingRow({ booking, onPaymentDetails, onVoucher, onAction, busy }) {
               const { label, Icon } = ACTIONS[action];
               return (
                 <button key={action} type="button" className={`bk-pay-btn bk-act-btn ${action === 'cancel' || action === 'no-show' ? 'is-danger' : ''}`}
+                  data-track-action={`BOOKING_${actionKey(action)}_CLICKED`} data-track-module="PARTNER_BOOKINGS" data-track-label={label} data-track-record-type="BOOKING" data-track-record-id={booking.reference}
                   disabled={busy} onClick={() => onAction(booking, action)}>
                   <Icon size={13} aria-hidden="true" />{label}
                 </button>
@@ -164,8 +168,8 @@ function BookingRow({ booking, onPaymentDetails, onVoucher, onAction, busy }) {
         <span className="bk-cell-main"><strong>{inr(booking.amount)}</strong></span>
         <span className="bk-cell-sub">{booking.payment.state}</span>
         <div className="bk-row-actions">
-          <button type="button" className="bk-pay-btn" onClick={() => onPaymentDetails(booking)}>Payment details</button>
-          <button type="button" className="bk-pay-btn bk-voucher-btn" onClick={() => onVoucher(booking)}>Voucher</button>
+          <button type="button" className="bk-pay-btn" data-track-action="VIEW_PAYMENT_DETAILS" data-track-module="PARTNER_BOOKINGS" data-track-record-type="BOOKING" data-track-record-id={booking.reference} onClick={() => onPaymentDetails(booking)}>Payment details</button>
+          <button type="button" className="bk-pay-btn bk-voucher-btn" data-track-action="VIEW_VOUCHER" data-track-module="PARTNER_BOOKINGS" data-track-record-type="BOOKING" data-track-record-id={booking.reference} onClick={() => onVoucher(booking)}>Voucher</button>
         </div>
       </td>
     </tr>
@@ -187,6 +191,7 @@ function FilterSection({ title, hint, children }) {
 function FilterChip({ label, active, onClick }) {
   return (
     <button type="button" className={`bk-filter ${active ? 'is-on' : ''}`}
+      data-track-action="BOOKINGS_FILTER" data-track-module="PARTNER_BOOKINGS" data-track-label={label}
       aria-pressed={active} onClick={onClick}>{label}</button>
   );
 }
@@ -197,7 +202,7 @@ function FilterPanel({ filters, setFilters, onClear, hasActive, dateFilters }) {
     <aside className="bk-filters-panel" aria-label="Booking filters">
       <div className="bk-filter-panel-head">
         <span className="bk-filter-panel-title"><SlidersHorizontal size={16} aria-hidden="true" />Filters</span>
-        <button type="button" className="bk-clear" onClick={onClear} disabled={!hasActive}>Clear all</button>
+        <button type="button" className="bk-clear" data-track-action="CLEAR_FILTERS" data-track-module="PARTNER_BOOKINGS" onClick={onClear} disabled={!hasActive}>Clear all</button>
       </div>
 
       <FilterSection title="Channels" hint="Where the booking came from">
@@ -356,10 +361,10 @@ function VoucherDrawer({ booking, property, onClose }) {
           </button>
         </header>
         <div className="bk-drawer-actions">
-          <button type="button" className="btn btn-light btn-sm" onClick={() => window.print()}>
+          <button type="button" className="btn btn-light btn-sm" data-track-action="PRINT_VOUCHER" data-track-module="PARTNER_BOOKINGS" data-track-record-type="BOOKING" data-track-record-id={booking.reference} onClick={() => window.print()}>
             <Printer size={14} aria-hidden="true" />Print
           </button>
-          <button type="button" className="btn btn-dark btn-sm" onClick={savePdf} disabled={pdfBusy} aria-busy={pdfBusy}>
+          <button type="button" className="btn btn-dark btn-sm" data-track-action="DOWNLOAD_VOUCHER_PDF" data-track-module="PARTNER_BOOKINGS" data-track-record-type="BOOKING" data-track-record-id={booking.reference} onClick={savePdf} disabled={pdfBusy} aria-busy={pdfBusy}>
             <Download size={14} aria-hidden="true" />{pdfBusy ? 'Preparing…' : 'PDF'}
           </button>
         </div>
@@ -515,6 +520,7 @@ function ActionModal({ booking, action, busy, error, onConfirm, onClose }) {
         <div className="bk-modal-actions">
           <button type="button" className="btn btn-light btn-sm" onClick={onClose} disabled={busy}>Back</button>
           <button type="submit" className={`btn btn-sm ${action === 'cancel' || action === 'no-show' ? 'bk-btn-danger' : 'btn-dark'}`}
+            data-track-action={`BOOKING_${actionKey(action)}_CONFIRMED`} data-track-module="PARTNER_BOOKINGS" data-track-record-type="BOOKING" data-track-record-id={booking.reference}
             disabled={busy || tooShort} aria-busy={busy}>
             {busy ? 'Saving…' : label}
           </button>
@@ -593,6 +599,20 @@ export function PropertyBookings({ property }) {
     });
   }, [all, query, filters]);
 
+  // Booking search telemetry: only that a search happened, its length and the result count —
+  // the query itself can be a guest name, email or phone, so it is never sent.
+  const resultCountRef = useRef(0);
+  resultCountRef.current = filtered.length;
+  useEffect(() => {
+    const needle = query.trim();
+    if (needle.length < 2) return undefined;
+    const timer = setTimeout(() => trackEvent({
+      actionName: 'SEARCH_PERFORMED', moduleName: 'PARTNER_BOOKINGS', description: 'Searched bookings',
+      metadata: { termLength: needle.length, resultCount: resultCountRef.current, propertyId: property.id },
+    }), 1200);
+    return () => clearTimeout(timer);
+  }, [query, property.id]);
+
   const closeAction = useCallback(() => { setPending(null); setActionError(''); }, []);
   const runAction = async (reason) => {
     if (!pending) return;
@@ -600,9 +620,19 @@ export function PropertyBookings({ property }) {
     setActionError('');
     try {
       await bookingAction(property.id, pending.booking.reference, pending.action, reason);
+      // The cancel/no-show reason text is not sent — only that one was given.
+      trackEvent({
+        actionName: `BOOKING_${actionKey(pending.action)}_SUCCEEDED`, moduleName: 'PARTNER_BOOKINGS',
+        recordType: 'BOOKING', recordId: pending.booking.reference,
+        metadata: { propertyId: property.id, withReason: Boolean(reason) },
+      });
       setPending(null);
       await load(); // fresh list, buttons and numbers
     } catch (problem) {
+      trackEvent({
+        actionName: `BOOKING_${actionKey(pending.action)}_FAILED`, moduleName: 'PARTNER_BOOKINGS', outcome: 'FAILURE',
+        recordType: 'BOOKING', recordId: pending.booking.reference, metadata: { propertyId: property.id, status: problem?.status },
+      });
       setActionError(problem.message);
       if (problem.status === 409) load(); // changed meanwhile: show the current state
     } finally {
@@ -618,7 +648,7 @@ export function PropertyBookings({ property }) {
           <h2 className="bk-title">Bookings for {property.propertyName ?? 'this property'}</h2>
           <p className="bk-sub">Arrivals, stays and reservations made on TriponX. Check guests in and out here.</p>
         </div>
-        <button type="button" className="btn btn-light btn-sm" onClick={load} aria-label="Refresh bookings">
+        <button type="button" className="btn btn-light btn-sm" data-track-action="REFRESH_BOOKINGS" data-track-module="PARTNER_BOOKINGS" onClick={load} aria-label="Refresh bookings">
           <RefreshCw size={14} aria-hidden="true" />Refresh
         </button>
       </div>
@@ -662,7 +692,7 @@ export function PropertyBookings({ property }) {
               <span className="pv-empty-icon"><CalendarX2 size={24} aria-hidden="true" /></span>
               <h4 className="pv-empty-title">No bookings found</h4>
               <p className="muted-sm">Try another name, reference or status.</p>
-              <button type="button" className="btn btn-light btn-sm" onClick={clearAll}>Clear filters</button>
+              <button type="button" className="btn btn-light btn-sm" data-track-action="CLEAR_FILTERS" data-track-module="PARTNER_BOOKINGS" onClick={clearAll}>Clear filters</button>
             </div>
           ) : data ? (
             <div className="bk-groups">

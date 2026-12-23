@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import { PortalModal } from '../profile/PortalModal.jsx';
 import { fetchCheckoutReview } from '../../lib/api/checkoutReview.js';
+import { hotelDetailsUrl } from '../../lib/utils/hotelUrls.js';
 import { formatDate, nightsBetween } from '../../lib/utils/date.js';
 import { formatCurrency } from '../../lib/utils/pricing.js';
 import { sanitizeMobileInput, upperAlnum } from '../../lib/utils/validation.js';
@@ -171,7 +172,7 @@ export function ReviewBookingView({
   return (
     <form className={`rb-page ${isLuxe ? 'rb-luxe' : ''}`} onSubmit={onSubmit} noValidate>
       <div className="rb-topbar">
-        <Link to={`/hotels/${hotel.slug}`} className="rb-back">
+        <Link to={hotelDetailsUrl(hotel, search)} className="rb-back" data-track-action="BACK_TO_HOTEL" data-track-module="BOOKING" data-track-record-type="PROPERTY" data-track-record-id={hotel.id}>
           <ArrowLeft size={16} aria-hidden="true" />
           Back to {hotel.name}
         </Link>
@@ -406,6 +407,8 @@ export function ReviewBookingView({
               <button
                 type="button"
                 className="btn btn-outline-dark btn-sm"
+                data-track-action={review.welcomeOffer.applied ? 'REMOVE_WELCOME_OFFER' : 'APPLY_WELCOME_OFFER'}
+                data-track-module="BOOKING" data-track-record-type="COUPON" data-track-record-id={review.welcomeOffer.code}
                 onClick={() =>
                   review.welcomeOffer.applied
                     ? onClearCoupon()
@@ -437,6 +440,7 @@ export function ReviewBookingView({
                   role="radio"
                   aria-checked={form.guestType === opt.value}
                   className={`rb-seg-btn ${form.guestType === opt.value ? 'is-active' : ''}`}
+                  data-track-action="SELECT_BOOKING_FOR" data-track-module="BOOKING" data-track-label={opt.label}
                   onClick={() => setField('guestType', opt.value)}
                 >
                   {form.guestType === opt.value && <Check size={14} aria-hidden="true" />}
@@ -532,6 +536,7 @@ export function ReviewBookingView({
                     type="button"
                     className="rb-text-link"
                     style={{ color: '#B3412F' }}
+                    data-track-action="REMOVE_ADDITIONAL_GUEST" data-track-module="BOOKING"
                     onClick={() => removeGuest(guestItem.id)}
                   >
                     <Trash2 size={13} aria-hidden="true" />
@@ -577,7 +582,7 @@ export function ReviewBookingView({
 
             {canAddGuest && (
               <div style={{ marginTop: 12 }}>
-                <button type="button" className="rb-text-link" onClick={addGuest}>
+                <button type="button" className="rb-text-link" data-track-action="ADD_ADDITIONAL_GUEST" data-track-module="BOOKING" onClick={addGuest}>
                   <Plus size={14} aria-hidden="true" />
                   Add Guest
                 </button>
@@ -714,6 +719,7 @@ export function ReviewBookingView({
                   role="radio"
                   aria-checked={paymentMode === opt.value}
                   className={`rb-seg-btn ${paymentMode === opt.value ? 'is-active' : ''}`}
+                  data-track-action="SELECT_PAYMENT_MODE" data-track-module="PAYMENT" data-track-label={opt.label}
                   onClick={() => setPaymentMode(opt.value)}
                 >
                   {paymentMode === opt.value && <Check size={14} aria-hidden="true" />}
@@ -740,6 +746,8 @@ export function ReviewBookingView({
             <button
               type="submit"
               className="rb-pay-btn"
+              data-track-action={paymentMode === 'now' ? 'PROCEED_TO_PAYMENT' : 'CONFIRM_BOOKING'}
+              data-track-module="BOOKING" data-track-record-type="PROPERTY" data-track-record-id={hotel.id}
               disabled={saving || loading}
               aria-busy={saving}
             >
@@ -847,6 +855,7 @@ export function ReviewBookingView({
                 <button
                   type="button"
                   className="rb-text-link"
+                  data-track-action="TOGGLE_ALL_COUPONS" data-track-module="BOOKING"
                   onClick={() => setShowAllCoupons((v) => !v)}
                 >
                   {showAllCoupons ? 'Show Less' : 'View All'}
@@ -868,7 +877,7 @@ export function ReviewBookingView({
                   }
                 }}
               />
-              <button type="button" className="btn btn-dark btn-sm" onClick={handleApplyInput}>
+              <button type="button" className="btn btn-dark btn-sm" data-track-action="APPLY_COUPON" data-track-module="BOOKING" data-track-label="Apply typed coupon" onClick={handleApplyInput}>
                 Apply
               </button>
             </div>
@@ -902,6 +911,7 @@ export function ReviewBookingView({
                           type="button"
                           className="rb-text-link"
                           style={{ color: '#B3412F' }}
+                          data-track-action="REMOVE_COUPON" data-track-module="BOOKING" data-track-record-type="COUPON" data-track-record-id={c.code}
                           onClick={onClearCoupon}
                         >
                           Remove
@@ -911,6 +921,7 @@ export function ReviewBookingView({
                           type="button"
                           className="rb-text-link"
                           disabled={!c.eligible}
+                          data-track-action="APPLY_COUPON" data-track-module="BOOKING" data-track-record-type="COUPON" data-track-record-id={c.code}
                           onClick={() => {
                             setCouponInput(c.code);
                             onSelectCoupon(c.code);

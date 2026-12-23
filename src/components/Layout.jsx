@@ -4,11 +4,14 @@ import { BadgePercent, Briefcase, Building2, Headphones, ChevronDown, CreditCard
 import { Logo } from './Icons.jsx';
 import { useWishlist } from '../lib/context/useWishlist.js';
 import { useAuth } from '../lib/context/useAuth.js';
+import { useLocale } from '../lib/utils/locale.js';
+import { monitoringTracker } from '../lib/analytics/monitoringTracker.js';
 
 // `to`: where the logo links. Defaults to the site home; the Partner Hub keeps partners inside the hub.
-export function Brand({ to = '/' }) {
+// `trackAction`: tracking tag for the logo click (header vs footer).
+export function Brand({ to = '/', trackAction = 'LOGO_CLICK' }) {
   return (
-    <Link to={to} className="brand">
+    <Link to={to} className="brand" data-track-action={trackAction} data-track-module="NAVIGATION" data-track-label="TriponX logo">
       <Logo />
       <span className="brand-word">Tripon<span className="brand-x">X</span></span>
     </Link>
@@ -30,6 +33,9 @@ function NavItem({ l }) {
       ? <>{l.Icon && <l.Icon size={16} aria-hidden="true" />}<span className="nav-two-line"><span>{l.label}</span><small>{l.sub}</small></span></>
       : <>{l.Icon && <l.Icon size={16} aria-hidden="true" />}{l.label}</>;
   const props = {
+    'data-track-action': 'NAV_CLICK',
+    'data-track-module': 'NAVIGATION',
+    'data-track-label': l.label,
     className: [l.cls, l.iconOnly && 'nav-icon-link'].filter(Boolean).join(' ') || undefined,
     'aria-label': l.iconOnly ? l.label : undefined,
     title: l.iconOnly ? l.label : undefined,
@@ -83,11 +89,16 @@ export function Header({ children, overlay = false }) {
   const { user, openAuth, logout } = useAuth();
   const navigate = useNavigate();
   const firstName = user?.name?.split(' ')[0] || 'Account';
-  const handleLogout = () => { setAccountOpen(false); setMenuOpen(false); navigate('/'); logout(); };
+  const handleLogout = () => {
+    setAccountOpen(false); setMenuOpen(false);
+    // Send the queued LOGOUT click (and the open page visit) while the session token is still valid.
+    monitoringTracker.flushNow({ useKeepalive: true });
+    navigate('/'); logout();
+  };
   const [menuOpen, setMenuOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
   const [localeOpen, setLocaleOpen] = useState(false);
-  const [locale, setLocale] = useState({ country: 'IN', currency: 'INR', language: 'en' });
+  const [locale, setLocale] = useLocale();
   const accountRef = useRef(null);
   useDismiss(accountOpen, setAccountOpen, accountRef);
   useEffect(() => { setMenuOpen(false); setAccountOpen(false); }, [pathname]);
@@ -103,20 +114,20 @@ export function Header({ children, overlay = false }) {
             </nav>
           )}
           <div className="header-actions">
-            <Link to="/list-property" target="_blank" rel="noopener noreferrer" className="btn btn-dark btn-sm list-property-btn hide-sm"
+            <Link to="/list-property" target="_blank" rel="noopener noreferrer" className="btn btn-dark btn-sm list-property-btn hide-sm" data-track-action="LIST_YOUR_PROPERTY" data-track-module="NAVIGATION" data-track-label="List your property"
               aria-label="List your property (opens in a new tab)" title="List your property">
               <Building2 size={16} aria-hidden="true" />
               <span className="nav-two-line"><span>List your property</span><small>Grow your business</small></span>
             </Link>
-            <Link to="/wishlist" className="icon-btn glass-chip nav-heart" aria-label={`Wishlist${wishlistCount ? `, ${wishlistCount} saved` : ''}`}>
+            <Link to="/wishlist" className="icon-btn glass-chip nav-heart" data-track-action="NAV_CLICK" data-track-module="NAVIGATION" data-track-label="Wishlist" aria-label={`Wishlist${wishlistCount ? `, ${wishlistCount} saved` : ''}`}>
               <Heart size={18} />
               {wishlistCount > 0 && <span className="nav-count">{wishlistCount}</span>}
             </Link>
             {!user ? (
-              <button type="button" className="nav-signin" onClick={() => openAuth('login')}>Sign in</button>
+              <button type="button" className="nav-signin" data-track-action="OPEN_SIGN_IN" data-track-module="AUTH" data-track-label="Sign in" onClick={() => openAuth('login')}>Sign in</button>
             ) : (
             <div className="account" ref={accountRef}>
-              <button type="button" className="btn btn-dark btn-sm account-btn" aria-haspopup="menu" aria-expanded={accountOpen} onClick={() => setAccountOpen((v) => !v)}>
+              <button type="button" className="btn btn-dark btn-sm account-btn" data-track-action="OPEN_ACCOUNT_MENU" data-track-module="NAVIGATION" aria-haspopup="menu" aria-expanded={accountOpen} onClick={() => setAccountOpen((v) => !v)}>
                 <UserRound size={16} /><span className="hide-xs">{firstName}</span><ChevronDown size={14} />
               </button>
               {accountOpen && (
@@ -126,22 +137,22 @@ export function Header({ children, overlay = false }) {
                     <span>{user.email || `+91 ${user.phone}`}</span>
                   </div>
                   {ACCOUNT_LINKS.map(({ label, to, Icon }) => (
-                    <Link key={label} to={to} role="menuitem" className="account-item"><Icon size={16} />{label}</Link>
+                    <Link key={label} to={to} role="menuitem" className="account-item" data-track-action="NAV_CLICK" data-track-module="NAVIGATION" data-track-label={label}><Icon size={16} />{label}</Link>
                   ))}
-                  <button type="button" role="menuitem" className="account-item account-locale" onClick={() => { setAccountOpen(false); setLocaleOpen(true); }}>
+                  <button type="button" role="menuitem" className="account-item account-locale" data-track-action="OPEN_LOCALE_SETTINGS" data-track-module="NAVIGATION" onClick={() => { setAccountOpen(false); setLocaleOpen(true); }}>
                     <Globe size={16} />Region &amp; currency<span className="account-locale-val">{locale.currency} · {locale.language.toUpperCase()}</span>
                   </button>
-                  <button type="button" role="menuitem" className="account-item account-logout" onClick={handleLogout}>
+                  <button type="button" role="menuitem" className="account-item account-logout" data-track-action="LOGOUT" data-track-module="AUTH" data-track-label="Log out" onClick={handleLogout}>
                     <LogOut size={16} />Log out
                   </button>
                 </div>
               )}
             </div>
             )}
-            <button type="button" className="btn glass-chip btn-sm locale-chip hide-md" onClick={() => setLocaleOpen(true)} aria-label="Currency and language settings">
+            <button type="button" className="btn glass-chip btn-sm locale-chip hide-md" data-track-action="OPEN_LOCALE_SETTINGS" data-track-module="NAVIGATION" onClick={() => setLocaleOpen(true)} aria-label="Currency and language settings">
               {locale.country} {locale.currency}
             </button>
-            <button type="button" className="icon-btn glass-chip menu-btn" aria-label={menuOpen ? 'Close menu' : 'Open menu'} aria-expanded={menuOpen} onClick={() => setMenuOpen((v) => !v)}>
+            <button type="button" className="icon-btn glass-chip menu-btn" data-track-action="TOGGLE_MOBILE_MENU" data-track-module="NAVIGATION" aria-label={menuOpen ? 'Close menu' : 'Open menu'} aria-expanded={menuOpen} onClick={() => setMenuOpen((v) => !v)}>
               {menuOpen ? <X size={18} /> : <Menu size={18} />}
             </button>
           </div>
@@ -150,21 +161,21 @@ export function Header({ children, overlay = false }) {
         {menuOpen && (
           <div className="mobile-menu glass-pop">
             <nav aria-label="Mobile navigation">
-              {NAV_LINKS.map(({ label, to, Icon }) => <Link key={label} to={to} className="mobile-menu-link"><Icon size={16} />{label}</Link>)}
+              {NAV_LINKS.map(({ label, to, Icon }) => <Link key={label} to={to} className="mobile-menu-link" data-track-action="NAV_CLICK" data-track-module="NAVIGATION" data-track-label={label}><Icon size={16} />{label}</Link>)}
             </nav>
             <nav aria-label="Account navigation" className="mobile-menu-account">
-              {ACCOUNT_LINKS.map(({ label, to, Icon }) => <Link key={label} to={to} className="mobile-menu-link"><Icon size={16} />{label}</Link>)}
+              {ACCOUNT_LINKS.map(({ label, to, Icon }) => <Link key={label} to={to} className="mobile-menu-link" data-track-action="NAV_CLICK" data-track-module="NAVIGATION" data-track-label={label}><Icon size={16} />{label}</Link>)}
             </nav>
-            <Link to="/list-property" target="_blank" rel="noopener noreferrer" className="btn btn-dark btn-sm" onClick={() => setMenuOpen(false)}>
+            <Link to="/list-property" target="_blank" rel="noopener noreferrer" className="btn btn-dark btn-sm" data-track-action="LIST_YOUR_PROPERTY" data-track-module="NAVIGATION" data-track-label="List your property" onClick={() => setMenuOpen(false)}>
               <Building2 size={16} />List your property
             </Link>
-            <button type="button" className="btn glass-chip btn-sm" onClick={() => { setMenuOpen(false); setLocaleOpen(true); }}>
+            <button type="button" className="btn glass-chip btn-sm" data-track-action="OPEN_LOCALE_SETTINGS" data-track-module="NAVIGATION" onClick={() => { setMenuOpen(false); setLocaleOpen(true); }}>
               {flagOf(locale.country)} {locale.currency} · {locale.language.toUpperCase()}
             </button>
             {user ? (
-              <button type="button" className="btn btn-outline btn-sm" onClick={handleLogout}><LogOut size={16} />Log out</button>
+              <button type="button" className="btn btn-outline btn-sm" data-track-action="LOGOUT" data-track-module="AUTH" data-track-label="Log out" onClick={handleLogout}><LogOut size={16} />Log out</button>
             ) : (
-              <button type="button" className="btn btn-primary btn-sm" onClick={() => { setMenuOpen(false); openAuth('login'); }}><LogIn size={16} />Sign in</button>
+              <button type="button" className="btn btn-primary btn-sm" data-track-action="OPEN_SIGN_IN" data-track-module="AUTH" data-track-label="Sign in" onClick={() => { setMenuOpen(false); openAuth('login'); }}><LogIn size={16} />Sign in</button>
             )}
           </div>
         )}
@@ -188,7 +199,7 @@ function LocaleModal({ value, onClose, onApply }) {
         <SelectField label="Currency" value={draft.currency} onChange={set('currency')} options={CURRENCIES} />
         <SelectField label="Language" value={draft.language} onChange={set('language')} options={LANGUAGES} />
       </div>
-      <button type="button" className="btn btn-primary btn-block mt-14" onClick={() => onApply(draft)}>Apply</button>
+      <button type="button" className="btn btn-primary btn-block mt-14" data-track-action="APPLY_LOCALE_SETTINGS" data-track-module="NAVIGATION" data-track-label={`${draft.country} ${draft.currency} ${draft.language}`} onClick={() => onApply(draft)}>Apply</button>
     </Modal>
   );
 }
@@ -288,13 +299,13 @@ export function Footer() {
     <footer className="site-footer">
       <div className="container footer-grid">
         <div className="footer-brand-col">
-          <Brand />
+          <Brand trackAction="FOOTER_LINK_CLICK" />
           <p className="muted footer-blurb">Curated hotels, villas and stays, booked the calm way.</p>
         </div>
         {FOOTER_COLUMNS.map((col) => (
           <div key={col.title} className="footer-col">
             <p className="footer-h">{col.title}</p>
-            {col.links.map(([label, to]) => <Link key={label} to={to}>{label}</Link>)}
+            {col.links.map(([label, to]) => <Link key={label} to={to} data-track-action="FOOTER_LINK_CLICK" data-track-module="NAVIGATION" data-track-label={label}>{label}</Link>)}
           </div>
         ))}
         <div className="footer-bottom span-all">
@@ -318,9 +329,10 @@ export function Photo({ src, label, tone = 'sage', className = '', eager = false
   );
 }
 
-export function Chip({ active, onClick, children }) {
+// Extra props (e.g. data-track-* tags) go on the button.
+export function Chip({ active, onClick, children, ...rest }) {
   return (
-    <button type="button" aria-pressed={active} onClick={onClick} className={`chip ${active ? 'is-active' : ''}`}>
+    <button type="button" aria-pressed={active} onClick={onClick} className={`chip ${active ? 'is-active' : ''}`} {...rest}>
       {children}
     </button>
   );

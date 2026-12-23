@@ -15,6 +15,7 @@ import { cachedProperties, listProperties } from '../../lib/api/properties.js';
 import { useAuth } from '../../lib/context/useAuth.js';
 import { downloadCsv } from '../../lib/utils/download.js';
 import { CURRENT_PROPERTY, PARTNER_PATHS, currentPropertyId, rememberProperty } from './paths.js';
+import { trackFormSubmit } from '../../lib/analytics/monitoringTracker.js';
 import '../../styles/partner-reports.css';
 import '../../styles/partner.css';
 
@@ -137,7 +138,10 @@ export function Reports() {
     if (!hasProperty) return;
     const nextErrors = validateReportFilters(category, filters);
     setErrors(nextErrors);
-    if (Object.keys(nextErrors).length > 0) return;
+    if (Object.keys(nextErrors).length > 0) {
+      trackFormSubmit({ formName: 'PARTNER_REPORT_FILTERS', moduleName: 'PARTNER_REPORTS', success: false, errorCount: Object.keys(nextErrors).length, reason: 'VALIDATION', recordType: 'REPORT', recordId: categoryId });
+      return;
+    }
 
     requestRef.current.controller?.abort();
     const controller = new AbortController();
@@ -151,6 +155,7 @@ export function Reports() {
       const report = await getReport(categoryId, reportParams(category, propertyId, snapshot), { signal: controller.signal });
       if (stale()) return;
       setResult({ ...report, filters: snapshot });
+      trackFormSubmit({ formName: 'PARTNER_REPORT_FILTERS', moduleName: 'PARTNER_REPORTS', success: true, recordType: 'REPORT', recordId: categoryId });
     } catch (problem) {
       if (stale() || problem?.name === 'AbortError') return;
       setResult(null);
@@ -171,7 +176,9 @@ export function Reports() {
     const rows = result.summary?.length
       ? [...result.rows, [], ...result.summary.map((stat) => [stat.label, formatStat(stat)])]
       : result.rows;
-    downloadCsv(`${categoryId}-report-${period}.csv`, result.headers, rows);
+    downloadCsv(`${categoryId}-report-${period}.csv`, result.headers, rows, {
+      moduleName: 'PARTNER_REPORTS', fileKind: `${categoryId} report`, recordType: 'REPORT', recordId: categoryId,
+    });
   };
 
   const CategoryIcon = CATEGORY_ICONS[categoryId] ?? FileText;
@@ -194,6 +201,7 @@ export function Reports() {
             return (
               <button type="button" key={item.id}
                 className={`rp-category ${item.id === categoryId ? 'is-active' : ''}`}
+                data-track-action="SELECT_REPORT_CATEGORY" data-track-module="PARTNER_REPORTS" data-track-record-type="REPORT" data-track-record-id={item.id}
                 aria-current={item.id === categoryId ? 'page' : undefined}
                 onClick={() => selectCategory(item.id)}>
                 <span className="rp-category-icon"><Icon size={17} aria-hidden="true" /></span>
@@ -305,10 +313,10 @@ export function Reports() {
             </fieldset>
 
             <div className="rp-actions">
-              <button type="submit" className="btn btn-dark btn-sm" disabled={loading || !hasProperty}>
+              <button type="submit" className="btn btn-dark btn-sm" data-track-action="GENERATE_REPORT" data-track-module="PARTNER_REPORTS" data-track-record-type="REPORT" data-track-record-id={categoryId} disabled={loading || !hasProperty}>
                 <Search size={14} aria-hidden="true" />{loading ? 'Generating…' : 'Search'}
               </button>
-              <button type="button" className="btn btn-light btn-sm" disabled={loading || !result?.rows.length} onClick={download}>
+              <button type="button" className="btn btn-light btn-sm" data-track-action="DOWNLOAD_REPORT_CSV" data-track-module="PARTNER_REPORTS" data-track-record-type="REPORT" data-track-record-id={categoryId} disabled={loading || !result?.rows.length} onClick={download}>
                 <Download size={14} aria-hidden="true" />Download CSV
               </button>
             </div>

@@ -1,4 +1,5 @@
 import { ANALYTICS_SECTIONS, formatAnalyticsValue } from '../data/analytics.js';
+import { trackDownload } from '../analytics/monitoringTracker.js';
 
 const INK = [28, 43, 45];
 const MUTED = [91, 105, 101];
@@ -276,4 +277,5 @@ export async function downloadAnalyticsPdf({ propertyName, filters, activeSectio
   }
 
   doc.save(`${safeFileName(propertyName)}-analytics.pdf`);
+  trackDownload({ fileType: 'pdf', fileKind: 'property analytics report', moduleName: 'PARTNER_HUB' });
 }

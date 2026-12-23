@@ -17,6 +17,7 @@ import { LuxeRooms } from './LuxeRooms.jsx';
 import { SearchBar } from './SearchBar.jsx';
 import { formatCurrency, TAX_RATE } from '../../lib/utils/pricing.js';
 import { formatPolicyTime, todayISO } from '../../lib/utils/date.js';
+import { hotelDetailsUrl } from '../../lib/utils/hotelUrls.js';
 import { MEAL_LABELS, roomAtPlan } from '../../lib/utils/ratePlans.js';
 import '../../styles/stay-luxe.css';
 
@@ -127,7 +128,7 @@ function StayCard({ hotel, search, updateSearch, activeRoom, price, nightsText, 
           <input type="date" value={search.checkOut} min={plusDays(search.checkIn || today, 1)} onChange={(e) => setCheckOut(e.target.value)} />
           <b>{prettyDate(search.checkOut)}</b>
         </label>
-        <button type="button" className="ls-who" aria-expanded={editingGuests} onClick={() => setEditingGuests((v) => !v)}>
+        <button type="button" className="ls-who" data-track-action="EDIT_STAY_GUESTS" data-track-module="BOOKING" data-track-record-type="PROPERTY" data-track-record-id={hotel.id} aria-expanded={editingGuests} onClick={() => setEditingGuests((v) => !v)}>
           <span>Guests</span>
           <b>{search.adults + search.kids} {search.adults + search.kids === 1 ? 'guest' : 'guests'} · {search.rooms} {search.rooms === 1 ? 'room' : 'rooms'}</b>
         </button>
@@ -149,7 +150,17 @@ function StayCard({ hotel, search, updateSearch, activeRoom, price, nightsText, 
         <div className="is-total"><dt>Total</dt><dd>{formatCurrency(price.total)}</dd></div>
       </dl>
       {closedForBookings ? <p className="ls-warn" role="status">This property is not taking online bookings right now.</p> : null}
-      <button type="button" className="ls-reserve" onClick={onReserve} disabled={closedForBookings}>
+      <button
+        type="button"
+        className="ls-reserve"
+        onClick={onReserve}
+        disabled={closedForBookings}
+        data-track-action="RESERVE_ROOM"
+        data-track-module="BOOKING"
+        data-track-label="Reserve"
+        data-track-record-type="PROPERTY"
+        data-track-record-id={hotel.id}
+      >
         {closedForBookings ? 'Not taking bookings' : <>Reserve<ArrowRight size={17} aria-hidden="true" /></>}
       </button>
       {!closedForBookings ? <p className="ls-fine">You won’t be charged yet</p> : null}
@@ -261,8 +272,8 @@ export function LuxeStay({
         <div className="ls-top">
           <p className="ls-crumbs">
             <Link to="/">Home</Link><span aria-hidden="true">/</span>
-            <Link to="/hotels">Hotels</Link><span aria-hidden="true">/</span>
-            <Link to={`/hotels?destination=${encodeURIComponent(hotel.location.city)}`}>{hotel.location.city}</Link><span aria-hidden="true">/</span>
+            <Link to="/hotels/hotel-listing">Hotels</Link><span aria-hidden="true">/</span>
+            <Link to={`/hotels/hotel-listing?searchText=${encodeURIComponent(hotel.location.city)}`}>{hotel.location.city}</Link><span aria-hidden="true">/</span>
             <span>{hotel.name}</span>
           </p>
           {designSwitch}
@@ -280,11 +291,11 @@ export function LuxeStay({
             <h1 className="ls-name">{hotel.name}</h1>
             <p className="ls-where"><MapPin size={15} aria-hidden="true" />
               <span>{hotel.address || `${hotel.location.city}, ${hotel.location.region}`}
-                {hasMap ? <> <a href="#ls-location" onClick={goTo('location')}>View on map</a></> : null}</span></p>
+                {hasMap ? <> <a href="#ls-location" onClick={goTo('location')} data-track-action="VIEW_MAP" data-track-module="HOTELS" data-track-record-type="PROPERTY" data-track-record-id={hotel.id}>View on map</a></> : null}</span></p>
           </div>
           <div className="ls-head-actions">
-            <button type="button" className="ls-icon-btn" onClick={onShare}><Share2 size={16} aria-hidden="true" />{shared ? 'Link copied' : 'Share'}</button>
-            <button type="button" className={`ls-icon-btn ${saved ? 'is-saved' : ''}`} aria-pressed={saved} onClick={onToggleSave}>
+            <button type="button" className="ls-icon-btn" data-track-action="SHARE_HOTEL" data-track-module="HOTELS" data-track-label={hotel.name} data-track-record-type="PROPERTY" data-track-record-id={hotel.id} onClick={onShare}><Share2 size={16} aria-hidden="true" />{shared ? 'Link copied' : 'Share'}</button>
+            <button type="button" className={`ls-icon-btn ${saved ? 'is-saved' : ''}`} aria-pressed={saved} data-track-action={saved ? 'WISHLIST_REMOVE' : 'WISHLIST_ADD'} data-track-module="WISHLIST" data-track-label={hotel.name} data-track-record-type="PROPERTY" data-track-record-id={hotel.id} onClick={onToggleSave}>
               <Heart size={16} aria-hidden="true" />{saved ? 'Saved' : 'Save'}
             </button>
           </div>
@@ -303,7 +314,7 @@ export function LuxeStay({
             ))}
             {!photos.length ? <div className="ls-tile is-main ls-nophoto">{hotel.name}</div> : null}
             {photos.length ? (
-              <button type="button" className="ls-allphotos" onClick={() => setGallery({ category: galleryPhotos[0]?.category })}>
+              <button type="button" className="ls-allphotos" data-track-action="VIEW_PHOTOS" data-track-module="HOTELS" data-track-record-type="PROPERTY" data-track-record-id={hotel.id} onClick={() => setGallery({ category: galleryPhotos[0]?.category })}>
                 <Images size={15} aria-hidden="true" />View all {photos.length} photos
               </button>
             ) : null}
@@ -312,11 +323,11 @@ export function LuxeStay({
           <nav className="ls-tabs" aria-label="Sections">
             <div className="ls-tabs-inner">
               {SECTIONS.map(([id, label]) => (
-                <a key={id} href={`#ls-${id}`} onClick={goTo(id)} className={activeSection === id ? 'is-on' : ''} aria-current={activeSection === id ? 'true' : undefined}>{label}</a>
+                <a key={id} href={`#ls-${id}`} onClick={goTo(id)} data-track-action="HOTEL_SECTION_TAB" data-track-module="HOTELS" data-track-label={label} className={activeSection === id ? 'is-on' : ''} aria-current={activeSection === id ? 'true' : undefined}>{label}</a>
               ))}
               <span className="ls-tabs-price">
                 <small>from</small>{formatCurrency(Math.min(...hotel.rooms.map((r) => r.pricePerNight)))}<small>/ night</small>
-                <a href="#ls-rooms" onClick={goTo('rooms')} className="ls-tabs-cta">Choose room</a>
+                <a href="#ls-rooms" onClick={goTo('rooms')} className="ls-tabs-cta" data-track-action="CHOOSE_ROOM_CTA" data-track-module="BOOKING" data-track-record-type="PROPERTY" data-track-record-id={hotel.id}>Choose room</a>
               </span>
             </div>
           </nav>
@@ -345,8 +356,19 @@ export function LuxeStay({
                     ))}
                   </div>
                   {storyHasModal ? (
-                    <button type="button" className="ls-outline" onClick={() => setAboutOpen(true)} aria-haspopup="dialog">
-                      Read full description
+                    <button
+                      type="button"
+                      className="ls-outline"
+                      onClick={() => setAboutOpen(true)}
+                      aria-haspopup="dialog"
+                      data-track-action="VIEW_DESCRIPTION"
+                      data-track-module="HOTELS"
+                      data-track-label="Read full description"
+                      data-track-record-type="PROPERTY"
+                      data-track-record-id={hotel.id}
+                    >
+                      <span>Read full description</span>
+                      <ArrowRight size={14} aria-hidden="true" />
                     </button>
                   ) : null}
                 </>
@@ -378,7 +400,20 @@ export function LuxeStay({
               ))}
             </ul>
             {hotel.amenities.length > 12 ? (
-              <button type="button" className="ls-outline" onClick={() => setAllAmenities(true)} aria-haspopup="dialog">See all {hotel.amenities.length} amenities</button>
+              <button
+                type="button"
+                className="ls-outline"
+                onClick={() => setAllAmenities(true)}
+                aria-haspopup="dialog"
+                data-track-action="VIEW_AMENITIES"
+                data-track-module="HOTELS"
+                data-track-label="See all amenities"
+                data-track-record-type="PROPERTY"
+                data-track-record-id={hotel.id}
+              >
+                <span>See all {hotel.amenities.length} amenities</span>
+                <ArrowRight size={14} aria-hidden="true" />
+              </button>
             ) : null}
           </section>
 
@@ -429,7 +464,7 @@ export function LuxeStay({
               <h2 className="ls-h2">More stays in {hotel.location.city}</h2>
               <div className="ls-similar">
                 {similar.map((h) => (
-                  <Link key={h.id} to={`/hotels/${h.slug}`} className="ls-sim">
+                  <Link key={h.id} to={hotelDetailsUrl(h, search)} className="ls-sim" data-track-action="VIEW_SIMILAR_HOTEL" data-track-module="HOTELS" data-track-label={h.name} data-track-record-type="PROPERTY" data-track-record-id={h.id}>
                     <span className="ls-sim-photo">{h.images?.[0] ? <img src={h.images[0]} alt="" loading="lazy" /> : null}</span>
                     <span className="ls-sim-body">
                       <strong>{h.name}</strong>
@@ -452,7 +487,17 @@ export function LuxeStay({
       {/* Phones and tablets: price + Reserve always within reach. */}
       <div className="ls-bar" role="region" aria-label="Quick booking">
         <div><strong>{formatCurrency(price.total)}</strong><small>{activeRoom.name} · {nightsText}</small></div>
-        <button type="button" className="ls-reserve" onClick={onReserve} disabled={closedForBookings}>{closedForBookings ? 'Not bookable' : 'Reserve'}</button>
+        <button
+        type="button"
+        className="ls-reserve"
+        onClick={onReserve}
+        disabled={closedForBookings}
+        data-track-action="RESERVE_ROOM"
+        data-track-module="BOOKING"
+        data-track-label="Reserve"
+        data-track-record-type="PROPERTY"
+        data-track-record-id={hotel.id}
+      >{closedForBookings ? 'Not bookable' : 'Reserve'}</button>
       </div>
 
       <PhotoGallery open={gallery} onClose={() => setGallery(null)} photos={galleryPhotos} hotelName={hotel.name}
@@ -496,13 +541,31 @@ export function LuxeStay({
 
       {allAmenities ? (
         <PortalModal title={`All amenities · ${hotel.amenities.length}`} onClose={() => setAllAmenities(false)} wide>
-          <div className="hd-amenity-modal">
-            {amenityGroups.map((group) => (
-              <section key={group.category} className="hd-amenity-group">
-                <h3 className="h-card">{group.category}</h3>
-                <ul>{group.items.map((item) => <li key={item}><span className="amenity-icon"><AmenityIcon name={item} size={14} /></span>{item}</li>)}</ul>
-              </section>
-            ))}
+          <div className="ls-about-modal">
+            <div className="ls-about-hero">
+              <span className="ls-about-kicker">Amenities &amp; facilities</span>
+              <h3>{hotel.name}</h3>
+              <p>{hotel.amenities.length} amenities across {amenityGroups.length} {amenityGroups.length === 1 ? 'category' : 'categories'}.</p>
+            </div>
+            <div className="ls-about-sections">
+              {amenityGroups.map((group, idx) => (
+                <section key={group.category} className="ls-about-sec">
+                  <div className="ls-about-sec-head">
+                    <span className="ls-about-num">{String(idx + 1).padStart(2, '0')}</span>
+                    <h4>{group.category}</h4>
+                    <span className="ls-about-count">{group.items.length}</span>
+                  </div>
+                  <ul className="ls-amen-grid">
+                    {group.items.map((item) => (
+                      <li key={item}>
+                        <span className="ls-amen-ic"><AmenityIcon name={item} size={15} /></span>
+                        <span>{item}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              ))}
+            </div>
           </div>
         </PortalModal>
       ) : null}

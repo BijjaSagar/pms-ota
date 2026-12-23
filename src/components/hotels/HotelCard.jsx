@@ -1,6 +1,7 @@
 // Ported from pms-ota/src/components/hotels/HotelCard.tsx — same props and behaviour, TriponX styling.
 import { CheckCircle2, Coffee, Heart, Image, MapPin, Star } from 'lucide-react';
 import { Link } from 'react-router-dom';
+import { hotelDetailsUrl } from '../../lib/utils/hotelUrls.js';
 import { useWishlist } from '../../lib/context/useWishlist.js';
 import { formatCurrency } from '../../lib/utils/pricing.js';
 import { Badge, Stars } from '../ui/Badge.jsx';
@@ -26,7 +27,7 @@ export function HotelCard({ hotel, className = '', style }) {
   return (
     <article style={style} className={`hcard ${className}`}>
       <div className="hcard-media">
-        <Link to={`/hotels/${hotel.slug}`} aria-label={`View ${hotel.name}`} className="hcard-img-link">
+        <Link to={hotelDetailsUrl(hotel)} aria-label={`View ${hotel.name}`} className="hcard-img-link">
           <img src={hotel.images[0]} alt={`${hotel.name} in ${hotel.location.city}`} loading="lazy" decoding="async" className="hcard-img" />
         </Link>
         <div className="hcard-top">
@@ -52,7 +53,7 @@ export function HotelCard({ hotel, className = '', style }) {
           <p className="hcard-place"><MapPin size={14} aria-hidden="true" /><span>{hotel.location.city}, {hotel.location.country}</span></p>
           <Stars count={hotel.stars} />
         </div>
-        <Link to={`/hotels/${hotel.slug}`} className="hcard-name-link">
+        <Link to={hotelDetailsUrl(hotel)} className="hcard-name-link">
           <h3 className="hcard-name">{hotel.name}</h3>
         </Link>
         {highlights.length > 0 && (

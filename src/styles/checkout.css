@@ -159,7 +159,7 @@
 
 /* Print: just the confirmation */
 @media print {
-  .no-print, .site-header, .site-footer, .mobile-nav, .skip-link { display: none !important; }
+  .no-print, .site-header, .site-footer, .mobile-nav { display: none !important; }
   body { background: #fff !important; }
   .card { box-shadow: none !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; background: #fff !important; border: 1px solid #ddd !important; }
 }

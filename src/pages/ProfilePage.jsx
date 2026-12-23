@@ -15,6 +15,7 @@ import {
   logoutDevice as revokeDevice, logoutOtherDevices, updateCoTraveller, updateProfile, uploadPhoto,
 } from '../lib/api/profile.js';
 import { useAuth } from '../lib/context/useAuth.js';
+import { monitoringTracker, trackEvent, trackFormSubmit } from '../lib/analytics/monitoringTracker.js';
 import '../styles/account.css';
 
 function initials(profile) {
@@ -102,6 +103,7 @@ export default function ProfilePage() {
   };
   const changePhoto = async (file) => {
     const updated = await uploadPhoto(file);
+    trackEvent({ actionName: 'PROFILE_PHOTO_UPLOADED', moduleName: 'PROFILE', recordType: 'USER', metadata: { fileType: String(file?.type || '').split('/').pop() } });
     if (updated) {
       setProfile((c) => ({ ...c, photoPath: updated.photoPath }));
       await showPhoto(updated.photoPath);
@@ -118,7 +120,16 @@ export default function ProfilePage() {
 
   // ---------- Co-travellers ----------
   const saveTraveller = async (t, isNew) => {
-    const saved = isNew ? await createCoTraveller(t) : await updateCoTraveller(t);
+    let saved;
+    try {
+      saved = isNew ? await createCoTraveller(t) : await updateCoTraveller(t);
+    } catch (err) {
+      trackFormSubmit({
+        formName: isNew ? 'ADD_CO_TRAVELLER' : 'EDIT_CO_TRAVELLER', moduleName: 'PROFILE', success: false,
+        errorCount: Object.keys(err?.fieldErrors ?? {}).length || 1, reason: `API_${err?.status ?? 'ERROR'}`,
+      });
+      throw err;
+    }
     setTravellers((c) => (isNew ? [...(c ?? []), saved] : (c ?? []).map((i) => (i.id === saved.id ? saved : i))));
     return saved;
   };
@@ -129,14 +140,21 @@ export default function ProfilePage() {
 
   // ---------- Sign out / devices ----------
   const closeLogout = useCallback(() => setLogoutOpen(false), []);
-  const confirmLogout = async () => { setLogoutOpen(false); await logout(); navigate('/'); };
+  const confirmLogout = async () => {
+    setLogoutOpen(false);
+    monitoringTracker.flushNow({ useKeepalive: true }); // send queued events while the token is still valid
+    await logout();
+    navigate('/');
+  };
   const logoutOneDevice = async (device) => {
     if (device.current) { await confirmLogout(); return; }
     await revokeDevice(device.id);
+    trackEvent({ actionName: 'DEVICE_SIGNED_OUT', moduleName: 'PROFILE', recordType: 'USER_SESSION', recordId: device.id });
     setDevices((c) => (c ?? []).filter((d) => d.id !== device.id));
   };
   const logoutOthers = async () => {
     await logoutOtherDevices();
+    trackEvent({ actionName: 'OTHER_DEVICES_SIGNED_OUT', moduleName: 'PROFILE' });
     await loadDevices();
   };
 
@@ -149,7 +167,7 @@ export default function ProfilePage() {
           <div className="card prof-load-error" role="alert">
             <p className="h3">We couldn’t load your profile</p>
             <p className="muted-sm">{loadError}</p>
-            <button type="button" className="btn btn-dark btn-sm" onClick={loadProfile}><RefreshCw size={15} aria-hidden="true" />Try again</button>
+            <button type="button" className="btn btn-dark btn-sm" data-track-action="RETRY_LOAD_PROFILE" data-track-module="PROFILE" onClick={loadProfile}><RefreshCw size={15} aria-hidden="true" />Try again</button>
           </div>
         ) : <AuthLoading label="Loading your profile…" />}
       </div>
@@ -177,7 +195,7 @@ export default function ProfilePage() {
           <p className="muted-sm">{profile.email || (profile.mobile ? `${profile.mobileCountryCode} ${profile.mobile}` : '')}</p>
         </div>
         <Badge tone="success">TriponX member</Badge>
-        <button type="button" className="pill-btn danger" onClick={() => setLogoutOpen(true)}><LogOut size={14} aria-hidden="true" />Log out</button>
+        <button type="button" className="pill-btn danger" data-track-action="LOGOUT_CLICKED" data-track-module="AUTH" onClick={() => setLogoutOpen(true)}><LogOut size={14} aria-hidden="true" />Log out</button>
       </div>
 
       <ProfileNav active={activeSection} onChange={setActiveSection} />
@@ -211,7 +229,7 @@ export default function ProfilePage() {
           <p className="modal-text">Are you sure you want to logout? You will need to sign in again to manage your bookings.</p>
           <div className="modal-actions">
             <button type="button" className="btn btn-outline" onClick={() => setLogoutOpen(false)}>Cancel</button>
-            <button type="button" className="btn btn-danger" onClick={confirmLogout}>Log out</button>
+            <button type="button" className="btn btn-danger" data-track-action="LOGOUT" data-track-module="AUTH" data-track-label="Log out (profile)" onClick={confirmLogout}>Log out</button>
           </div>
         </Modal>
       ) : null}

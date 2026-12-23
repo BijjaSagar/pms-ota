@@ -155,7 +155,7 @@ export function ActionCenter() {
           <h1 className="ac-title">Action Center</h1>
           <p className="ac-sub">Things to do for your property, worked out from your live listing and booking data.</p>
         </div>
-        <button type="button" className="ac-refresh" onClick={load} disabled={!hasProperty || loading}>
+        <button type="button" className="ac-refresh" data-track-action="REFRESH_ACTION_CENTER" data-track-module="PARTNER_ACTION_CENTER" onClick={load} disabled={!hasProperty || loading}>
           <RefreshCw size={15} aria-hidden="true" />
           {loading ? 'Refreshing…' : 'Refresh'}
         </button>
@@ -224,7 +224,7 @@ export function ActionCenter() {
                           <h3>{task.title}</h3>
                           <p>{task.description}</p>
                           <div className="ac-task-foot">
-                            <button type="button" className="ac-action" onClick={() => navigate(task.to)}>
+                            <button type="button" className="ac-action" data-track-action="ACTION_CENTER_TASK" data-track-module="PARTNER_ACTION_CENTER" data-track-label={task.title} data-track-record-type="TASK" data-track-record-id={task.id} onClick={() => navigate(task.to)}>
                               {task.actionLabel}
                               <ArrowUpRight size={15} aria-hidden="true" />
                             </button>

@@ -57,7 +57,7 @@ function Shelf({ rooms, chosenId, guests, onPick }) {
           const fits = guests <= room.maxGuests;
           const photo = photosOf(room)[0];
           return (
-            <button key={room.id} type="button" role="radio" aria-checked={on} className={`cs-card ${on ? 'is-on' : ''}`} onClick={() => onPick(room)}>
+            <button key={room.id} type="button" role="radio" aria-checked={on} data-track-action="SELECT_ROOM" data-track-module="BOOKING" data-track-label={room.name} data-track-record-type="ROOM_TYPE" data-track-record-id={room.id} className={`cs-card ${on ? 'is-on' : ''}`} onClick={() => onPick(room)}>
               <span className="cs-card-photo">
                 {photo ? <img src={photo} alt="" loading="lazy" decoding="async" /> : <i>{room.name}</i>}
                 <span className="cs-card-no">{String(i + 1).padStart(2, '0')}</span>
@@ -135,7 +135,7 @@ function Compare({ rooms, chosenId, onPick }) {
               {rooms.map((r) => (
                 <td key={r.id} className={r.id === chosenId ? 'is-on' : ''}>
                   <b>{formatCurrency(fromPrice(r))}</b>
-                  <button type="button" className={`cs-btn ${r.id === chosenId ? '' : 'is-ghost'}`} onClick={() => onPick(r)}>
+                  <button type="button" className={`cs-btn ${r.id === chosenId ? '' : 'is-ghost'}`} data-track-action="SELECT_ROOM" data-track-module="BOOKING" data-track-label={r.name} data-track-record-type="ROOM_TYPE" data-track-record-id={r.id} onClick={() => onPick(r)}>
                     {r.id === chosenId ? <><Check size={14} aria-hidden="true" />Chosen</> : 'Choose'}
                   </button>
                 </td>
@@ -177,7 +177,7 @@ function Compare({ rooms, chosenId, onPick }) {
                   <b>{formatCurrency(fromPrice(r))}</b>
                   <small>/ night</small>
                 </div>
-                <button type="button" className={`cs-btn ${isChosen ? '' : 'is-ghost'}`} onClick={() => onPick(r)}>
+                <button type="button" className={`cs-btn ${isChosen ? '' : 'is-ghost'}`} data-track-action="SELECT_ROOM" data-track-module="BOOKING" data-track-label={r.name} data-track-record-type="ROOM_TYPE" data-track-record-id={r.id} onClick={() => onPick(r)}>
                   {isChosen ? <><Check size={14} aria-hidden="true" />Chosen</> : 'Choose'}
                 </button>
               </div>
@@ -231,7 +231,7 @@ function Composer({ room, code, nights, cancellation, closedForBookings, onPlan,
               <div key={label}><dt><Icon size={14} aria-hidden="true" />{label}</dt><dd>{text}</dd></div>
             ))}
           </dl>
-          <button type="button" className="cs-link" onClick={onExplore}>Explore this room<ArrowRight size={14} aria-hidden="true" /></button>
+          <button type="button" className="cs-link" data-track-action="VIEW_ROOM_DETAILS" data-track-module="HOTELS" data-track-label={room.name} data-track-record-type="ROOM_TYPE" data-track-record-id={room.id} onClick={onExplore}>Explore this room<ArrowRight size={14} aria-hidden="true" /></button>
         </div>
       </div>
 
@@ -243,7 +243,7 @@ function Composer({ room, code, nights, cancellation, closedForBookings, onPlan,
             const diff = p.pricePerNight - base.pricePerNight;
             const { title, icon: Icon } = UPGRADE[p.code] ?? { title: MEAL_LABELS[p.code] ?? p.name, icon: Sparkles };
             return (
-              <button key={p.code} type="button" role="radio" aria-checked={on} className={`cs-up ${on ? 'is-on' : ''}`} onClick={() => onPlan(p)}>
+              <button key={p.code} type="button" role="radio" aria-checked={on} data-track-action="SELECT_RATE_PLAN" data-track-module="BOOKING" data-track-label={`${room.name} · ${p.code}`} data-track-record-type="ROOM_TYPE" data-track-record-id={room.id} className={`cs-up ${on ? 'is-on' : ''}`} onClick={() => onPlan(p)}>
                 <span className="cs-up-icon"><Icon size={18} aria-hidden="true" /></span>
                 <span className="cs-up-text">
                   <strong>{title}</strong>
@@ -266,7 +266,7 @@ function Composer({ room, code, nights, cancellation, closedForBookings, onPlan,
             <small>+ taxes, see your stay card</small>
           </div>
           {closedForBookings ? null : (
-            <button type="button" className="cs-btn is-big" onClick={onReserve}>Reserve<ArrowRight size={16} aria-hidden="true" /></button>
+            <button type="button" className="cs-btn is-big" data-track-action="RESERVE_ROOM" data-track-module="BOOKING" data-track-label={`Reserve ${room.name}`} data-track-record-type="ROOM_TYPE" data-track-record-id={room.id} onClick={onReserve}>Reserve<ArrowRight size={16} aria-hidden="true" /></button>
           )}
         </div>
       </div>
@@ -351,8 +351,8 @@ export function LuxeRooms({ rooms, nights, guests, activeRoom, onChoose, onReser
         <p><b>{rooms.length}</b> {rooms.length === 1 ? 'room type' : 'room types'} · tap one to compose your stay</p>
         {rooms.length > 1 ? (
           <div className="cs-views" role="group" aria-label="Room view">
-            <button type="button" className={view === 'shelf' ? 'is-on' : ''} aria-pressed={view === 'shelf'} onClick={() => setView('shelf')}><GalleryHorizontal size={15} aria-hidden="true" />Shelf</button>
-            <button type="button" className={view === 'compare' ? 'is-on' : ''} aria-pressed={view === 'compare'} onClick={() => setView('compare')}><Columns3 size={15} aria-hidden="true" />Compare</button>
+            <button type="button" data-track-action="ROOMS_VIEW_SHELF" data-track-module="HOTELS" className={view === 'shelf' ? 'is-on' : ''} aria-pressed={view === 'shelf'} onClick={() => setView('shelf')}><GalleryHorizontal size={15} aria-hidden="true" />Shelf</button>
+            <button type="button" data-track-action="ROOMS_VIEW_COMPARE" data-track-module="HOTELS" className={view === 'compare' ? 'is-on' : ''} aria-pressed={view === 'compare'} onClick={() => setView('compare')}><Columns3 size={15} aria-hidden="true" />Compare</button>
           </div>
         ) : null}
       </div>
