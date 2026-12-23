@@ -1,0 +1,19 @@
+{
+  "name": "TriponX — Curated Hotel Stays",
+  "short_name": "TriponX",
+  "description": "Curated hotels, private villas and stays with transparent pricing and verified reviews.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "theme_color": "#3F6B5C",
+  "background_color": "#F6F5F1",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

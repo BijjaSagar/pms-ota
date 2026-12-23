@@ -9,6 +9,7 @@ import { WishlistProvider } from './lib/context/WishlistProvider.jsx';
 import { TripsProvider } from './lib/context/TripsProvider.jsx';
 import { AuthProvider } from './lib/context/AuthProvider.jsx';
 import './styles.css';
+import './styles/mobile-app.css';
 
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>
