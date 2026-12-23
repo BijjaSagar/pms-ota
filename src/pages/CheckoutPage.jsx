@@ -195,6 +195,8 @@ export default function CheckoutPage() {
       serverPrice: activePrice,
     });
 
+
+
     if (paymentMode === 'now') {
       trackCheckout(true, { reason: 'PAY_NOW' });
       navigate('/payment');
@@ -202,13 +204,14 @@ export default function CheckoutPage() {
       return;
     }
 
+
     const local = createBooking({
       hotel: selectedHotel,
       room: selectedRoom,
       search,
       guest: form,
       price: activePrice ?? { total: 0, nights: 1 },
-      paymentLast4: 'Pay at property',
+      paymentLast4: paymentMode === 'now' ? undefined : 'Pay at property',
       addons: activePrice?.addons ?? [],
       earlyCheckIn: Boolean(checkout.earlyCheckIn),
       lateCheckOut: Boolean(checkout.lateCheckOut),
@@ -217,7 +220,7 @@ export default function CheckoutPage() {
       redeemRewards: effectiveRedeemed,
       termsAccepted,
       couponCode: effectiveCoupon,
-      paymentMode: 'later',
+      paymentMode: paymentMode === 'now' ? 'now' : 'later',
     });
 
     setSaving(true);
@@ -228,7 +231,11 @@ export default function CheckoutPage() {
       trackCheckout(true, { reason: 'PAY_AT_PROPERTY', recordType: 'BOOKING', recordId: booking.reference });
       setConfirmation(booking);
       addBooking(booking);
-      navigate(`/confirmation/${booking.reference}`);
+      if (paymentMode === 'now') {
+        navigate(`/payment/${encodeURIComponent(booking.reference)}`);
+      } else {
+        navigate(`/confirmation/${encodeURIComponent(booking.reference)}`);
+      }
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (problem) {
       trackCheckout(false, { reason: `API_${problem?.status ?? 'ERROR'}` });

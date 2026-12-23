@@ -152,6 +152,7 @@ export default function App() {
           <Route path="hotels/hotel-review" element={<CheckoutPage />} />
           <Route path="checkout" element={<Navigate replace to="/hotels/hotel-review" />} />
           <Route path="payment" element={<PaymentPage />} />
+          <Route path="payment/:reference" element={<PaymentPage />} />
           <Route path="confirmation/:bookingId" element={<ConfirmationPage />} />
           <Route path="trips" element={<MyTripsPage />} />
           <Route path="profile" element={<ProfilePage />} />
