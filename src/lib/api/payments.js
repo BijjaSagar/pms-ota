@@ -1,31 +1,33 @@
-// Traveller Payment Checkout API (/api/v1/me/payments/*).
-import { travellerApi } from '../context/AuthProvider.jsx';
+// Partner Payments API (Partner Hub > Payments).
+//   GET /partner/payments/earnings
+//   GET /partner/payments/earnings/export
+//   GET /partner/payments/payouts
+//   GET /partner/payments/payouts/statement
+//   GET /partner/payments/payouts/:reference/report
+import { partnerApi } from '../context/AuthProvider.jsx';
 
-/** Fetch or initialize the live payment session for a booking reference (or latest pending booking). */
-export const getPaymentSession = (reference) =>
-  reference
-    ? travellerApi.get(`/me/payments/bookings/${encodeURIComponent(reference)}/session`)
-    : travellerApi.get('/me/payments/session');
-
-/** Validate and apply a Gift Card code + PIN to the booking's payment session. */
-export const applyPaymentGiftCard = (reference, { code, pin }) =>
-  travellerApi.post(`/me/payments/bookings/${encodeURIComponent(reference)}/gift-card`, {
-    code,
-    pin,
+function buildQuery(params = {}) {
+  const qs = new URLSearchParams();
+  Object.entries(params).forEach(([key, value]) => {
+    if (value !== undefined && value !== null && value !== '') {
+      qs.set(key, String(value));
+    }
   });
+  const encoded = qs.toString();
+  return encoded ? `?${encoded}` : '';
+}
 
-/** Remove an applied Gift Card from the booking's payment session. */
-export const removePaymentGiftCard = (reference) =>
-  travellerApi.delete(`/me/payments/bookings/${encodeURIComponent(reference)}/gift-card`);
+export const listPartnerEarnings = (params, opts) =>
+  partnerApi.get(`/partner/payments/earnings${buildQuery(params)}`, opts);
 
-/** Generate a 10-minute shareable UPI payment link stored in PostgreSQL. */
-export const createUpiShareLink = (reference) =>
-  travellerApi.post(`/me/payments/bookings/${encodeURIComponent(reference)}/upi-link`, {});
+export const exportPartnerEarnings = (params, opts) =>
+  partnerApi.get(`/partner/payments/earnings/export${buildQuery(params)}`, opts);
 
-/** Complete payment for a pending booking and confirm it on the server. */
-export const completeBookingPayment = (reference, payload) =>
-  travellerApi.post(`/me/payments/bookings/${encodeURIComponent(reference)}/pay`, payload);
+export const listPartnerPayouts = (params, opts) =>
+  partnerApi.get(`/partner/payments/payouts${buildQuery(params)}`, opts);
 
-/** List the signed-in traveller's payment transactions. */
-export const listMyPaymentTransactions = () =>
-  travellerApi.get('/me/payments/transactions');
+export const getPartnerPayoutsStatement = (params, opts) =>
+  partnerApi.get(`/partner/payments/payouts/statement${buildQuery(params)}`, opts);
+
+export const getPartnerPayoutReport = (reference, opts) =>
+  partnerApi.get(`/partner/payments/payouts/${encodeURIComponent(reference)}/report`, opts);
