@@ -8,6 +8,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
 import { ChevronLeft, ChevronRight, X } from 'lucide-react';
+import { SIZES, photoProps } from '../../lib/utils/photoSrc.js';
 import '../../styles/hotel-details.css';
 
 export function Gallery({ images, name, photosLink, variant = 'grid' }) {
@@ -61,8 +62,12 @@ export function Gallery({ images, name, photosLink, variant = 'grid' }) {
           <div key={src} className={`photo has-img hd-tile ${variant !== 'all' && i === 0 ? 'gallery-main' : ''}`}>
             <button type="button" className="hd-tile-btn" onClick={() => setActiveIndex(i)}
               aria-label={`Open photo ${i + 1} of ${images.length}`}>
-              <img className="photo-img" src={src} alt={`${name} — photo ${i + 1}`}
-                loading={i === 0 ? 'eager' : 'lazy'} decoding="async" />
+              <img className="photo-img" alt={`${name} — photo ${i + 1}`}
+                {...photoProps(src, {
+                  priority: i === 0,
+                  sizes: variant !== 'all' && i === 0 ? SIZES.hero : SIZES.tile,
+                  base: variant !== 'all' && i === 0 ? 960 : 640,
+                })} />
             </button>
             {variant !== 'all' && i === last && photosLink && (
               <Link to={photosLink} className="gallery-all">All {images.length} photos</Link>
@@ -79,7 +84,8 @@ export function Gallery({ images, name, photosLink, variant = 'grid' }) {
             <ChevronLeft size={20} />
           </button>
           <figure className="hd-lb-figure" onClick={(e) => e.stopPropagation()}>
-            <img src={images[activeIndex ?? 0]} alt={`${name} — photo ${(activeIndex ?? 0) + 1}`} />
+            <img alt={`${name} — photo ${(activeIndex ?? 0) + 1}`}
+              {...photoProps(images[activeIndex ?? 0], { priority: true, sizes: SIZES.full, base: 1280, width: undefined, height: undefined })} />
             <figcaption>{(activeIndex ?? 0) + 1} / {images.length}</figcaption>
           </figure>
           <button type="button" onClick={(e) => { e.stopPropagation(); next(); }} className="hd-lb-btn hd-lb-next" aria-label="Next photo">

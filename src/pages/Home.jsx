@@ -11,7 +11,10 @@ import {
   Check as CheckLg, Copy, Heart, Quote, ShieldCheck, Sparkles, Star,
   ChevronDown, Users,
 } from 'lucide-react';
-import { Counter, trackDateChange } from '../components/hotels/SearchBar.jsx';
+import { Counter, suggestionAsHotel, trackDateChange, trackDestinationPick } from '../components/hotels/SearchBar.jsx';
+import { DestinationCombobox } from '../components/hotels/DestinationCombobox.jsx';
+import { searchHotels } from '../lib/api/catalogue.js';
+import { getHotelReviews } from '../lib/api/reviews.js';
 import { useSectionViewTracking } from '../hooks/useSectionViewTracking.js';
 import { intents, collectionsFrom, featuredFrom, formatINR, topReviewsFrom } from '../data.js';
 import { useCatalogue } from '../lib/context/useCatalogue.js';
@@ -20,9 +23,38 @@ import { useBooking } from '../lib/context/useBooking.js';
 import { useWishlist } from '../lib/context/useWishlist.js';
 import { addDays, parseISODate, toISODate, todayISO } from '../lib/utils/date.js';
 import { trackEvent, trackSearch } from '../lib/analytics/monitoringTracker.js';
+import { photoProps } from '../lib/utils/photoSrc.js';
 import '../styles/home-extra.css';
 
 const TABS = ['Hotels', 'Villas & homes', 'Long stays'];
+const FEATURED_COUNT = 12;
+const HOME_SEARCH_SIZE = 40;
+
+/**
+ * The home page's stays: one popular search (cards), plus the written reviews of up to three
+ * well-reviewed stays for "Guest stories". -> { cards, total, ready, reviewed: [{ name, slug, reviews }] }
+ */
+function useHomeStays(store) {
+  const [state, setState] = useState({ cards: [], total: 0, ready: false, reviewed: [] });
+  useEffect(() => {
+    const controller = new AbortController();
+    const { signal } = controller;
+    searchHotels({ sort: 'popularity', limit: HOME_SEARCH_SIZE }, { signal })
+      .then(async (data) => {
+        store.rememberCards(data.items);
+        setState((s) => ({ ...s, cards: data.items, total: data.total ?? data.items.length, ready: true }));
+        const withReviews = [...data.items].filter((h) => h.reviewCount > 0)
+          .sort((a, b) => b.rating - a.rating || b.reviewCount - a.reviewCount).slice(0, 3);
+        const found = await Promise.all(withReviews.map((h) => getHotelReviews(h.slug, { signal })
+          .then((r) => ({ name: h.name, slug: h.slug, hotelCode: h.hotelCode, reviews: r?.reviews ?? [] }))
+          .catch(() => null)));
+        if (!signal.aborted) setState((s) => ({ ...s, reviewed: found.filter(Boolean) }));
+      })
+      .catch(() => { if (!signal.aborted) setState((s) => ({ ...s, ready: true })); });
+    return () => controller.abort();
+  }, [store]);
+  return state;
+}
 
 // Content (copy + data) from pms-ota HomePage; layout is TriponX's own.
 // Only claims the product actually backs (no made-up stats, guarantees or concierge desk).
@@ -46,11 +78,12 @@ export default function Home() {
   const navigate = useNavigate();
   const { search, updateSearch } = useBooking();
   const { isSaved, toggleWishlist } = useWishlist();
-  // Everything below comes from the live catalogue (approved partner properties).
-  const { hotels: catalogue, getHotelBySlug, ready: catalogueReady } = useCatalogue();
-  const featured = useMemo(() => featuredFrom(catalogue), [catalogue]);
-  const collections = useMemo(() => collectionsFrom(catalogue), [catalogue]);
-  const testimonials = useMemo(() => topReviewsFrom(catalogue), [catalogue]);
+  // Everything below comes from one popular search (approved partner properties), not the whole catalogue.
+  const { store } = useCatalogue();
+  const { cards, total: cardsTotal, ready: catalogueReady, reviewed } = useHomeStays(store);
+  const featured = useMemo(() => featuredFrom(cards).slice(0, FEATURED_COUNT), [cards]);
+  const collections = useMemo(() => collectionsFrom(cards, { partial: cardsTotal > cards.length }), [cards, cardsTotal]);
+  const testimonials = useMemo(() => topReviewsFrom(reviewed), [reviewed]);
   const [tab, setTab] = useState(0);
   const [where, setWhere] = useState(search.destination ?? '');
   const [checkIn, setCheckIn] = useState(search.checkIn);
@@ -136,11 +169,22 @@ export default function Home() {
           </div>
 
           <div className="search-fields">
-            <label className="field">
+            <label className="field dc-anchor">
               <PinIcon size={22} color="#3F6B5C" />
               <span className="field-body">
                 <span className="field-label">Where</span>
-                <input value={where} onChange={(e) => setWhere(e.target.value)} placeholder="City, area or property"
+                <DestinationCombobox id="home-destination" value={where} onChange={setWhere} placeholder="City, area or property"
+                  inputClassName="" placement="up"
+                  onPick={(item) => {
+                    trackDestinationPick(item, 'HOME');
+                    if (item.type === 'hotel' && (item.hotelCode || item.slug)) {
+                      const stay = { destination: item.city || '', checkIn, checkOut, adults: guests, kids, rooms, guests: guests + kids };
+                      updateSearch(stay);
+                      navigate(hotelDetailsUrl(suggestionAsHotel(item), stay));
+                      return;
+                    }
+                    setWhere(item.type === 'city' ? (item.city || item.label) : item.label);
+                  }}
                   onFocus={() => {
                     // Field use only (once per page view) — typed text is never logged.
                     if (destFocusLogged.current) return;
@@ -274,7 +318,7 @@ export default function Home() {
           <div className="rail rail-collections">
             {collections.map((c) => (
               <Link key={c.title} to={c.to} className="collection-card has-img" data-track-action="OPEN_DESTINATION" data-track-module="HOME" data-track-label={c.title}>
-                {c.image ? <img className="collection-img" src={c.image} alt="" loading="lazy" decoding="async" /> : null}
+                {c.image ? <img className="collection-img" alt="" {...photoProps(c.image, { sizes: '(max-width: 720px) 70vw, 300px' })} /> : null}
                 <span className="collection-count">{c.count}</span>
                 <span>
                   <span className="collection-title">{c.title}</span>
@@ -300,11 +344,11 @@ export default function Home() {
           {catalogueReady && featured.length === 0 ? <p className="section-sub">No stays are listed yet. Check back soon.</p> : null}
           <div className="rail rail-stays" ref={rail.ref}>
             {featured.map((s) => {
-              const hotelId = getHotelBySlug(s.id)?.id;
+              const hotelId = s.hotelId;
               const saved = hotelId ? isSaved(hotelId) : false;
               return (
-              <Link key={s.id} to={hotelDetailsUrl(s.id)} className="stay-card" data-track-action="VIEW_HOTEL" data-track-module="HOME" data-track-label={s.name} data-track-record-type="PROPERTY" data-track-record-id={hotelId || s.id}>
-                <Photo src={s.image} label={s.name} className="stay-photo">
+              <Link key={s.id} to={hotelDetailsUrl(s.hotel)} className="stay-card" data-track-action="VIEW_HOTEL" data-track-module="HOME" data-track-label={s.name} data-track-record-type="PROPERTY" data-track-record-id={hotelId || s.id}>
+                <Photo src={s.image} label={s.name} className="stay-photo" sizes="(max-width: 720px) 85vw, 340px">
                   {s.badge ? <span className="badge-white">{s.badge}</span> : null}
                   <button type="button" className={`photo-heart heart-toggle ${saved ? 'is-saved' : ''}`}
                     data-track-action={saved ? 'WISHLIST_REMOVE' : 'WISHLIST_ADD'} data-track-module="WISHLIST" data-track-label={s.name}

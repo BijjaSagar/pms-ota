@@ -14,6 +14,7 @@ import {
   formatNumber,
   resolveActor,
 } from './monitoringUtils.jsx';
+import { toUserMessage } from '../../../lib/api/userMessage.js';
 
 const REDACTED = '[REDACTED]';
 const MASKED_PATTERN = /^•{2,}/;
@@ -232,7 +233,7 @@ export function RecordHistoryDrawer({ target, onClose }) {
         setTotalPages(Number(res?.pagination?.totalPages ?? 1));
       } catch (err) {
         if (stale() || err?.name === 'AbortError') return;
-        setError(err?.message || 'Unable to load record history.');
+        setError(toUserMessage(err, { fallback: 'Unable to load record history.' }));
       } finally {
         if (!stale()) setLoading(false);
       }

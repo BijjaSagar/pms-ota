@@ -1,10 +1,12 @@
 import { Fragment, useEffect, useRef, useState } from 'react';
+import { SIZES, photoProps } from '../lib/utils/photoSrc.js';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { BadgePercent, Briefcase, Building2, Headphones, ChevronDown, CreditCard, Heart, Info, Globe, Hotel, House, Lock, LogIn, LogOut, Menu, UserRound, X } from 'lucide-react';
 import { Logo } from './Icons.jsx';
 import { useWishlist } from '../lib/context/useWishlist.js';
 import { useAuth } from '../lib/context/useAuth.js';
 import { useLocale } from '../lib/utils/locale.js';
+import { saveLocaleToAccount, useAccountLocaleSync } from '../lib/utils/localeSync.js';
 import { monitoringTracker } from '../lib/analytics/monitoringTracker.js';
 
 // `to`: where the logo links. Defaults to the site home; the Partner Hub keeps partners inside the hub.
@@ -86,7 +88,7 @@ export function Header({ children, overlay = false }) {
   const scrolled = useScrolled();
   const { pathname } = useLocation();
   const { count: wishlistCount } = useWishlist();
-  const { user, openAuth, logout } = useAuth();
+  const { user, openAuth, logout, travellerId } = useAuth();
   const navigate = useNavigate();
   const firstName = user?.name?.split(' ')[0] || 'Account';
   const handleLogout = () => {
@@ -99,6 +101,8 @@ export function Header({ children, overlay = false }) {
   const [accountOpen, setAccountOpen] = useState(false);
   const [localeOpen, setLocaleOpen] = useState(false);
   const [locale, setLocale] = useLocale();
+  // Signed-in travellers: their saved currency / language is applied, and picker changes are saved.
+  useAccountLocaleSync(travellerId);
   const accountRef = useRef(null);
   useDismiss(accountOpen, setAccountOpen, accountRef);
   useEffect(() => { setMenuOpen(false); setAccountOpen(false); }, [pathname]);
@@ -182,7 +186,7 @@ export function Header({ children, overlay = false }) {
       </div>
 
       {localeOpen && (
-        <LocaleModal value={locale} onClose={() => setLocaleOpen(false)} onApply={(v) => { setLocale(v); setLocaleOpen(false); }} />
+        <LocaleModal value={locale} onClose={() => setLocaleOpen(false)} onApply={(v) => { setLocale(v); setLocaleOpen(false); if (travellerId) void saveLocaleToAccount(v); }} />
       )}
     </header>
   );
@@ -319,10 +323,11 @@ export function Footer() {
 }
 
 // Real image when `src` is given (lazy-loaded); tinted placeholder with a label otherwise.
-export function Photo({ src, label, tone = 'sage', className = '', eager = false, children }) {
+// eager: the first above-the-fold photo (fetchpriority="high"); hotel photos get a srcSet (lib/utils/photoSrc.js).
+export function Photo({ src, label, tone = 'sage', className = '', eager = false, sizes = SIZES.card, children }) {
   return (
     <div className={`photo tone-${tone} ${src ? 'has-img' : ''} ${className}`} role="img" aria-label={label}>
-      {src && <img className="photo-img" src={src} alt="" loading={eager ? 'eager' : 'lazy'} decoding="async" />}
+      {src && <img className="photo-img" alt="" {...photoProps(src, { priority: eager, sizes })} />}
       {children}
       {!src && <span className="photo-label">Photo · {label}</span>}
     </div>

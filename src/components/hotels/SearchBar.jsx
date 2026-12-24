@@ -1,20 +1,24 @@
 // Ported from pms-ota/src/components/hotels/SearchBar.tsx — same props and behaviour, TriponX glass styling.
 import { CalendarDays, ChevronDown, MapPin, Minus, Plus, Search, Users } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { useCatalogue } from '../../lib/context/useCatalogue.js';
+import { useEffect, useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { DestinationCombobox } from './DestinationCombobox.jsx';
+import { hotelDetailsUrl } from '../../lib/utils/hotelUrls.js';
 import { SEARCH_LIMITS, addDays, clampInt, toISODate, todayISO } from '../../lib/utils/date.js';
 import { trackEvent, trackFormSubmit, trackSearch } from '../../lib/analytics/monitoringTracker.js';
 import '../../styles/hotels.css';
 
-/** Suggestions: places and properties that really have stays on TriponX. */
-const destinationOptionsOf = (hotels) => Array.from(new Set(
-  hotels.flatMap((h) => [
-    h.location?.city,
-    h.location?.region,
-    h.location?.country,
-    h.name ? `${h.name}${h.location?.city ? `, ${h.location.city}` : ''}` : null,
-  ]).filter(Boolean),
-));
+/** Logs a picked suggestion (a public place or property name), never typed text. */
+export function trackDestinationPick(item, moduleName = 'HOTELS') {
+  const label = String(item?.label ?? '').slice(0, 80);
+  trackEvent({ actionName: 'DESTINATION_SELECTED', moduleName, description: `Picked ${label}`, metadata: { suggestion: label, type: item?.type } });
+}
+
+/** A hotel suggestion as the object the URL builders read (hotelId, city, country). */
+export const suggestionAsHotel = (item) => ({
+  hotelCode: item.hotelCode, slug: item.slug, name: item.label,
+  location: { city: item.city ?? '', country: item.country ?? '' },
+});
 
 function formatNumericDate(value) {
   if (!value) return '';
@@ -58,8 +62,7 @@ export function SearchBar({
   submitLabel = 'Search hotels',
 }) {
   const [search, setSearch] = useState(initial);
-  const { hotels } = useCatalogue();
-  const destinationOptions = useMemo(() => destinationOptionsOf(hotels), [hotels]);
+  const navigate = useNavigate();
   const [error, setError] = useState('');
   const [guestMenuOpen, setGuestMenuOpen] = useState(false);
   const [childAges, setChildAges] = useState(() => Array.from({ length: clampInt(initial.kids, 0, SEARCH_LIMITS.kids[1], 0) }, () => 5));
@@ -130,25 +133,21 @@ export function SearchBar({
           <MapPin size={18} className="sb-icon" aria-hidden="true" />
           <div className="sb-body">
             <label htmlFor={`${variant}-destination`} className="sb-label">{destinationLabel}</label>
-            <input
+            <DestinationCombobox
               id={`${variant}-destination`}
-              list="triponx-destinations"
               value={search.destination}
-              onChange={(e) => {
-                const { value } = e.target;
-                setField('destination', value);
-                // Log only a picked suggestion (public catalogue place/property), never typed text.
-                if (destinationOptions.includes(value)) {
-                  trackEvent({ actionName: 'DESTINATION_SELECTED', moduleName: 'HOTELS', description: `Picked ${value.slice(0, 80)}`, metadata: { suggestion: value.slice(0, 80) } });
+              onChange={(value) => setField('destination', value)}
+              onPick={(item) => {
+                trackDestinationPick(item, 'HOTELS');
+                // A hotel goes straight to its page with the dates and guests chosen here.
+                if (item.type === 'hotel' && (item.hotelCode || item.slug)) {
+                  navigate(hotelDetailsUrl(suggestionAsHotel(item), search));
+                  return;
                 }
+                setField('destination', item.type === 'city' ? (item.city || item.label) : item.label);
               }}
               placeholder={destinationPlaceholder}
-              className="sb-input"
-              autoComplete="off"
             />
-            <datalist id="triponx-destinations">
-              {destinationOptions.map((o) => <option key={o} value={o} />)}
-            </datalist>
           </div>
         </div>
 

@@ -6,7 +6,7 @@ import { useParams, useSearchParams } from 'react-router-dom';
 import {
   AlertCircle, AlertTriangle, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, RefreshCw, Trash2,
 } from 'lucide-react';
-import { currentPropertyId } from './paths.js';
+import { currentPropertyId, routePropertyId } from './paths.js';
 import { ComingSoon } from './ComingSoon.jsx';
 import { RATES_INVENTORY_SECTIONS } from '../../lib/data/ratesInventorySections.js';
 import { formatStayDate, inr } from '../../lib/data/sampleBookings.js';
@@ -1264,7 +1264,8 @@ function DefaultRatesPanel({ propertyId, headSlot }) {
 
 export function PropertyRatesInventory({ property }) {
   const [params] = useSearchParams();
-  const { propertyId: routeId } = useParams();
+  const { propertyId: routeParam } = useParams();
+  const routeId = routePropertyId(routeParam);
   const selected = RATES_INVENTORY_SECTIONS.find((section) => section.id === params.get('section'))
     ?? RATES_INVENTORY_SECTIONS[0];
   const propertyId = property?.id ?? currentPropertyId(routeId);

@@ -1,16 +1,13 @@
-// Hotels list filters. Every group and option comes from the stays really listed (GET /hotels), with a
-// live count: how many stays you would see if you ticked it now. The rules live in
-// lib/utils/hotelFilters.js, shared with the results. Used by both page designs (Classic and Luxe).
-// Props: { filters, onChange, destination, onDestinationChange, pool, className }
-//   pool: the stays the filters apply to (the page passes those matching the destination).
+// Hotels list filters. Groups, options and counts come from the server's search facets
+// (GET /hotels/search -> facets): each count is how many stays match with that option.
+// The filter model lives in lib/utils/hotelFilters.js. Used by both page designs (Classic and Luxe).
+// Props: { filters, onChange, destination, onDestinationChange, facets, className }
 import { Search } from 'lucide-react';
-import { useMemo, useState } from 'react';
-import { useCatalogue } from '../../lib/context/useCatalogue.js';
+import { useState } from 'react';
 import { formatCurrency } from '../../lib/utils/pricing.js';
-import { filterFacets, priceBounds } from '../../lib/utils/hotelFilters.js';
+import { RATING_STEPS, priceBounds } from '../../lib/utils/hotelFilters.js';
 import '../../styles/hotels.css';
 
-const BUCKETS = 10;
 const SHOWN = 6;
 
 function CheckRow({ label, checked, onChange, count }) {
@@ -30,7 +27,7 @@ function ExpandableCheckRows({ options, selected, onToggle }) {
   const term = query.trim().toLowerCase();
   // Ticked options stay on top so they never disappear behind "Show more".
   const ordered = [...options.filter((o) => selected.includes(o.value)), ...options.filter((o) => !selected.includes(o.value))];
-  const matching = term ? ordered.filter((o) => String(o.value).toLowerCase().includes(term)) : ordered;
+  const matching = term ? ordered.filter((o) => String(o.label ?? o.value).toLowerCase().includes(term)) : ordered;
   const visible = expanded || term ? matching : matching.slice(0, SHOWN);
   const hidden = matching.length - SHOWN;
   return (
@@ -40,7 +37,7 @@ function ExpandableCheckRows({ options, selected, onToggle }) {
           onChange={(e) => setQuery(e.target.value)} aria-label="Search options" />
       ) : null}
       {visible.map((o) => (
-        <CheckRow key={o.value} label={o.value} checked={selected.includes(o.value)} onChange={() => onToggle(o.value)} count={o.count} />
+        <CheckRow key={o.value} label={o.label ?? o.value} checked={selected.includes(o.value)} onChange={() => onToggle(o.value)} count={o.count} />
       ))}
       {term && matching.length === 0 ? <p className="muted-sm">No match for “{query}”.</p> : null}
       {!term && hidden > 0 && (
@@ -52,7 +49,7 @@ function ExpandableCheckRows({ options, selected, onToggle }) {
   );
 }
 
-function ChipGroup({ options, selected, onToggle, format = (v) => v }) {
+function ChipGroup({ options, selected, onToggle, format = (o) => o.label ?? o.value }) {
   return (
     <div className="row-gap-8 wrap">
       {options.map((o) => {
@@ -61,7 +58,7 @@ function ChipGroup({ options, selected, onToggle, format = (v) => v }) {
         return (
           <button key={o.value} type="button" aria-pressed={on} disabled={empty}
             className={`chip chip-sm ${on ? 'is-active' : ''} ${empty ? 'is-empty' : ''}`} onClick={() => onToggle(o.value)}>
-            {format(o.value)} <span className="fp-chip-count">{o.count}</span>
+            {format(o)} {o.count != null ? <span className="fp-chip-count">{o.count}</span> : null}
           </button>
         );
       })}
@@ -70,12 +67,14 @@ function ChipGroup({ options, selected, onToggle, format = (v) => v }) {
 }
 
 function BudgetCard({ facet, filters, onChange }) {
-  const { lo, hi, step } = priceBounds(facet.min, facet.max);
+  // The chosen ends stay inside the slider even when the server's range narrows.
+  const { lo, hi, step } = priceBounds(
+    Math.min(facet.min, filters.minPrice ?? facet.min),
+    Math.max(facet.max, filters.maxPrice ?? facet.max),
+  );
   const min = filters.minPrice ?? lo;
   const max = filters.maxPrice ?? hi;
   const span = hi - lo || 1;
-  const bars = Array.from({ length: BUCKETS }, (_, i) => facet.all.filter((p) => Math.min(BUCKETS - 1, Math.floor(((p - lo) / span) * BUCKETS)) === i).length);
-  const top = Math.max(1, ...bars);
   // null = that end is at the edge (no limit), so new, pricier stays still show up.
   const set = (nextMin, nextMax) => onChange({
     ...filters,
@@ -86,13 +85,6 @@ function BudgetCard({ facet, filters, onChange }) {
   return (
     <div className="card">
       <h2 className="h-filter">Your budget <span className="fp-sub">per night</span></h2>
-      <div className="hist" aria-hidden="true">
-        {bars.map((n, i) => {
-          const from = lo + (i / BUCKETS) * span;
-          const to = lo + ((i + 1) / BUCKETS) * span;
-          return <span key={i} style={{ height: `${n ? Math.max(18, (n / top) * 100) : 8}%` }} className={to > min && from < max ? 'on' : ''} />;
-        })}
-      </div>
       <div className="fp-dual" style={{ '--from': `${pct(min)}%`, '--to': `${pct(max)}%` }}>
         <input type="range" min={lo} max={hi} step={step} value={min} aria-label="Minimum nightly budget"
           onChange={(e) => set(Math.min(Number(e.target.value), max - step), max)} />
@@ -107,14 +99,16 @@ function BudgetCard({ facet, filters, onChange }) {
   );
 }
 
-export function FilterPanel({ filters, onChange, destination, onDestinationChange, pool, className = '' }) {
-  const { hotels } = useCatalogue();
-  const stays = pool ?? hotels;
-  const facets = useMemo(() => filterFacets(stays, filters), [stays, filters]);
+const NO_FACETS = { stars: [], types: [], amenities: [], price: null };
+
+export function FilterPanel({ filters, onChange, destination, onDestinationChange, facets: given, className = '' }) {
+  const facets = { ...NO_FACETS, ...(given ?? {}) };
   const toggleIn = (key, value) => {
     const list = filters[key];
     onChange({ ...filters, [key]: list.includes(value) ? list.filter((x) => x !== value) : [...list, value] });
   };
+  const priceFacet = facets.price && Number.isFinite(facets.price.min) && Number.isFinite(facets.price.max) && facets.price.max > 0
+    ? facets.price : null;
 
   return (
     <div className={`fp-cards ${className}`}>
@@ -126,49 +120,41 @@ export function FilterPanel({ filters, onChange, destination, onDestinationChang
         </label>
       </div>
 
-      {facets.price ? <BudgetCard facet={facets.price} filters={filters} onChange={onChange} /> : null}
+      {priceFacet ? <BudgetCard facet={priceFacet} filters={filters} onChange={onChange} /> : null}
 
-      {facets.deals.length ? (
-        <div className="card">
-          <h2 className="h-filter">Deals &amp; flexibility</h2>
-          {facets.deals.map((d) => (
-            <CheckRow key={d.id} label={d.label} checked={filters.deals.includes(d.id)} onChange={() => toggleIn('deals', d.id)} count={d.count} />
-          ))}
-        </div>
-      ) : null}
+      <div className="card">
+        <h2 className="h-filter">Deals &amp; offers</h2>
+        <CheckRow label="Only stays with a deal" checked={filters.deals} onChange={() => onChange({ ...filters, deals: !filters.deals })} />
+      </div>
 
       <div className="card">
         <h2 className="h-filter">Guest rating</h2>
-        {facets.ratings.length ? (
-          <div className="row-gap-8 wrap">
-            <button type="button" aria-pressed={filters.minRating === 0}
-              className={`square-btn ${filters.minRating === 0 ? 'is-active' : ''}`} onClick={() => onChange({ ...filters, minRating: 0 })}>Any</button>
-            {facets.ratings.map(({ value, count }) => {
-              const on = filters.minRating === value;
-              return (
-                <button key={value} type="button" aria-pressed={on} disabled={count === 0 && !on}
-                  className={`square-btn ${on ? 'is-active' : ''}`} onClick={() => onChange({ ...filters, minRating: value })}>
-                  {value}+ <span className="fp-chip-count">{count}</span>
-                </button>
-              );
-            })}
-          </div>
-        ) : (
-          <p className="muted-sm fp-note">These stays are new on TriponX and have no guest reviews yet.</p>
-        )}
+        <div className="row-gap-8 wrap">
+          <button type="button" aria-pressed={filters.minRating === 0}
+            className={`square-btn ${filters.minRating === 0 ? 'is-active' : ''}`} onClick={() => onChange({ ...filters, minRating: 0 })}>Any</button>
+          {RATING_STEPS.map((value) => {
+            const on = filters.minRating === value;
+            return (
+              <button key={value} type="button" aria-pressed={on}
+                className={`square-btn ${on ? 'is-active' : ''}`} onClick={() => onChange({ ...filters, minRating: value })}>
+                {value}+
+              </button>
+            );
+          })}
+        </div>
       </div>
 
       {facets.stars.length ? (
         <div className="card">
           <h2 className="h-filter">Star category</h2>
-          <ChipGroup options={facets.stars} selected={filters.starCategories} onToggle={(v) => toggleIn('starCategories', v)} format={(v) => `${v} ★`} />
+          <ChipGroup options={facets.stars} selected={filters.starCategories} onToggle={(v) => toggleIn('starCategories', v)} format={(o) => `${o.value} ★`} />
         </div>
       ) : null}
 
-      {facets.propertyTypes.length ? (
+      {facets.types.length ? (
         <div className="card">
           <h2 className="h-filter">Property type</h2>
-          <ChipGroup options={facets.propertyTypes} selected={filters.propertyTypes} onToggle={(v) => toggleIn('propertyTypes', v)} />
+          <ChipGroup options={facets.types} selected={filters.propertyTypes} onToggle={(v) => toggleIn('propertyTypes', v)} />
         </div>
       ) : null}
 
@@ -176,22 +162,6 @@ export function FilterPanel({ filters, onChange, destination, onDestinationChang
         <div className="card">
           <h2 className="h-filter">Amenities</h2>
           <ExpandableCheckRows options={facets.amenities} selected={filters.amenities} onToggle={(v) => toggleIn('amenities', v)} />
-        </div>
-      ) : null}
-
-      {facets.timings.length ? (
-        <div className="card">
-          <h2 className="h-filter">Check-in &amp; check-out</h2>
-          {facets.timings.map((t) => (
-            <CheckRow key={t.id} label={t.label} checked={filters.timings.includes(t.id)} onChange={() => toggleIn('timings', t.id)} count={t.count} />
-          ))}
-        </div>
-      ) : null}
-
-      {facets.houseRules.length ? (
-        <div className="card">
-          <h2 className="h-filter">House rules</h2>
-          <ExpandableCheckRows options={facets.houseRules} selected={filters.houseRules} onToggle={(v) => toggleIn('houseRules', v)} />
         </div>
       ) : null}
     </div>

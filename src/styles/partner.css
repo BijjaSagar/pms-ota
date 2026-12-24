@@ -1323,3 +1323,12 @@
   .cpw-actions { flex-direction: column-reverse; }
   .cpw-actions .btn { width: 100%; }
 }
+
+/* Public numeric Hotel ID (as in the website links), shown next to the PTR reference */
+.ref-code.ref-code-num {
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}

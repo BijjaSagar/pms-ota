@@ -16,15 +16,21 @@ export const applyPaymentGiftCard = (reference, { code, pin }) =>
 
 /** Remove an applied Gift Card from the booking's payment session. */
 export const removePaymentGiftCard = (reference) =>
-  travellerApi.delete(`/me/payments/bookings/${encodeURIComponent(reference)}/gift-card`);
+  travellerApi.del(`/me/payments/bookings/${encodeURIComponent(reference)}/gift-card`);
 
 /** Generate a 10-minute shareable UPI payment link stored in PostgreSQL. */
 export const createUpiShareLink = (reference) =>
   travellerApi.post(`/me/payments/bookings/${encodeURIComponent(reference)}/upi-link`, {});
 
-/** Complete payment for a pending booking and confirm it on the server. */
-export const completeBookingPayment = (reference, payload) =>
-  travellerApi.post(`/me/payments/bookings/${encodeURIComponent(reference)}/pay`, payload);
+/**
+ * Complete payment for a pending booking and confirm it on the server.
+ * `idempotencyKey`: one per payment attempt, reused when the same attempt is retried
+ * (lost response, double click), so the server never takes a second payment.
+ */
+export const completeBookingPayment = (reference, payload, { idempotencyKey } = {}) =>
+  travellerApi.post(`/me/payments/bookings/${encodeURIComponent(reference)}/pay`, payload, {
+    headers: idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : undefined,
+  });
 
 /** List the signed-in traveller's payment transactions. */
 export const listMyPaymentTransactions = () =>

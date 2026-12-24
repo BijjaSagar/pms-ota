@@ -9,6 +9,7 @@ import {
 import { revealFirstError } from '../../lib/utils/revealError.js';
 import { BANK_ACCOUNT_RE, GSTIN_RE, IFSC_RE, digitsOnly, upperAlnum } from '../../lib/utils/validation.js';
 import { trackDownload, trackEvent, trackFormSubmit } from '../../lib/analytics/monitoringTracker.js';
+import { toUserMessage } from '../../lib/api/userMessage.js';
 
 const LABELS = {
   legalName: 'Legal name', pan: 'PAN', gstin: 'GSTIN', accountHolder: 'Account holder name', bankName: 'Bank name',
@@ -99,7 +100,7 @@ export function PropertyLegalForm({ property, SectionCard, allOtherComplete, onS
     } catch (error) {
       const found = formErrors(error, LABELS);
       setErrors((current) => ({ ...current, ...found }));
-      notify({ kind: 'error', text: error.message });
+      notify({ kind: 'error', text: Object.keys(found).length ? 'Fix the highlighted fields, then save again.' : toUserMessage(error, { fallback: 'Could not save. Please try again.' }) });
       if (Object.keys(found).length) revealFirstError(formRef.current);
     } finally {
       busyRef.current = false;

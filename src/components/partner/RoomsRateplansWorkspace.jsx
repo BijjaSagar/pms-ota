@@ -10,6 +10,7 @@ import {
 } from '../../lib/api/properties.js';
 import { PageHeadAside } from './PageHeadAside.jsx';
 import { trackFormSubmit } from '../../lib/analytics/monitoringTracker.js';
+import { toUserMessage } from '../../lib/api/userMessage.js';
 
 // Only failed saves are sent from here: every successful room / rate-plan change is
 // logged by the backend with its old → new values, so a success row would be a duplicate.
@@ -292,7 +293,7 @@ export default function RoomsRateplansWorkspace({ property, onPropertyChange }) 
       if (detail?.rooms) onPropertyChange?.(detail);
       if (success) setNotice({ kind: 'success', text: success });
     } catch (problem) {
-      setNotice({ kind: 'error', text: problem?.message || 'That did not work. Please try again.' });
+      setNotice({ kind: 'error', text: toUserMessage(problem, { fallback: 'That did not work. Please try again.' }) });
       throw problem;
     } finally {
       setBusy('');
@@ -365,9 +366,14 @@ export default function RoomsRateplansWorkspace({ property, onPropertyChange }) 
     }
   };
 
+  // A drawer / modal covers the page notice, so an error is repeated inside it.
+  const modalNotice = modal && notice?.kind === 'error'
+    ? <div className="rrw-notice error" role="alert">{notice.text}</div>
+    : null;
+
   const toggleRoom = (room) => run(`status-${room.id}`, () => setRoomStatus(propertyId, room.id, room.active === false),
     `${room.roomName} is now ${room.active === false ? 'on sale' : 'off – not shown or sold'}.`)
-    .catch(() => {});
+    .catch(() => { /* run() shows the error in the notice */ });
 
   const openPlan = (room) => {
     setPlanForm(emptyPlanForm());
@@ -411,10 +417,10 @@ export default function RoomsRateplansWorkspace({ property, onPropertyChange }) 
 
   const togglePlan = (room, plan) => run(`plan-${plan.id}`, () => updateRatePlan(propertyId, room.id, plan.id, { active: !plan.active }),
     `${plan.name} is now ${plan.active ? 'off' : 'on sale'}.`)
-    .catch(() => {});
+    .catch(() => { /* run() shows the error in the notice (also inside the open drawer) */ });
 
   const removePlan = (room, plan) => run(`plan-${plan.id}`, () => deleteRatePlan(propertyId, room.id, plan.id), `${plan.name} removed.`)
-    .catch(() => {});
+    .catch(() => { /* run() shows the error in the notice (also inside the open drawer) */ });
 
   const removeRoom = async (room) => {
     try {
@@ -509,6 +515,7 @@ export default function RoomsRateplansWorkspace({ property, onPropertyChange }) 
 
       {modal?.type === 'room' && (
         <ModalShell title={modal.roomId ? 'Edit Room' : 'Create New Room'} subtitle="Room details, beds, occupancy and price. Guests see these when they book." onClose={close} wide>
+          {modalNotice}
           <h4 className="rrw-form-title">Room details</h4>
           <div className="rrw-form-grid">
             <Field label="Display room name" error={errors.roomName} full>
@@ -625,6 +632,7 @@ export default function RoomsRateplansWorkspace({ property, onPropertyChange }) 
 
       {modal?.type === 'amenities' && detailRoom && (
         <ModalShell title="Edit Amenities" subtitle={detailRoom.roomName} onClose={close}>
+          {modalNotice}
           <div className="rrw-amenity-grid is-solo">
             {ROOM_AMENITY_ITEMS.map((item) => (
               <div className="rrw-amenity-row" key={item.id}>
@@ -642,6 +650,7 @@ export default function RoomsRateplansWorkspace({ property, onPropertyChange }) 
 
       {modal?.type === 'plan' && detailRoom && (
         <ModalShell title="Add Rateplan" subtitle={`A new way to sell ${detailRoom.roomName}.`} onClose={close}>
+          {modalNotice}
           <div className="rrw-form-grid">
             <div className="rrw-field is-full">
               <span>Type</span>
@@ -692,6 +701,7 @@ export default function RoomsRateplansWorkspace({ property, onPropertyChange }) 
 
       {modal?.type === 'details' && detailRoom && (
         <DrawerShell title={detailRoom.roomName} subtitle="Every way this room is sold" onClose={close}>
+          {modalNotice}
           <div className="rrw-drawer-summary">
             <div><span>Status</span><strong>{detailRoom.active !== false ? 'On sale' : 'Off'}</strong></div>
             <div><span>Rateplans on sale</span><strong>{(detailRoom.ratePlans ?? []).filter((plan) => plan.active).length}</strong></div>

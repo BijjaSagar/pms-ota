@@ -68,3 +68,26 @@
 .hd-amenity-group ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .hd-amenity-group li { display: flex; align-items: center; gap: 8px; font-size: 14px; }
 .hd-amenity-group .amenity-icon { width: 26px; height: 26px; flex: none; }
+
+/* ---------- loading skeleton (hotel loads on demand) ---------- */
+.hd-skel { display: grid; gap: 14px; padding-top: 24px; padding-bottom: 40px; }
+.hd-skel-line, .hd-skel-box {
+  border-radius: 12px;
+  background: linear-gradient(100deg, #ECEAE3 30%, #F6F5F1 50%, #ECEAE3 70%) 0 0 / 300% 100%;
+  animation: hd-shimmer 1.4s linear infinite;
+}
+.hd-skel-line { height: 14px; width: 70%; }
+.hd-skel-line.is-short { width: 34%; }
+.hd-skel-line.is-title { height: 34px; width: 55%; }
+.hd-skel-gallery { display: grid; gap: 8px; grid-template-columns: 2fr 1fr 1fr; grid-template-rows: repeat(2, minmax(0, 1fr)); aspect-ratio: 16 / 7; }
+.hd-skel-gallery .is-main { grid-row: span 2; }
+.hd-skel-cols { display: grid; gap: 24px; grid-template-columns: minmax(0, 1fr) 340px; }
+.hd-skel-cols > div:first-child { display: grid; gap: 12px; align-content: start; }
+.hd-skel-box.is-card { height: 260px; border-radius: 22px; }
+@keyframes hd-shimmer { to { background-position: -100% 0; } }
+@media (max-width: 720px) {
+  .hd-skel-gallery { grid-template-columns: 1fr; grid-template-rows: none; aspect-ratio: 4 / 3; }
+  .hd-skel-gallery .hd-skel-box:not(.is-main) { display: none; }
+  .hd-skel-cols { grid-template-columns: 1fr; }
+}
+@media (prefers-reduced-motion: reduce) { .hd-skel-line, .hd-skel-box { animation: none; } }

@@ -37,6 +37,7 @@ import {
   resolveActor,
 } from './monitoringUtils.jsx';
 import { useLiveRefresh } from './useLiveRefresh.js';
+import { toUserMessage } from '../../../lib/api/userMessage.js';
 
 const PAGE_SIZE = 40;
 
@@ -121,7 +122,7 @@ export function TimelineView() {
         setState({ items: parsed.items, total: parsed.total, totalPages: parsed.totalPages });
       } catch (err) {
         if (isStale() || err?.name === 'AbortError') return;
-        setError(err?.message || 'Unable to load activity timeline.');
+        setError(toUserMessage(err, { fallback: 'Unable to load activity timeline.' }));
       } finally {
         if (!isStale()) setLoading(false);
       }

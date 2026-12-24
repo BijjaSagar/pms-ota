@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { Download, Info, QrCode, RefreshCw } from 'lucide-react';
-import { currentPropertyId } from './paths.js';
+import { currentPropertyId, routePropertyId } from './paths.js';
 import { RatingsOverview } from './RatingsOverview.jsx';
 import { ReviewsManagement } from './ReviewsManagement.jsx';
 import { QrCodeModal, RatingsInfoModal, ReplyModal } from './RatingsReviewsModals.jsx';
@@ -21,6 +21,7 @@ import { downloadReviewsPdf } from '../../lib/utils/reviewsPdf.js';
 import { getReviewQrDataUrl } from '../../lib/utils/reviewQr.js';
 import '../../styles/partner-properties.css';
 import '../../styles/partner-reviews.css';
+import { toUserMessage } from '../../lib/api/userMessage.js';
 
 const PAGE_SIZE = 5;
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -76,7 +77,8 @@ function matchesFilters(review, query, filters, selectedKeywords) {
 }
 
 export function PropertyRatingsReviews({ property }) {
-  const { propertyId } = useParams();
+  const { propertyId: routeParam } = useParams();
+  const propertyId = routePropertyId(routeParam);
   const id = property?.id || currentPropertyId(propertyId);
 
   const [data, setData] = useState(null);
@@ -110,7 +112,7 @@ export function PropertyRatingsReviews({ property }) {
       setData(payload);
     } catch (problem) {
       if (stale()) return;
-      setLoadError(problem?.message || 'Could not load ratings and reviews.');
+      setLoadError(toUserMessage(problem, { fallback: 'Could not load ratings and reviews.' }));
     } finally {
       if (!stale()) setLoading(false);
     }
@@ -200,7 +202,7 @@ export function PropertyRatingsReviews({ property }) {
       setReplyReview(null);
       await load();
     } catch (problem) {
-      setReplyError(problem?.message || 'Could not save reply.');
+      setReplyError(toUserMessage(problem, { fallback: 'Could not save reply.' }));
     } finally {
       setReplyBusy(false);
     }
@@ -214,7 +216,7 @@ export function PropertyRatingsReviews({ property }) {
       setReplyReview(null);
       await load();
     } catch (problem) {
-      setReplyError(problem?.message || 'Could not remove reply.');
+      setReplyError(toUserMessage(problem, { fallback: 'Could not remove reply.' }));
     } finally {
       setReplyBusy(false);
     }

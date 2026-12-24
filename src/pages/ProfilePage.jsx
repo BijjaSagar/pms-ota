@@ -17,6 +17,7 @@ import {
 import { useAuth } from '../lib/context/useAuth.js';
 import { monitoringTracker, trackEvent, trackFormSubmit } from '../lib/analytics/monitoringTracker.js';
 import '../styles/account.css';
+import { toUserMessage } from '../lib/api/userMessage.js';
 
 function initials(profile) {
   const first = profile.firstName || profile.email || 'T';
@@ -73,7 +74,7 @@ export default function ProfilePage() {
       showPhoto(p.photoPath);
     } catch (err) {
       if (requestId !== profileRequestRef.current || !mountedRef.current) return;
-      setLoadError(err.message || 'Could not load your profile.');
+      setLoadError(toUserMessage(err, { fallback: 'Could not load your profile.' }));
     }
   }, [showPhoto]);
   // Behind the sign-in gate (signed out) this page is only a blurred preview: don't call the API then.
@@ -81,11 +82,11 @@ export default function ProfilePage() {
 
   const loadTravellers = useCallback(async () => {
     setTravellersError('');
-    try { setTravellers(await listCoTravellers()); } catch (err) { setTravellersError(err.message); setTravellers((t) => t ?? []); }
+    try { setTravellers(await listCoTravellers()); } catch (err) { setTravellersError(toUserMessage(err, { fallback: 'Could not load co-travellers.' })); setTravellers((t) => t ?? []); }
   }, []);
   const loadDevices = useCallback(async () => {
     setDevicesError('');
-    try { setDevices(await listDevices()); } catch (err) { setDevicesError(err.message); setDevices((d) => d ?? []); }
+    try { setDevices(await listDevices()); } catch (err) { setDevicesError(toUserMessage(err, { fallback: 'Could not load your devices.' })); setDevices((d) => d ?? []); }
   }, []);
   // Load a tab's data when it opens (devices every time: they change as people sign in elsewhere).
   useEffect(() => {

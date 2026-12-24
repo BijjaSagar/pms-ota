@@ -3,6 +3,9 @@
 import { publicApi } from './client.js';
 import { adminApi } from './adminClient.js';
 
+// Step 1: email + password. Normally answers with a 2FA challenge
+// ({ twoFactorRequired, challengeId, destination, expiresInSeconds, resendAfterSeconds });
+// only automated test backends answer with a session straight away.
 export async function adminLogin({ email, password }) {
   const data = await publicApi.post('/admin/auth/login', {
     email: String(email ?? '').trim().toLowerCase(),
@@ -12,6 +15,24 @@ export async function adminLogin({ email, password }) {
     adminApi.set(data);
   }
   return data;
+}
+
+// Step 2: the 6-digit code emailed to the admin. Sets the refresh cookie and returns the session.
+export async function adminVerifyLogin({ challengeId, code }) {
+  const data = await publicApi.post('/admin/auth/login/verify', {
+    challengeId: String(challengeId ?? ''),
+    code: String(code ?? '').replace(/\D/g, ''),
+  }, { guest: false });
+  if (data?.accessToken) {
+    adminApi.set(data);
+  }
+  return data;
+}
+
+export function adminResendLoginCode({ challengeId }) {
+  return publicApi.post('/admin/auth/login/resend', {
+    challengeId: String(challengeId ?? ''),
+  }, { guest: false });
 }
 
 export function adminRefresh() {

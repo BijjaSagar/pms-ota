@@ -17,6 +17,7 @@ import {
 } from './monitoringUtils.jsx';
 import { ActorTabs, DEFAULT_ACTOR_TAB, VisitorFilter, useActorTabCounts } from './ActorTabs.jsx';
 import { useLiveRefresh } from './useLiveRefresh.js';
+import { toUserMessage } from '../../../lib/api/userMessage.js';
 
 const PAGE_SIZE = 25;
 
@@ -61,7 +62,7 @@ export function LoginHistoryView({ onOpenTimeline }) {
         });
       } catch (err) {
         if (isStale() || err?.name === 'AbortError') return;
-        setError(err?.message || 'Unable to load login history.');
+        setError(toUserMessage(err, { fallback: 'Unable to load login history.' }));
       } finally {
         if (!isStale()) setLoading(false);
       }

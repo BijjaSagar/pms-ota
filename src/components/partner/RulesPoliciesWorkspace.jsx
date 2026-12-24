@@ -15,6 +15,7 @@ import RulesPostBookingTab from './RulesPostBookingTab.jsx';
 import RulesFaqPanel from './RulesFaqPanel.jsx';
 import '../../styles/partner-rules-policies.css';
 import { PageHeadAside } from './PageHeadAside.jsx';
+import { toUserMessage } from '../../lib/api/userMessage.js';
 
 // Rules & Policies, saved on the server. Every save answers with the whole
 // Rules view, which replaces what is shown.
@@ -54,7 +55,7 @@ export default function RulesPoliciesWorkspace({ property }) {
       const [, next] = await Promise.all([loadMasters(), getRules(propertyId)]);
       accept(next);
     } catch (problem) {
-      setLoadError(problem?.message || 'Rules & Policies could not be loaded.');
+      setLoadError(toUserMessage(problem, { fallback: 'Rules & Policies could not be loaded.' }));
     }
   }, [propertyId, accept]);
   useEffect(() => { load(); }, [load]);
@@ -88,7 +89,7 @@ export default function RulesPoliciesWorkspace({ property }) {
     } catch (problem) {
       const fields = fieldErrors(problem);
       if (Object.keys(fields).length) return { ok: false, fields };
-      show({ type: 'error', message: problem?.message || 'That did not save. Please try again.' });
+      show({ type: 'error', message: toUserMessage(problem, { fallback: 'That did not save. Please try again.' }) });
       return { ok: false };
     } finally {
       setBusy(false);

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Clock3, Info, Undo2, XCircle } from 'lucide-react';
 import '../../styles/partner-pending-changes.css';
+import { toUserMessage } from '../../lib/api/userMessage.js';
 
 /** The core fields of each section, as the API names them (proposed / previous keys). */
 export const CHANGE_FIELD_LABELS = {
@@ -79,7 +80,7 @@ export function PendingChangesBanner({ sections, pendingChanges, requests, forma
       await onWithdraw(change);
       setConfirming('');
     } catch (problem) {
-      setError(problem?.message || 'Could not withdraw the change. Please try again.');
+      setError(toUserMessage(problem, { fallback: 'Could not withdraw the change. Please try again.' }));
     } finally {
       setBusy('');
     }

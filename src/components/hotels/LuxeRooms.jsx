@@ -13,6 +13,7 @@ import {
 import { AmenityIcon } from './AmenityIcon.jsx';
 import { formatCurrency } from '../../lib/utils/pricing.js';
 import { MEAL_LABELS } from '../../lib/utils/ratePlans.js';
+import { SIZES, photoProps } from '../../lib/utils/photoSrc.js';
 
 export const plansOf = (room) => (room.ratePlans?.length
   ? room.ratePlans
@@ -59,7 +60,7 @@ function Shelf({ rooms, chosenId, guests, onPick }) {
           return (
             <button key={room.id} type="button" role="radio" aria-checked={on} data-track-action="SELECT_ROOM" data-track-module="BOOKING" data-track-label={room.name} data-track-record-type="ROOM_TYPE" data-track-record-id={room.id} className={`cs-card ${on ? 'is-on' : ''}`} onClick={() => onPick(room)}>
               <span className="cs-card-photo">
-                {photo ? <img src={photo} alt="" loading="lazy" decoding="async" /> : <i>{room.name}</i>}
+                {photo ? <img alt="" {...photoProps(photo, { sizes: SIZES.thumb, width: undefined, height: undefined })} /> : <i>{room.name}</i>}
                 <span className="cs-card-no">{String(i + 1).padStart(2, '0')}</span>
                 {on ? <span className="cs-card-tick"><Check size={14} aria-hidden="true" /></span> : null}
                 {fromPrice(room) === cheapest && rooms.length > 1 ? <span className="cs-card-flag">Best price</span> : null}
@@ -218,7 +219,7 @@ function Composer({ room, code, nights, cancellation, closedForBookings, onPlan,
         <div className="cs-room-photos">
           {photos.slice(0, 3).map((src, i) => (
             <button key={src} type="button" className={i === 0 ? 'is-main' : ''} onClick={() => onOpenPhoto(src)} aria-label={`Open photo ${i + 1} of ${room.name}`}>
-              <img src={src} alt="" loading="lazy" />
+              <img alt="" {...photoProps(src, { sizes: SIZES.tile, width: undefined, height: undefined })} />
             </button>
           ))}
           {photos.length ? <span className="cs-room-count"><Images size={12} aria-hidden="true" />{photos.length}</span> : null}
@@ -296,7 +297,7 @@ function RoomDrawer({ room, onClose, onOpenPhoto }) {
         <div className="cs-drawer-body">
           <div className="cs-drawer-photos">
             {photos.map((src, i) => (
-              <button key={src} type="button" onClick={() => onOpenPhoto(src)} aria-label={`Open photo ${i + 1}`}><img src={src} alt="" loading="lazy" /></button>
+              <button key={src} type="button" onClick={() => onOpenPhoto(src)} aria-label={`Open photo ${i + 1}`}><img alt="" {...photoProps(src, { sizes: SIZES.thumb, width: undefined, height: undefined })} /></button>
             ))}
           </div>
           <dl className="cs-facts is-grid">

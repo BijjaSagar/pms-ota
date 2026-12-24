@@ -19,6 +19,7 @@ import { nameOf } from '../lib/utils/propertySummary.js';
 import '../styles/partner.css';
 import { trackEvent } from '../lib/analytics/monitoringTracker.js';
 import '../styles/partner-properties.css';
+import { toUserMessage } from '../lib/api/userMessage.js';
 
 const ACTIVE = 'active';
 
@@ -97,6 +98,11 @@ function PropertyCard({ property: p, deleting, onDelete }) {
       <div className="pv-card-foot">
         <span><CalendarDays size={13} aria-hidden="true" />{dateOf(p.submittedAt ?? p.createdAt)}</span>
         <span className="ref-code">{p.reference}</span>
+        {p.hotelCode && (
+          <span className="ref-code ref-code-num" title="Hotel ID shown in the TriponX website links">
+            Hotel ID {p.hotelCode}
+          </span>
+        )}
       </div>
     </li>
   );
@@ -118,7 +124,7 @@ function Properties() {
       const found = await listProperties(account);
       if (request === latest.current) setItems(found);
     } catch (problem) {
-      if (request === latest.current) setError(problem.message);
+      if (request === latest.current) setError(toUserMessage(problem, { fallback: 'Could not load your properties.' }));
     }
   }, [account]);
   useEffect(() => {
@@ -143,7 +149,7 @@ function Properties() {
       trackEvent({ actionName: 'PROPERTY_DRAFT_DELETED', moduleName: 'PARTNER_HUB', recordType: 'PROPERTY', recordId: property.id });
       setItems((current) => current.filter((p) => p.id !== property.id));
     } catch (problem) {
-      setError(problem.message);
+      setError(toUserMessage(problem, { fallback: 'Could not delete this draft. Please try again.' }));
     } finally {
       setDeleting('');
     }

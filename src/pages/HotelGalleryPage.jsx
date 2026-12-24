@@ -4,16 +4,26 @@ import { hotelDetailsUrl } from '../lib/utils/hotelUrls.js';
 import { ArrowLeft } from '../components/Icons.jsx';
 import { Gallery } from '../components/hotels/Gallery.jsx';
 import { AuthLoading } from '../components/auth/RequireAuth.jsx';
-import { useCatalogue } from '../lib/context/useCatalogue.js';
+import { useHotel } from '../lib/context/useHotel.js';
 import NotFoundPage from './NotFoundPage.jsx';
 import '../styles/hotel-details.css';
 
 export default function HotelGalleryPage() {
   const { slug } = useParams();
-  // Approved partner properties (from the API).
-  const { getHotelBySlug, ready } = useCatalogue();
-  const hotel = slug ? getHotelBySlug(slug) : undefined;
-  if (!hotel && !ready) return <AuthLoading label="Loading photos…" />;
+  // This hotel only, loaded on demand by slug or public hotel code.
+  const { hotel, loading, error, notFound, retry } = useHotel(slug);
+  if (!hotel && loading) return <AuthLoading label="Loading photos…" />;
+  if (!hotel && error && !notFound) {
+    return (
+      <div className="container stay-wrap">
+        <div className="card empty-state" role="alert">
+          <p className="h-card">We couldn’t load these photos</p>
+          <p className="muted-sm mb-16">{error}</p>
+          <button type="button" className="btn btn-primary btn-sm" onClick={retry}>Try again</button>
+        </div>
+      </div>
+    );
+  }
   if (!hotel) return <NotFoundPage />;
 
   return (

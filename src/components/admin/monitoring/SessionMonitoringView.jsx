@@ -24,6 +24,7 @@ import {
 } from './monitoringUtils.jsx';
 import { ActorTabs, DEFAULT_ACTOR_TAB, useActorTabCounts } from './ActorTabs.jsx';
 import { useLiveRefresh } from './useLiveRefresh.js';
+import { toUserMessage } from '../../../lib/api/userMessage.js';
 
 const PAGE_SIZE = 25;
 
@@ -71,7 +72,7 @@ export function SessionMonitoringView({ onOpenTimeline }) {
         setState({ items: parsed.items, total: parsed.total, totalPages: parsed.totalPages });
       } catch (err) {
         if (isStale() || err?.name === 'AbortError') return;
-        setError(err?.message || 'Unable to load sessions.');
+        setError(toUserMessage(err, { fallback: 'Unable to load sessions.' }));
       } finally {
         if (!isStale()) setLoading(false);
       }
@@ -162,7 +163,7 @@ export function SessionMonitoringView({ onOpenTimeline }) {
       setRevokeReason('');
       load();
     } catch (err) {
-      setRevokeError(err?.message || 'Unable to revoke session right now.');
+      setRevokeError(toUserMessage(err, { fallback: 'Unable to revoke session right now.' }));
     } finally {
       setRevoking(false);
     }

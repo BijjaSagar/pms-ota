@@ -56,6 +56,7 @@ import {
 import '../../styles/partner-financial-bank-details.css';
 import { PageHeadAside } from './PageHeadAside.jsx';
 import { trackDownload } from '../../lib/analytics/monitoringTracker.js';
+import { toUserMessage } from '../../lib/api/userMessage.js';
 
 const PHASE_INDEX = Object.fromEntries(FINANCIAL_PHASES.map((item, index) => [item.id, index]));
 const SAVE = { payout: saveFinancePayout, tax: saveFinanceTax, compliance: saveFinanceCompliance };
@@ -273,7 +274,7 @@ export default function FinancialBankDetailsWorkspace({ property, onPropertyChan
         setForm(formFromView(next));
         setSavedForm(formFromView(next));
       })
-      .catch((problem) => { if (active) setDetailError(problem?.message || 'Saved details could not be loaded.'); })
+      .catch((problem) => { if (active) setDetailError(toUserMessage(problem, { fallback: 'Saved details could not be loaded.' })); })
       .finally(() => { if (active) setDetailLoading(false); });
     return () => { active = false; };
   }, [property.id, loadKey]);
@@ -332,7 +333,7 @@ export default function FinancialBankDetailsWorkspace({ property, onPropertyChan
       setStatus({ type: 'success', message: sent.message || 'We sent you a code.' });
       refreshActivity();
     } catch (problem) {
-      setStatus({ type: 'error', message: problem?.message || 'Could not send the code. Please try again.' });
+      setStatus({ type: 'error', message: toUserMessage(problem, { fallback: 'Could not send the code. Please try again.', context: 'auth' }) });
     } finally {
       setSaving(false);
     }
@@ -372,7 +373,7 @@ export default function FinancialBankDetailsWorkspace({ property, onPropertyChan
         refreshActivity();
       } else {
         if (Object.keys(foundErrors).length) setErrors(foundErrors);
-        setStatus({ type: 'error', message: problem?.message || 'Could not save these details. Please try again.' });
+        setStatus({ type: 'error', message: toUserMessage(problem, { fallback: 'Could not save these details. Please try again.' }) });
       }
     } finally {
       setSaving(false);
@@ -416,7 +417,7 @@ export default function FinancialBankDetailsWorkspace({ property, onPropertyChan
       const foundErrors = formErrors(problem, FIELD_LABELS);
       const first = Object.keys(foundErrors).find((key) => key in PHASE_INDEX);
       if (first) goToPhase(PHASE_INDEX[first], false);
-      setStatus({ type: 'error', message: problem?.message || 'Could not confirm these details.' });
+      setStatus({ type: 'error', message: toUserMessage(problem, { fallback: 'Could not confirm these details.' }) });
     } finally {
       setSaving(false);
     }
@@ -440,7 +441,7 @@ export default function FinancialBankDetailsWorkspace({ property, onPropertyChan
         ? { type: 'error', message: next.payout.verification.failureReason || 'The bank account could not be verified.' }
         : { type: 'success', message: result === 'VERIFIED' ? 'Bank account verified.' : 'Bank account sent for verification.' });
     } catch (problem) {
-      setStatus({ type: 'error', message: problem?.message || 'Could not verify the bank account.' });
+      setStatus({ type: 'error', message: toUserMessage(problem, { fallback: 'Could not verify the bank account.' }) });
     } finally {
       setVerifying(false);
     }
@@ -473,7 +474,7 @@ export default function FinancialBankDetailsWorkspace({ property, onPropertyChan
       const detail = await uploadDocument(property.id, type, file);
       await afterDocumentChange(detail, 'Document uploaded privately.');
     } catch (problem) {
-      setStatus({ type: 'error', message: problem?.message || 'Could not upload the document.' });
+      setStatus({ type: 'error', message: toUserMessage(problem, { fallback: 'Could not upload the document.' }) });
     } finally {
       setBusyDocument('');
     }
@@ -486,7 +487,7 @@ export default function FinancialBankDetailsWorkspace({ property, onPropertyChan
       const detail = await deleteDocument(property.id, type);
       await afterDocumentChange(detail, 'Document removed.');
     } catch (problem) {
-      setStatus({ type: 'error', message: problem?.message || 'Could not remove the document.' });
+      setStatus({ type: 'error', message: toUserMessage(problem, { fallback: 'Could not remove the document.' }) });
     } finally {
       setBusyDocument('');
     }

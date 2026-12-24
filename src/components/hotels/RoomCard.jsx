@@ -3,6 +3,7 @@
 import { CheckIcon } from '../Icons.jsx';
 import { formatCurrency } from '../../lib/utils/pricing.js';
 import '../../styles/hotel-details.css';
+import { SIZES, photoProps } from '../../lib/utils/photoSrc.js';
 
 export function RoomCard({ room, nights, selected, onSelect }) {
   const total = room.pricePerNight * nights;
@@ -11,7 +12,7 @@ export function RoomCard({ room, nights, selected, onSelect }) {
   return (
     <div className={`room-card ${selected ? 'is-active' : ''}`}>
       <div className="room-thumb photo has-img">
-        <img className="photo-img" src={room.image} alt={room.name} loading="lazy" decoding="async" />
+        <img className="photo-img" alt={room.name} {...photoProps(room.image, { sizes: SIZES.thumb })} />
       </div>
       <div className="room-body">
         <h3 className="h-room">{room.name}</h3>

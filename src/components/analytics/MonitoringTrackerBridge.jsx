@@ -4,7 +4,7 @@
 import { useEffect, useRef } from 'react';
 import { useLocation } from 'react-router-dom';
 import { monitoringTracker } from '../../lib/analytics/monitoringTracker.js';
-import { getAdminAccessToken } from '../../lib/api/adminClient.js';
+import { readAdminToken } from '../../lib/api/adminTokenSlot.js';
 
 export function MonitoringTrackerBridge({ tokenProvider, enabled = true, heartbeatIntervalMs }) {
   const { pathname, search } = useLocation();
@@ -20,7 +20,7 @@ export function MonitoringTrackerBridge({ tokenProvider, enabled = true, heartbe
         const provided = providerRef.current?.();
         if (provided) return provided;
         if (typeof window !== 'undefined' && window.location.pathname.startsWith('/admin')) {
-          return getAdminAccessToken();
+          return readAdminToken();
         }
         return null;
       },

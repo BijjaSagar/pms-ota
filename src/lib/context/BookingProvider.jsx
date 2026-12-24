@@ -8,9 +8,18 @@ import {
 } from "./booking-context";
 import { TRAVELLER_SIGNED_OUT } from "./auth-events.js";
 import { useAuth } from "./useAuth.js";
-const STORAGE_KEY = "triponx.booking.v1";
+// Booking state (search, chosen hotel/room, guest details, checkout options, confirmation) lives in
+// memory only. Guest details are personal data and must not sit in browser storage. A page refresh is
+// still fine: the review page rebuilds hotel, room, dates and guests from its MMT-style URL, payment
+// pages load the booking by reference from the server, and confirmations come from "My trips".
+const LEGACY_STORAGE_KEY = "triponx.booking.v1";
 function createInitialState() {
-  const fallback = {
+  // Clean up the copy older versions kept in sessionStorage.
+  try {
+    if (typeof window !== "undefined") window.sessionStorage.removeItem(LEGACY_STORAGE_KEY);
+  } catch {
+  }
+  return {
     search: defaultSearch(),
     selectedHotel: null,
     selectedRoom: null,
@@ -20,31 +29,6 @@ function createInitialState() {
     // The traveller account these guest details belong to: they are dropped when another account signs in.
     ownerId: null
   };
-  if (typeof window === "undefined") return fallback;
-  try {
-    const raw = window.sessionStorage.getItem(STORAGE_KEY);
-    if (!raw) return fallback;
-    const parsed = JSON.parse(raw);
-    return {
-      search: sanitizeSearch(parsed.search ?? {}, fallback.search),
-      selectedHotel: parsed.selectedHotel ?? null,
-      selectedRoom: parsed.selectedRoom ?? null,
-      guest: {
-        ...emptyGuest,
-        ...parsed.guest ?? {},
-        additionalGuests: parsed.guest?.additionalGuests ?? []
-      },
-      checkout: {
-        ...emptyCheckout,
-        ...parsed.checkout ?? {},
-        addons: parsed.checkout?.addons ?? []
-      },
-      confirmation: parsed.confirmation ?? null,
-      ownerId: typeof parsed.ownerId === "string" ? parsed.ownerId : null
-    };
-  } catch {
-    return fallback;
-  }
 }
 function BookingProvider({ children }) {
   const [state, setState] = useState(createInitialState);
@@ -62,12 +46,6 @@ function BookingProvider({ children }) {
       return { ...current, ownerId: travellerId };
     });
   }, [travellerId]);
-  useEffect(() => {
-    try {
-      window.sessionStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-    } catch {
-    }
-  }, [state]);
   const updateSearch = useCallback((patch) => {
     setState((current) => ({ ...current, search: { ...current.search, ...patch } }));
   }, []);

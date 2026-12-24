@@ -18,6 +18,7 @@ import { CURRENT_PROPERTY, PARTNER_PATHS, currentPropertyId, rememberProperty } 
 import { trackFormSubmit } from '../../lib/analytics/monitoringTracker.js';
 import '../../styles/partner-reports.css';
 import '../../styles/partner.css';
+import { toUserMessage } from '../../lib/api/userMessage.js';
 
 const CATEGORY_ICONS = {
   inventory: BedDouble,
@@ -85,7 +86,7 @@ export function Reports() {
     let active = true;
     listProperties(account)
       .then((found) => { if (active) { setProperties(found ?? []); setPropertiesError(''); } })
-      .catch((problem) => { if (active) setPropertiesError(problem?.message || 'Could not load your properties.'); });
+      .catch((problem) => { if (active) setPropertiesError(toUserMessage(problem, { fallback: 'Could not load your properties.' })); });
     return () => { active = false; };
   }, [account]);
 
@@ -163,7 +164,7 @@ export function Reports() {
       if (fields.from || fields.to) {
         setErrors({ startDate: fields.from ? `Start date ${fields.from}.` : undefined, endDate: fields.to ? `End date ${fields.to}.` : undefined });
       }
-      setLoadError(problem?.message || 'Could not generate the report. Please try again.');
+      setLoadError(toUserMessage(problem, { fallback: 'Could not generate the report. Please try again.' }));
     } finally {
       if (!stale()) setLoading(false);
     }

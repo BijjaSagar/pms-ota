@@ -73,18 +73,34 @@ export const partnerApi = createSession({
 // Restore a sign-in after a page load from the refresh cookie (no cookie -> signed out, quietly).
 let travellerRestore = null;
 let partnerRestore = null;
+// A failure that says nothing about the session (offline, timeout, rate limit, server restarting):
+// retry a few times, and never treat it as "signed out".
+const TRANSIENT = Symbol('transient');
+const isTransient = (error) => !error?.status || error.status === 429 || error.status >= 500;
+const pause = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
+async function withRetry(fn) {
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      return await fn();
+    } catch (error) {
+      if (!isTransient(error) || attempt >= 2) throw error;
+      await pause(800 * 2 ** attempt);
+    }
+  }
+}
+// Resolves to the user, null (no session: really signed out), or TRANSIENT (unknown right now).
 const restoreTraveller = () => {
-  travellerRestore ??= travellerApi.refresh()
-    .then(() => travellerApi.get('/auth/me'))
+  travellerRestore ??= withRetry(() => travellerApi.refresh())
+    .then(() => withRetry(() => travellerApi.get('/auth/me')))
     .then(travellerFromApi)
-    .catch(() => null)
+    .catch((error) => (isTransient(error) ? TRANSIENT : null))
     .finally(() => { setTimeout(() => { travellerRestore = null; }, 0); });
   return travellerRestore;
 };
 const restorePartner = () => {
-  partnerRestore ??= partnerApi.refresh()
+  partnerRestore ??= withRetry(() => partnerApi.refresh())
     .then((data) => partnerFromApi(data?.partner))
-    .catch(() => null)
+    .catch((error) => (isTransient(error) ? TRANSIENT : null))
     .finally(() => { setTimeout(() => { partnerRestore = null; }, 0); });
   return partnerRestore;
 };
@@ -120,6 +136,16 @@ function AuthProvider({ children }) {
     if (restoring.current[which]) return;
     restoring.current[which] = true;
     const found = await (which === 'partner' ? restorePartner() : restoreTraveller());
+    if (found === TRANSIENT) {
+      // Couldn't tell (offline / API restarting): show the signed-out view for now but keep everything,
+      // and try again when the connection is back or in a few seconds.
+      setReady((r) => ({ ...r, [which]: true }));
+      restoring.current[which] = false;
+      const again = () => { window.removeEventListener('online', again); restore(which); };
+      window.addEventListener('online', again);
+      setTimeout(again, 10_000);
+      return;
+    }
     if (which === 'partner') setPartnerUser(found);
     else {
       setGuestUser(found);

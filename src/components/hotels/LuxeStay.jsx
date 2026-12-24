@@ -20,6 +20,7 @@ import { formatPolicyTime, todayISO } from '../../lib/utils/date.js';
 import { hotelDetailsUrl } from '../../lib/utils/hotelUrls.js';
 import { MEAL_LABELS, roomAtPlan } from '../../lib/utils/ratePlans.js';
 import '../../styles/stay-luxe.css';
+import { SIZES, photoProps } from '../../lib/utils/photoSrc.js';
 
 const SECTIONS = [
   ['overview', 'Overview'], ['rooms', 'Rooms'], ['amenities', 'Amenities'], ['location', 'Location'], ['policies', 'Policies'], ['reviews', 'Reviews'],
@@ -309,7 +310,7 @@ export function LuxeStay({
             {photos.slice(0, 5).map((src, i) => (
               <button key={src} type="button" className={`ls-tile ${i === 0 ? 'is-main' : ''}`}
                 onClick={() => setGallery({ index: i })} aria-label={`Open photo ${i + 1} of ${photos.length}`}>
-                <img src={src} alt="" loading={i === 0 ? 'eager' : 'lazy'} decoding="async" />
+                <img alt="" {...photoProps(src, { priority: i === 0, sizes: i === 0 ? SIZES.hero : SIZES.tile, base: i === 0 ? 960 : 640 })} />
               </button>
             ))}
             {!photos.length ? <div className="ls-tile is-main ls-nophoto">{hotel.name}</div> : null}
@@ -465,7 +466,7 @@ export function LuxeStay({
               <div className="ls-similar">
                 {similar.map((h) => (
                   <Link key={h.id} to={hotelDetailsUrl(h, search)} className="ls-sim" data-track-action="VIEW_SIMILAR_HOTEL" data-track-module="HOTELS" data-track-label={h.name} data-track-record-type="PROPERTY" data-track-record-id={h.id}>
-                    <span className="ls-sim-photo">{h.images?.[0] ? <img src={h.images[0]} alt="" loading="lazy" /> : null}</span>
+                    <span className="ls-sim-photo">{(h.image ?? h.images?.[0]) ? <img alt="" {...photoProps(h.image ?? h.images[0], { sizes: SIZES.thumb, width: 320, height: 200 })} /> : null}</span>
                     <span className="ls-sim-body">
                       <strong>{h.name}</strong>
                       <small>{h.propertyType}{h.stars ? ` · ${h.stars}★` : ''}</small>

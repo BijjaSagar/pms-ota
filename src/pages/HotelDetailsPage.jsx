@@ -15,11 +15,12 @@ import { useAuth } from '../lib/context/useAuth.js';
 import { useBooking } from '../lib/context/useBooking.js';
 import { useWishlist } from '../lib/context/useWishlist.js';
 import { useCatalogue } from '../lib/context/useCatalogue.js';
+import { useHotel } from '../lib/context/useHotel.js';
+import { searchHotels } from '../lib/api/catalogue.js';
 import { recordHotelVisit } from '../lib/api/analytics.js';
 import { getHotelReviews } from '../lib/api/reviews.js';
-import { AuthLoading } from '../components/auth/RequireAuth.jsx';
 import { formatDate, formatPolicyTime, nightsBetween, sanitizeSearch } from '../lib/utils/date.js';
-import { buildHotelDetailsParams, hotelDetailsUrl, hotelListingUrl, hotelReviewUrl, readSearchFromUrlParams } from '../lib/utils/hotelUrls.js';
+import { buildHotelDetailsParams, hotelListingUrl, hotelReviewUrl, readSearchFromUrlParams, toMmtQuery } from '../lib/utils/hotelUrls.js';
 import { isValidCurrency, useLocale } from '../lib/utils/locale.js';
 import { calculatePrice, formatCurrency, TAX_RATE } from '../lib/utils/pricing.js';
 import { PortalModal } from '../components/profile/PortalModal.jsx';
@@ -42,9 +43,10 @@ export default function HotelDetailsPage() {
   const { search, selectedHotel, selectedRoom, selectRoom, updateSearch } = useBooking();
   const [design, setDesign] = useDesign();
   const { isSaved, toggleWishlist } = useWishlist();
-  // Approved partner properties (from the API).
-  const { getHotelBySlug, ready, hotels } = useCatalogue();
-  const hotel = slug ? getHotelBySlug(slug) : undefined;
+  // This hotel only, loaded on demand by public hotel code or slug.
+  const { hotel, loading: hotelLoading, error: hotelError, notFound, retry } = useHotel(slug);
+  const { store } = useCatalogue();
+  const similar = useSimilarStays(design === 'luxe' ? hotel : null, search, store);
   const [shared, setShared] = useState(false);
   const [allAmenities, setAllAmenities] = useState(false);
   const closeAmenities = useCallback(() => setAllAmenities(false), []);
@@ -98,7 +100,8 @@ export default function HotelDetailsPage() {
       rank: searchParams.get('rank') ?? undefined,
     });
     if (desired.toString() !== searchParams.toString()) {
-      setSearchParams(desired, { replace: true });
+      // MMT-style query (sorted keys, literal "~", %20); setSearchParams would re-encode it.
+      navigate({ search: `?${toMmtQuery(desired)}` }, { replace: true });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hotel?.slug, search.checkIn, search.checkOut, search.rooms, search.adults, search.kids, search.destination, locale.currency]);
@@ -134,8 +137,19 @@ export default function HotelDetailsPage() {
     }).catch(() => {});
   }, [hotel?.isPartnerProperty, hotel?.slug, search.checkIn, search.checkOut, search.adults, search.kids]);
 
-  // An approved property may still be loading from the API.
-  if (!hotel && !ready) return <AuthLoading label="Loading stay…" />;
+  // The property may still be loading from the API.
+  if (!hotel && hotelLoading) return <StaySkeleton />;
+  if (!hotel && hotelError && !notFound) {
+    return (
+      <div className="container stay-wrap">
+        <div className="card empty-state" role="alert">
+          <p className="h-card">We couldn’t load this stay</p>
+          <p className="muted-sm mb-16">{hotelError}</p>
+          <button type="button" className="btn btn-primary btn-sm" data-track-action="RETRY_LOAD_STAY" data-track-module="HOTELS" onClick={retry}>Try again</button>
+        </div>
+      </div>
+    );
+  }
   if (!hotel || hotel.rooms.length === 0) return <NotFoundPage />;
 
   const isCurrentHotel = selectedHotel?.id === hotel.id;
@@ -220,22 +234,11 @@ export default function HotelDetailsPage() {
       destination: sameProperty ? (search.destination || hotel.location?.city || '') : dest,
     });
     if (sameProperty) return;
-    const directHotel = hotels.find((h) => {
-      const label = `${h.name}${h.location?.city ? `, ${h.location.city}` : ''}`.toLowerCase();
-      return label === norm || h.name.toLowerCase() === norm;
-    });
-    if (directHotel) {
-      navigate(hotelDetailsUrl(directHotel, next));
-      return;
-    }
+    // Picking a hotel suggestion goes straight to that hotel (SearchBar); typed text opens the listing.
     navigate(hotelListingUrl({ ...next, destination: dest }));
   };
 
   if (design === 'luxe') {
-    // Up to three other stays in the same city.
-    const similar = hotels
-      .filter((h) => h.id !== hotel.id && h.location?.city === hotel.location?.city && h.rooms?.length)
-      .slice(0, 3);
     return (
       <LuxeStay
         hotel={hotel} search={search} updateSearch={updateSearch}
@@ -439,6 +442,50 @@ export default function HotelDetailsPage() {
             </div>
           </div>
         </aside>
+      </div>
+    </div>
+  );
+}
+
+/** Up to three other stays in the same city (one small search, only for the Luxe design). */
+function useSimilarStays(hotel, search, store) {
+  const [similar, setSimilar] = useState([]);
+  const city = hotel?.location?.city ?? '';
+  const id = hotel?.id;
+  useEffect(() => {
+    if (!city || !id) { setSimilar([]); return undefined; }
+    const controller = new AbortController();
+    searchHotels({
+      searchText: city, checkIn: search.checkIn, checkOut: search.checkOut,
+      rooms: search.rooms, adults: search.adults, kids: search.kids, sort: 'popularity', limit: 4,
+    }, { signal: controller.signal })
+      .then((data) => {
+        store.rememberCards(data.items);
+        setSimilar(data.items.filter((h) => h.id !== id && !h.soldOut && h.location?.city === city).slice(0, 3));
+      })
+      .catch(() => { if (!controller.signal.aborted) setSimilar([]); });
+    return () => controller.abort();
+  }, [city, id, search.checkIn, search.checkOut, search.rooms, search.adults, search.kids, store]);
+  return similar;
+}
+
+/** Placeholder while the hotel loads: same blocks as the page, no layout jump when it arrives. */
+function StaySkeleton() {
+  return (
+    <div className="container stay-wrap hd-skel" role="status" aria-live="polite" aria-busy="true">
+      <span className="sr-only">Loading stay…</span>
+      <div className="hd-skel-line is-short" />
+      <div className="hd-skel-line is-title" />
+      <div className="hd-skel-gallery">
+        <div className="hd-skel-box is-main" />
+        <div className="hd-skel-box" /><div className="hd-skel-box" />
+        <div className="hd-skel-box" /><div className="hd-skel-box" />
+      </div>
+      <div className="hd-skel-cols">
+        <div>
+          <div className="hd-skel-line" /><div className="hd-skel-line" /><div className="hd-skel-line is-short" />
+        </div>
+        <div className="hd-skel-box is-card" />
       </div>
     </div>
   );

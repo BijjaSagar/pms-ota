@@ -12,6 +12,7 @@ import {
   X,
 } from 'lucide-react';
 import { downloadMonitoringReport } from '../../../lib/api/monitoring.js';
+import { toUserMessage } from '../../../lib/api/userMessage.js';
 
 export function formatNumber(value) {
   const n = Number(value ?? 0);
@@ -199,7 +200,7 @@ export function ExportActions({ reportType, params }) {
     try {
       await downloadMonitoringReport(reportType, format, params);
     } catch (err) {
-      setExportErr(err?.message || 'Unable to export report right now.');
+      setExportErr(toUserMessage(err, { fallback: 'Unable to export report right now.' }));
     } finally {
       setBusy('');
     }

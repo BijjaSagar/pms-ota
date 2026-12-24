@@ -8,6 +8,7 @@ import { AMENITY_CATEGORY_ORDER } from '../../lib/data/amenitiesRestaurant.js';
 import {
   createRestaurant, deleteRestaurant, getAmenities, loadMasters, saveAmenityAnswers, saveRoomAmenities, updateRestaurant,
 } from '../../lib/api/properties.js';
+import { toUserMessage } from '../../lib/api/userMessage.js';
 
 // Amenities & Restaurants, saved on the server: the property's amenity answers
 // (Yes / No), each room's amenity answers (Yes / No), and the restaurants.
@@ -82,7 +83,7 @@ export default function AmenitiesRestaurantWorkspace({ property }) {
       const [, next] = await Promise.all([loadMasters(), getAmenities(propertyId)]);
       setData(next);
     } catch (problem) {
-      setLoadError(problem?.message || 'Could not load the amenities.');
+      setLoadError(toUserMessage(problem, { fallback: 'Could not load the amenities.' }));
     }
   }, [propertyId]);
   useEffect(() => { load(); }, [load]);
@@ -187,7 +188,7 @@ export default function AmenitiesRestaurantWorkspace({ property }) {
       setMissing([]);
       setNotice({ kind: 'success', text: `${room ? room.name : 'Property'} amenities saved.` });
     } catch (problem) {
-      setNotice({ kind: 'error', text: problem?.message || 'We could not save the amenities. Try again.' });
+      setNotice({ kind: 'error', text: toUserMessage(problem, { fallback: 'We could not save the amenities. Try again.' }) });
     } finally {
       setSaving(false);
     }
@@ -228,7 +229,7 @@ export default function AmenitiesRestaurantWorkspace({ property }) {
     } catch (problem) {
       const fieldErrors = Object.fromEntries(Object.entries(problem?.fieldErrors ?? {}).map(([field, message]) => [field.split('.')[0], /^[A-Z]/.test(message) ? message : `This ${message}.`]));
       if (Object.keys(fieldErrors).length) setRestaurantErrors(fieldErrors);
-      else setNotice({ kind: 'error', text: problem?.message || 'We could not save the restaurant.' });
+      else setNotice({ kind: 'error', text: toUserMessage(problem, { fallback: 'We could not save the restaurant.' }) });
     } finally {
       setSaving(false);
     }
@@ -241,7 +242,7 @@ export default function AmenitiesRestaurantWorkspace({ property }) {
       setConfirmRemove(null);
       setNotice({ kind: 'success', text: `${restaurant.name} removed.` });
     } catch (problem) {
-      setNotice({ kind: 'error', text: problem?.message || 'We could not remove the restaurant.' });
+      setNotice({ kind: 'error', text: toUserMessage(problem, { fallback: 'We could not remove the restaurant.' }) });
     } finally {
       setSaving(false);
     }
