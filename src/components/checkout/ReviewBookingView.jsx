@@ -5,20 +5,21 @@ import { Link } from 'react-router-dom';
 import {
   AlertCircle,
   ArrowLeft,
-  Award,
+  BedDouble,
   Check,
   Coffee,
   Info,
   LockKeyhole,
   MapPin,
+  Minus,
   Plus,
-  ShieldCheck,
   Sparkles,
   Star,
   Tag,
   Trash2,
 } from 'lucide-react';
 import { PortalModal } from '../profile/PortalModal.jsx';
+import { isRoomUnavailable, StayUnavailableNotice } from '../booking/StayUnavailableNotice.jsx';
 import { fetchCheckoutReview } from '../../lib/api/checkoutReview.js';
 import { hotelDetailsUrl } from '../../lib/utils/hotelUrls.js';
 import { formatDate, nightsBetween } from '../../lib/utils/date.js';
@@ -62,6 +63,8 @@ export function ReviewBookingView({
   setAddBreakfast,
   tripSecure,
   setTripSecure,
+  extraBeds = { adults: 0, children: 0 },
+  setExtraBeds,
   redeemRewards,
   setRedeemRewards,
   termsAccepted,
@@ -73,11 +76,14 @@ export function ReviewBookingView({
   onReviewLoaded,
   saving,
   submitError,
+  submitProblem,
   onSubmit,
 }) {
   const [review, setReview] = useState(null);
   const [loading, setLoading] = useState(true);
   const [reviewError, setReviewError] = useState('');
+  // The whole error, for the "room unavailable" notice (sold out / not on sale).
+  const [reviewProblem, setReviewProblem] = useState(null);
   const [couponInput, setCouponInput] = useState(couponCode || '');
   const [showAllCoupons, setShowAllCoupons] = useState(false);
   const [activeModal, setActiveModal] = useState(null);
@@ -89,6 +95,7 @@ export function ReviewBookingView({
     const id = ++reqIdRef.current;
     setLoading(true);
     setReviewError('');
+    setReviewProblem(null);
     fetchCheckoutReview(
       {
         hotelSlug: hotel.slug,
@@ -101,6 +108,8 @@ export function ReviewBookingView({
         kids: search.kids ?? 0,
         addBreakfast,
         tripSecure,
+        ...(extraBeds.adults > 0 ? { extraBedsAdults: extraBeds.adults } : {}),
+        ...(extraBeds.children > 0 ? { extraBedsChildren: extraBeds.children } : {}),
         redeemRewards,
         ...(couponCode ? { couponCode } : {}),
         ...(skipAutoCoupon ? { skipAutoCoupon: true } : {}),
@@ -114,6 +123,7 @@ export function ReviewBookingView({
       })
       .catch((err) => {
         if (controller.signal.aborted || err?.name === 'AbortError' || id !== reqIdRef.current) return;
+        setReviewProblem(err);
         setReviewError(toUserMessage(err, { fallback: 'Unable to refresh booking review right now.' }));
       })
       .finally(() => {
@@ -131,6 +141,8 @@ export function ReviewBookingView({
     search.kids,
     addBreakfast,
     tripSecure,
+    extraBeds.adults,
+    extraBeds.children,
     redeemRewards,
     couponCode,
     skipAutoCoupon,
@@ -145,15 +157,6 @@ export function ReviewBookingView({
     const all = review?.coupons ?? [];
     return showAllCoupons ? all : all.slice(0, 6);
   }, [review, showAllCoupons]);
-
-  const primaryBenefits = useMemo(
-    () => (review?.tripSecure?.benefits ?? []).filter((b) => b.primary),
-    [review],
-  );
-  const extraBenefitsCount = Math.max(
-    0,
-    (review?.tripSecure?.benefits?.length ?? 0) - primaryBenefits.length,
-  );
 
   const isLuxe = design === 'luxe';
   const stayNights = review?.stay?.nights ?? Math.max(1, nightsBetween(search.checkIn, search.checkOut));
@@ -190,7 +193,16 @@ export function ReviewBookingView({
         </p>
       </header>
 
-      {reviewError && (
+      {isRoomUnavailable(reviewProblem) ? (
+        <StayUnavailableNotice
+          error={reviewProblem}
+          roomName={room?.name}
+          checkIn={search.checkIn}
+          checkOut={search.checkOut}
+          changeDatesTo={hotelDetailsUrl(hotel, search)}
+          otherRoomsTo={hotelDetailsUrl(hotel, search)}
+        />
+      ) : reviewError && (
         <div className="rb-card" role="alert" style={{ marginBottom: 16, borderColor: '#fca5a5', background: '#fef2f2', color: '#991b1b' }}>
           <AlertCircle size={16} style={{ verticalAlign: 'middle', marginRight: 6 }} />
           {reviewError}
@@ -290,7 +302,7 @@ export function ReviewBookingView({
                     <Coffee size={18} aria-hidden="true" />
                     Add Breakfast to Your Stay
                   </h2>
-                  <p className="rb-card-sub">Pre-book breakfast now and save compared to hotel walk-in rates.</p>
+                  <p className="rb-card-sub">One price per room, for everyone staying in it.</p>
                 </div>
                 {review.breakfast.foodEnjoymentPct !== null && review.breakfast.foodEnjoymentPct !== undefined && (
                   <span className="rb-food-pill">
@@ -326,9 +338,11 @@ export function ReviewBookingView({
                     />
                     <div>
                       <strong style={{ display: 'block', fontSize: 14 }}>Add Daily Breakfast</strong>
-                      {review.breakfast.priceAtHotel > 0 && (
+                      {review.breakfast.pricePerRoomNight > 0 && (
                         <span className="rb-hint">
-                          Price at hotel: {formatCurrency(review.breakfast.priceAtHotel)} for all guests
+                          {formatCurrency(review.breakfast.pricePerRoomNight)} per room per night
+                          {' · '}
+                          {search.rooms} {search.rooms === 1 ? 'room' : 'rooms'} × {stayNights} {stayNights === 1 ? 'night' : 'nights'}
                         </span>
                       )}
                     </div>
@@ -631,81 +645,63 @@ export function ReviewBookingView({
             </div>
           </section>
 
-          {/* 6. Trip Secure – Travel Protection */}
-          {review?.tripSecure && (
-            <section className="rb-card" aria-labelledby="rb-secure-h">
+          {/* 6. Extra beds — from the property's Extra Beds answers; at most one per room. */}
+          {review?.extraBeds && (review.extraBeds.adults || review.extraBeds.children) ? (
+            <section className="rb-card" aria-labelledby="rb-extrabed-h">
               <div className="rb-card-head">
                 <div>
-                  <h2 id="rb-secure-h" className="rb-card-title" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                    <ShieldCheck size={19} color="var(--accent)" aria-hidden="true" />
-                    {review.tripSecure.name} – Travel Protection
+                  <h2 id="rb-extrabed-h" className="rb-card-title" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <BedDouble size={18} aria-hidden="true" />
+                    Do you need an extra bed?
                   </h2>
-                  <p className="rb-card-sub">{review.tripSecure.tagline}</p>
+                  <p className="rb-card-sub">
+                    {review.hotel.name} can add {review.extraBeds.maxBeds === 1 ? 'one extra bed' : `up to ${review.extraBeds.maxBeds} extra beds (one per room)`} to your stay.
+                  </p>
                 </div>
-                <span className="rb-secure-badge">
-                  ₹{review.tripSecure.pricePerPersonNight}/person/night
-                </span>
               </div>
 
-              <div className="rb-benefits-grid">
-                {primaryBenefits.map((b) => (
-                  <div key={b.key} className="rb-benefit-item">
-                    <strong>{b.title}</strong>
-                    <span>{b.coverage}</span>
-                  </div>
-                ))}
+              <div className="rb-radio-list">
+                {[
+                  ['adults', 'Extra bed for an adult', review.extraBeds.adults],
+                  ['children', 'Extra bed for a child', review.extraBeds.children],
+                ].filter(([, , kind]) => kind).map(([key, title, kind]) => {
+                  const count = extraBeds[key] ?? 0;
+                  const used = (extraBeds.adults ?? 0) + (extraBeds.children ?? 0);
+                  const canAdd = used < review.extraBeds.maxBeds;
+                  const change = (delta) => setExtraBeds?.((cur) => ({ ...cur, [key]: Math.max(0, (cur[key] ?? 0) + delta) }));
+                  return (
+                    <div key={key} className={`rb-radio-card rb-bed-row ${count > 0 ? 'is-selected' : ''}`}>
+                      <div>
+                        <strong style={{ display: 'block', fontSize: 14 }}>{title}</strong>
+                        <span className="rb-hint">
+                          {kind.bedTypeLabel} ·{' '}
+                          {kind.pricePerNight > 0
+                            ? `${formatCurrency(kind.pricePerNight)} per night`
+                            : 'No extra charge'}
+                        </span>
+                      </div>
+                      <div className="rb-bed-stepper" role="group" aria-label={`${title}: ${count}`}>
+                        <button type="button" onClick={() => change(-1)} disabled={count === 0 || loading} aria-label={`Remove ${title.toLowerCase()}`}>
+                          <Minus size={14} aria-hidden="true" />
+                        </button>
+                        <span aria-live="polite">{count}</span>
+                        <button type="button" onClick={() => change(1)} disabled={!canAdd || loading} aria-label={`Add ${title.toLowerCase()}`}>
+                          <Plus size={14} aria-hidden="true" />
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
 
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, marginBottom: 12 }}>
-                <p className="rb-secure-price-note" style={{ margin: 0 }}>
-                  ₹{review.tripSecure.pricePerPersonNight} per person per night ·{' '}
-                  {review.tripSecure.gstIncluded ? '18% GST included' : 'Excl. GST'} ·{' '}
-                  {review.tripSecure.refundable ? 'Refundable' : 'Non-refundable'}
+              {review.extraBeds.total > 0 ? (
+                <p className="rb-hint" style={{ marginTop: 10 }}>
+                  Extra bed charge for {stayNights} {stayNights === 1 ? 'night' : 'nights'}:{' '}
+                  <strong>{formatCurrency(review.extraBeds.total)}</strong> (taxes added in the total)
                 </p>
-                {extraBenefitsCount > 0 && (
-                  <button type="button" className="rb-text-link" onClick={() => setActiveModal('benefits')}>
-                    +{extraBenefitsCount} more benefits
-                  </button>
-                )}
-              </div>
-
-              <div className="rb-radio-list" role="radiogroup" aria-label="Trip Secure selection">
-                <label className={`rb-radio-card ${tripSecure ? 'is-selected' : ''}`}>
-                  <div className="rb-radio-left">
-                    <input
-                      type="radio"
-                      name="rb-trip-secure"
-                      checked={tripSecure}
-                      onChange={() => setTripSecure(true)}
-                    />
-                    <div>
-                      <strong style={{ display: 'block', fontSize: 13.5 }}>Yes, secure my trip</strong>
-                      <span className="rb-hint">
-                        Covers {review.stay.totalGuests} {review.stay.totalGuests === 1 ? 'guest' : 'guests'} for {review.stay.nights} {review.stay.nights === 1 ? 'night' : 'nights'}
-                      </span>
-                    </div>
-                  </div>
-                  <span className="rb-price-strong">+{formatCurrency(review.tripSecure.totalAmount)}</span>
-                </label>
-
-                <label className={`rb-radio-card ${!tripSecure ? 'is-selected' : ''}`}>
-                  <div className="rb-radio-left">
-                    <input
-                      type="radio"
-                      name="rb-trip-secure"
-                      checked={!tripSecure}
-                      onChange={() => setTripSecure(false)}
-                    />
-                    <div>
-                      <strong style={{ display: 'block', fontSize: 13.5 }}>No, I will book without trip secure</strong>
-                      <span className="rb-hint">I will manage travel &amp; medical emergencies on my own</span>
-                    </div>
-                  </div>
-                  <span className="rb-hint">₹0</span>
-                </label>
-              </div>
+              ) : null}
             </section>
-          )}
+          ) : null}
 
           {/* 7. Terms & Conditions + PAY NOW */}
           <section className="rb-card rb-pay-card" aria-label="Confirm and pay">
@@ -742,20 +738,33 @@ export function ReviewBookingView({
               </span>
             </label>
             {errors.terms && <span className="rb-err" role="alert">{errors.terms}</span>}
-            {submitError && <span className="rb-err" role="alert">{submitError}</span>}
+            {isRoomUnavailable(submitProblem) ? (
+              <StayUnavailableNotice
+                compact
+                error={submitProblem}
+                roomName={room?.name}
+                checkIn={search.checkIn}
+                checkOut={search.checkOut}
+                changeDatesTo={hotelDetailsUrl(hotel, search)}
+                otherRoomsTo={hotelDetailsUrl(hotel, search)}
+              />
+            ) : submitError && <span className="rb-err" role="alert">{submitError}</span>}
 
             <button
               type="submit"
               className="rb-pay-btn"
               data-track-action={paymentMode === 'now' ? 'PROCEED_TO_PAYMENT' : 'CONFIRM_BOOKING'}
               data-track-module="BOOKING" data-track-record-type="PROPERTY" data-track-record-id={hotel.id}
-              disabled={saving || loading}
+              // Nothing to book while the room is unavailable for these nights.
+              disabled={saving || loading || isRoomUnavailable(reviewProblem) || isRoomUnavailable(submitProblem)}
               aria-busy={saving}
             >
               <LockKeyhole size={16} aria-hidden="true" />
               {saving
                 ? 'Processing…'
-                : paymentMode === 'now'
+                : isRoomUnavailable(reviewProblem) || isRoomUnavailable(submitProblem)
+                  ? 'NOT AVAILABLE FOR THESE DATES'
+                  : paymentMode === 'now'
                   ? `PAY NOW · ${formatCurrency(totalPayable)}`
                   : 'CONFIRM BOOKING · PAY AT HOTEL'}
             </button>
@@ -764,47 +773,22 @@ export function ReviewBookingView({
 
         {/* ================= RIGHT SIDEBAR ================= */}
         <aside className="rb-right" aria-label="Price summary and offers">
-          {/* 8. Price Summary & Rewards */}
+          {/* 8. Price Summary (TriponX Rewards card removed from this page) */}
           <section className="rb-card" aria-labelledby="rb-price-h">
-            {review?.rewards && (
-              <div className="rb-rewards-box">
-                <div className="rb-rewards-head">
-                  <span className="rb-rewards-title">
-                    <Award size={16} aria-hidden="true" />
-                    {review.rewards.programName}
-                  </span>
-                  <button type="button" className="rb-text-link" onClick={() => setActiveModal('rewards')}>
-                    Know More
-                  </button>
-                </div>
-                <div className="rb-rewards-stats">
-                  <span>Available Balance: <strong>{review.rewards.balancePoints.toLocaleString('en-IN')} points</strong></span>
-                  <span>Earn: <strong>+{review.rewards.earnPoints.toLocaleString('en-IN')} points</strong></span>
-                  <span>1 Point = ₹{review.rewards.pointValueInr}</span>
-                </div>
-                {review.rewards.maxRedeemPoints > 0 && (
-                  <label className="rb-checkbox" style={{ fontSize: 12.5 }}>
-                    <input
-                      type="checkbox"
-                      checked={redeemRewards}
-                      onChange={(e) => setRedeemRewards(e.target.checked)}
-                    />
-                    <span>
-                      Redeem <strong>{review.rewards.maxRedeemPoints.toLocaleString('en-IN')} points</strong>{' '}
-                      (save {formatCurrency(review.rewards.maxRedeemPoints)})
-                    </span>
-                  </label>
-                )}
-              </div>
-            )}
-
             <div className="rb-card-head" style={{ marginBottom: 12 }}>
               <h2 id="rb-price-h" className="rb-card-title">Price Summary</h2>
-              <button type="button" className="rb-text-link" onClick={() => setActiveModal('breakup')}>
-                View Price Breakup
-              </button>
+              {review?.price ? (
+                <button type="button" className="rb-text-link" onClick={() => setActiveModal('breakup')}>
+                  View Price Breakup
+                </button>
+              ) : null}
             </div>
 
+            {isRoomUnavailable(reviewProblem) ? (
+              <p className="rb-price-unavailable">
+                No price for these dates: the room isn’t available. Change your dates or pick another room to see the total.
+              </p>
+            ) : (<>
             <div className="rb-price-rows">
               <div className="rb-price-row">
                 <span>Price + Taxes &amp; Service Fees</span>
@@ -812,6 +796,12 @@ export function ReviewBookingView({
                   {formatCurrency(review?.price?.baseAndExtras ?? 0)} + {formatCurrency(review?.price?.taxesAndFees ?? 0)}
                 </strong>
               </div>
+              {(review?.price?.extraBedTotal ?? 0) > 0 && (
+                <div className="rb-price-row">
+                  <span>Includes extra bed</span>
+                  <strong>{formatCurrency(review.price.extraBedTotal)}</strong>
+                </div>
+              )}
               {(review?.price?.tripSecureTotal ?? 0) > 0 && (
                 <div className="rb-price-row">
                   <span>Trip Secure Protection</span>
@@ -836,6 +826,7 @@ export function ReviewBookingView({
               <span>Total Amount to be Paid</span>
               <span>{formatCurrency(totalPayable)}</span>
             </div>
+            </>)}
           </section>
 
           {/* 9. Coupon Codes (100% dynamic from DB) */}
@@ -986,31 +977,6 @@ export function ReviewBookingView({
         </PortalModal>
       )}
 
-      {activeModal === 'benefits' && review?.tripSecure && (
-        <PortalModal title={`${review.tripSecure.name} — All Coverage Benefits`} onClose={() => setActiveModal(null)} wide>
-          <div className="rb-benefits-grid">
-            {review.tripSecure.benefits.map((b) => (
-              <div key={b.key} className="rb-benefit-item">
-                <strong>{b.title}</strong>
-                <span>{b.coverage}</span>
-                <p style={{ margin: '4px 0 0', fontSize: 11.5, color: 'var(--ink-2)' }}>{b.summary}</p>
-              </div>
-            ))}
-          </div>
-        </PortalModal>
-      )}
-
-      {activeModal === 'rewards' && review?.rewards && (
-        <PortalModal title={review.rewards.programName} onClose={() => setActiveModal(null)}>
-          <ul className="rb-modal-list">
-            <li>Current balance: <strong>{review.rewards.balancePoints.toLocaleString('en-IN')} points</strong></li>
-            <li>Conversion rate: <strong>1 Point = ₹{review.rewards.pointValueInr}</strong></li>
-            <li>You earn <strong>+{review.rewards.earnPoints.toLocaleString('en-IN')} points</strong> on this booking.</li>
-            <li>Points are automatically updated in your TriponX Rewards wallet when you confirm your booking.</li>
-          </ul>
-        </PortalModal>
-      )}
-
       {activeModal === 'breakup' && review?.price && (
         <PortalModal title="Detailed Price Breakup" onClose={() => setActiveModal(null)}>
           <div className="rb-price-rows">
@@ -1024,6 +990,17 @@ export function ReviewBookingView({
               <div className="rb-price-row">
                 <span>Daily Breakfast Upgrade</span>
                 <strong>+{formatCurrency(review.price.breakfastTotal)}</strong>
+              </div>
+            )}
+            {(review.price.extraBedTotal ?? 0) > 0 && (
+              <div className="rb-price-row">
+                <span>
+                  Extra bed ({[
+                    review.extraBeds?.adults?.selected ? `${review.extraBeds.adults.selected} adult` : '',
+                    review.extraBeds?.children?.selected ? `${review.extraBeds.children.selected} child` : '',
+                  ].filter(Boolean).join(' + ')} · {review.stay.nights}N)
+                </span>
+                <strong>+{formatCurrency(review.price.extraBedTotal)}</strong>
               </div>
             )}
             <div className="rb-price-row">

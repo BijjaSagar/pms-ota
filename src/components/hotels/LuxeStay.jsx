@@ -3,6 +3,8 @@
 //   header -> photo mosaic -> section tabs (lock on scroll) -> sections + sticky "Your stay" card.
 // Rooms show their rate plans (room only / with breakfast …) as choices; the chosen plan is booked
 // (sent as ratePlan, priced by the server).
+import { StayUnavailableNotice } from '../booking/StayUnavailableNotice.jsx';
+import { nightlyRatesLabel } from '../../lib/utils/nightlyRates.js';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
@@ -97,8 +99,11 @@ function Counter({ label, value, min, max, onChange }) {
   );
 }
 
-function StayCard({ hotel, search, updateSearch, activeRoom, price, nightsText, guestsOverCapacity, closedForBookings, onReserve }) {
+function StayCard({ hotel, search, updateSearch, activeRoom, price, nightsText, guestsOverCapacity, closedForBookings, unavailable, onReserve }) {
   const [editingGuests, setEditingGuests] = useState(false);
+  const checkInRef = useRef(null);
+  // Sold out / not on sale for a night: nothing to reserve until the dates or room change.
+  const blocked = closedForBookings || Boolean(unavailable);
   const today = todayISO();
   const setCheckIn = (value) => {
     if (!value) return;
@@ -121,7 +126,7 @@ function StayCard({ hotel, search, updateSearch, activeRoom, price, nightsText, 
       <div className="ls-when">
         <label>
           <span>Check-in</span>
-          <input type="date" value={search.checkIn} min={today} onChange={(e) => setCheckIn(e.target.value)} />
+          <input ref={checkInRef} type="date" value={search.checkIn} min={today} onChange={(e) => setCheckIn(e.target.value)} />
           <b>{prettyDate(search.checkIn)}</b>
         </label>
         <label>
@@ -145,26 +150,34 @@ function StayCard({ hotel, search, updateSearch, activeRoom, price, nightsText, 
       {guestsOverCapacity ? <p className="ls-warn">{activeRoom.name} sleeps up to {activeRoom.maxGuests} guests per room. Add a room or pick a larger one.</p> : null}
 
       <dl className="ls-sum">
-        <div><dt>{formatCurrency(price.nightlyRate)} × {nightsText}{price.rooms > 1 ? ` × ${price.rooms} rooms` : ''}</dt><dd>{formatCurrency(price.roomTotal)}</dd></div>
+        <div><dt>{nightlyRatesLabel(price, nightsText)}</dt><dd>{formatCurrency(price.roomTotal)}</dd></div>
         {price.propertyDiscount > 0 ? <div className="is-good"><dt>{price.propertyDiscountLabel ?? 'Hotel offer'}</dt><dd>−{formatCurrency(price.propertyDiscount)}</dd></div> : null}
         <div><dt>Taxes (GST {Math.round(TAX_RATE * 100)}%)</dt><dd>{formatCurrency(price.taxes)}</dd></div>
         <div className="is-total"><dt>Total</dt><dd>{formatCurrency(price.total)}</dd></div>
       </dl>
       {closedForBookings ? <p className="ls-warn" role="status">This property is not taking online bookings right now.</p> : null}
+      {!closedForBookings && unavailable ? (
+        <StayUnavailableNotice
+          slim
+          error={unavailable}
+          roomName={activeRoom.name}
+          onChangeDates={() => { checkInRef.current?.focus(); try { checkInRef.current?.showPicker?.(); } catch { /* not allowed */ } }}
+        />
+      ) : null}
       <button
         type="button"
         className="ls-reserve"
         onClick={onReserve}
-        disabled={closedForBookings}
+        disabled={blocked}
         data-track-action="RESERVE_ROOM"
         data-track-module="BOOKING"
         data-track-label="Reserve"
         data-track-record-type="PROPERTY"
         data-track-record-id={hotel.id}
       >
-        {closedForBookings ? 'Not taking bookings' : <>Reserve<ArrowRight size={17} aria-hidden="true" /></>}
+        {closedForBookings ? 'Not taking bookings' : unavailable ? 'Choose other dates' : <>Reserve<ArrowRight size={17} aria-hidden="true" /></>}
       </button>
-      {!closedForBookings ? <p className="ls-fine">You won’t be charged yet</p> : null}
+      {!blocked ? <p className="ls-fine">You won’t be charged yet</p> : null}
       <p className={`ls-refund ${activeRoom.refundable ? 'is-yes' : ''}`}>
         {activeRoom.refundable ? <CheckCircle2 size={15} aria-hidden="true" /> : <X size={15} aria-hidden="true" />}
         {activeRoom.refundable ? (hotel.policies?.cancellation || 'Free cancellation') : 'Non-refundable rate'}
@@ -175,7 +188,7 @@ function StayCard({ hotel, search, updateSearch, activeRoom, price, nightsText, 
 
 export function LuxeStay({
   hotel, search, updateSearch, staySearchInitial, onStaySearch, activeRoom, price, nights, nightsText, saved, onToggleSave, onShare, shared,
-  closedForBookings, guestsOverCapacity, onChooseRoom, onReserve, designSwitch, similar,
+  closedForBookings, guestsOverCapacity, unavailable, onChooseRoom, onReserve, designSwitch, similar,
 }) {
   const [allAmenities, setAllAmenities] = useState(false);
   const [aboutOpen, setAboutOpen] = useState(false);
@@ -382,7 +395,8 @@ export function LuxeStay({
               <h2 className="ls-h2">Choose your room</h2>
               <p>{prettyDate(search.checkIn)} – {prettyDate(search.checkOut)} · {nightsText} · {search.adults + search.kids} {search.adults + search.kids === 1 ? 'guest' : 'guests'}</p>
             </div>
-            <LuxeRooms rooms={hotel.rooms} nights={nights} guests={search.adults + search.kids} activeRoom={activeRoom} onChoose={choose} onReserve={onReserve}
+            <LuxeRooms rooms={hotel.rooms} nights={nights} guests={search.adults + search.kids} activeRoom={activeRoom} stayPrice={price} unavailable={unavailable}
+              checkIn={search.checkIn} checkOut={search.checkOut} onChoose={choose} onReserve={onReserve}
               closedForBookings={closedForBookings} cancellation={policies?.cancellation}
               onOpenPhoto={(room, src) => {
                 const at = galleryPhotos.findIndex((p) => p.url === src);
@@ -481,7 +495,8 @@ export function LuxeStay({
 
         <aside className="ls-side" aria-label="Your stay">
           <StayCard hotel={hotel} search={search} updateSearch={updateSearch} activeRoom={activeRoom} price={price} nightsText={nightsText}
-            guestsOverCapacity={guestsOverCapacity} closedForBookings={closedForBookings} onReserve={onReserve} />
+            guestsOverCapacity={guestsOverCapacity} closedForBookings={closedForBookings} unavailable={unavailable}
+            onReserve={onReserve} />
         </aside>
       </div>
 
@@ -491,14 +506,14 @@ export function LuxeStay({
         <button
         type="button"
         className="ls-reserve"
-        onClick={onReserve}
+        onClick={unavailable ? () => scrollToRooms() : onReserve}
         disabled={closedForBookings}
         data-track-action="RESERVE_ROOM"
         data-track-module="BOOKING"
         data-track-label="Reserve"
         data-track-record-type="PROPERTY"
         data-track-record-id={hotel.id}
-      >{closedForBookings ? 'Not bookable' : 'Reserve'}</button>
+      >{closedForBookings ? 'Not bookable' : unavailable ? 'Fully booked · change' : 'Reserve'}</button>
       </div>
 
       <PhotoGallery open={gallery} onClose={() => setGallery(null)} photos={galleryPhotos} hotelName={hotel.name}

@@ -144,6 +144,12 @@ export async function downloadVoucherPdf(booking, property) {
     voucher.rooms.flatMap((room, index) => [
       [`Room ${index + 1}`, `${room.name} · ${room.type}`],
       ['Guests', `${room.adults} adults · ${room.kids} children`],
+      ...((voucher.extraBeds?.adults || voucher.extraBeds?.children) && index === 0
+        ? [['Extra beds', [
+          voucher.extraBeds.adults ? `${voucher.extraBeds.adults} adult` : '',
+          voucher.extraBeds.children ? `${voucher.extraBeds.children} child` : '',
+        ].filter(Boolean).join(' + ') + (voucher.extraBeds.amount > 0 ? ` · ${pdfMoney(voucher.extraBeds.amount)}` : '')]]
+        : []),
       ['Meal plan', room.mealPlan],
       ['Inclusions', room.inclusions?.join(', ') || voucher.inclusions.join(', ')],
       ['Cancellation', voucher.cancellationPolicy],
@@ -161,7 +167,7 @@ export async function downloadVoucherPdf(booking, property) {
 
   section('Final calculation');
   moneyLine('Room charges', voucher.roomCharges);
-  moneyLine('Extra adult / child charges', voucher.extraAdultChildCharges);
+  moneyLine('Extras (extra beds, breakfast, add-ons)', voucher.extraAdultChildCharges);
   moneyLine('Property taxes', voucher.propertyTaxes);
   if (voucher.serviceCharges > 0) moneyLine('Service charges', voucher.serviceCharges);
   // Helvetica has no Unicode minus: keep the PDF labels ASCII.

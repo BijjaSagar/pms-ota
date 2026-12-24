@@ -461,6 +461,10 @@
 
 .rb-field {
   display: grid;
+  /* Keep label + control at the top: a neighbour with a hint line makes the
+     grid row taller, and without this the extra height stretches our rows
+     (phone box grew and dropped below the email input). */
+  align-content: start;
   gap: 5px;
   min-width: 0;
 }
@@ -498,7 +502,19 @@
 .rb-phone-row {
   display: grid;
   grid-template-columns: 74px minmax(0, 1fr);
+  align-items: stretch;
   gap: 8px;
+}
+
+.rb-phone-row input {
+  min-width: 0;
+}
+
+@media (max-width: 360px) {
+  .rb-phone-row {
+    grid-template-columns: 60px minmax(0, 1fr);
+    gap: 6px;
+  }
 }
 
 .rb-phone-prefix {
@@ -569,50 +585,50 @@
   flex-shrink: 0;
 }
 
-/* 6. Trip Secure */
-.rb-secure-badge {
+/* 6. Extra beds: one row per kind (adult / child) with a − n + counter. */
+.rb-bed-row {
+  align-items: center;
+  cursor: default;
+}
+
+.rb-bed-stepper {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 4px 10px;
+  gap: 4px;
+  padding: 3px;
   border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  flex-shrink: 0;
+}
+
+.rb-bed-stepper button {
+  display: inline-grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.rb-bed-stepper button:hover:not(:disabled) {
   background: var(--sage);
   color: var(--accent-dark);
-  font-size: 11.5px;
-  font-weight: 700;
 }
 
-.rb-benefits-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
-  gap: 10px;
-  margin: 14px 0;
+.rb-bed-stepper button:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
 }
 
-.rb-benefit-item {
-  padding: 10px 12px;
-  border-radius: var(--r-sm);
-  background: var(--bg);
-  border: 1px solid var(--line);
-  display: grid;
-  gap: 3px;
-}
-
-.rb-benefit-item strong {
-  font-size: 12.5px;
-  color: var(--ink);
-}
-
-.rb-benefit-item span {
-  font-size: 11.5px;
-  font-weight: 700;
-  color: var(--accent-dark);
-}
-
-.rb-secure-price-note {
-  font-size: 12px;
-  color: var(--muted);
-  margin: 0 0 12px;
+.rb-bed-stepper span {
+  min-width: 22px;
+  text-align: center;
+  font-weight: 800;
+  font-size: 14px;
 }
 
 /* Right Sidebar: Rewards + Price Summary + Coupons */
@@ -906,4 +922,16 @@ body:has(.rb-luxe) {
 
 .rb-luxe .rb-pay-btn:hover:not(:disabled) {
   background: #6E5329;
+}
+
+/* Price summary while the room can't be booked for the chosen nights. */
+.rb-price-unavailable {
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: var(--r-sm, 12px);
+  border: 1px dashed #e2d5c2;
+  background: #fbf6ee;
+  color: var(--muted, #5b6b6d);
+  font-size: 13px;
+  line-height: 1.55;
 }

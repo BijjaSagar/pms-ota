@@ -103,3 +103,11 @@ export async function fetchHotel(slugOrCode, { signal, fresh = false } = {}) {
   const key = String(slugOrCode ?? '').trim();
   return withUrls(await publicApi.get(`/hotels/${encodeURIComponent(key)}`, { signal, ...(fresh ? { cache: 'no-store' } : {}) }));
 }
+
+/**
+ * The server's price of a stay (POST /hotels/:slug/quote): night by night, so
+ * weekend and calendar rates, extra guests, offers and taxes match checkout.
+ */
+export async function fetchStayQuote(slug, body, { signal } = {}) {
+  return publicApi.post(`/hotels/${encodeURIComponent(slug)}/quote`, body, { signal });
+}

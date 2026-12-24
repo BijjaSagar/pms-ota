@@ -12,6 +12,8 @@ import {
 } from 'lucide-react';
 import { AmenityIcon } from './AmenityIcon.jsx';
 import { formatCurrency } from '../../lib/utils/pricing.js';
+import { StayUnavailableNotice } from '../booking/StayUnavailableNotice.jsx';
+import { nightlyRatesLabel } from '../../lib/utils/nightlyRates.js';
 import { MEAL_LABELS } from '../../lib/utils/ratePlans.js';
 import { SIZES, photoProps } from '../../lib/utils/photoSrc.js';
 
@@ -208,10 +210,20 @@ function Compare({ rooms, chosenId, onPick }) {
 }
 
 /* ---------- 2. composer ---------- */
-function Composer({ room, code, nights, cancellation, closedForBookings, onPlan, onReserve, onExplore, onOpenPhoto }) {
+function Composer({ room, code, nights, stayPrice, activeRoom, unavailable, checkIn, checkOut, roomCount, cancellation, closedForBookings, onPlan, onReserve, onExplore, onOpenPhoto }) {
   const plans = plansOf(room);
   const base = baseOf(room);
   const plan = plans.find((p) => p.code === code) ?? base;
+  // The stay card's price (the server quote, night by night) when it is for this room & plan.
+  const priced = stayPrice && activeRoom?.id === room.id && (activeRoom.ratePlan ?? 'EP') === plan.code ? stayPrice : null;
+  const nightsText = `${nights} ${nights === 1 ? 'night' : 'nights'}`;
+  // The server said this room & plan can't be booked for these nights (sold out / not on sale).
+  const blocked = unavailable && activeRoom?.id === room.id && (activeRoom.ratePlan ?? 'EP') === plan.code ? unavailable : null;
+  const focusDates = () => {
+    const input = document.querySelector('.ls-when input[type="date"]');
+    if (input) { input.scrollIntoView({ behavior: 'smooth', block: 'center' }); input.focus({ preventScroll: true }); }
+  };
+  const showRooms = () => document.getElementById('ls-rooms')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   const photos = photosOf(room);
   return (
     <section className="cs-composer" aria-label={`Your ${room.name}`} key={room.id}>
@@ -262,14 +274,25 @@ function Composer({ room, code, nights, cancellation, closedForBookings, onPlan,
         </p>
         <div className="cs-total">
           <div>
-            <small>{formatCurrency(plan.pricePerNight)} × {nights} {nights === 1 ? 'night' : 'nights'}</small>
-            <strong>{formatCurrency(plan.pricePerNight * nights)}</strong>
+            <small>{priced ? nightlyRatesLabel(priced, nightsText) : `${formatCurrency(plan.pricePerNight)} × ${nightsText}`}</small>
+            <strong>{formatCurrency(priced ? priced.roomTotal - (priced.propertyDiscount ?? 0) : plan.pricePerNight * nights)}</strong>
             <small>+ taxes, see your stay card</small>
           </div>
-          {closedForBookings ? null : (
+          {closedForBookings || blocked ? null : (
             <button type="button" className="cs-btn is-big" data-track-action="RESERVE_ROOM" data-track-module="BOOKING" data-track-label={`Reserve ${room.name}`} data-track-record-type="ROOM_TYPE" data-track-record-id={room.id} onClick={onReserve}>Reserve<ArrowRight size={16} aria-hidden="true" /></button>
           )}
         </div>
+        {blocked ? (
+          <StayUnavailableNotice
+            compact
+            error={blocked}
+            roomName={room.name}
+            checkIn={checkIn}
+            checkOut={checkOut}
+            onChangeDates={focusDates}
+            onOtherRooms={roomCount > 1 ? showRooms : undefined}
+          />
+        ) : null}
       </div>
     </section>
   );
@@ -325,7 +348,7 @@ function RoomDrawer({ room, onClose, onOpenPhoto }) {
   );
 }
 
-export function LuxeRooms({ rooms, nights, guests, activeRoom, onChoose, onReserve, closedForBookings, cancellation, onOpenPhoto }) {
+export function LuxeRooms({ rooms, nights, guests, activeRoom, stayPrice, unavailable, checkIn, checkOut, onChoose, onReserve, closedForBookings, cancellation, onOpenPhoto }) {
   const [view, setView] = useState('shelf');
   const [drawer, setDrawer] = useState(null);
   const chosen = useMemo(() => rooms.find((r) => r.id === activeRoom?.id) ?? rooms[0], [rooms, activeRoom?.id]);
@@ -363,7 +386,8 @@ export function LuxeRooms({ rooms, nights, guests, activeRoom, onChoose, onReser
         : <Shelf rooms={rooms} chosenId={chosen.id} guests={guests} onPick={pickRoom} />}
 
       <div ref={composerRef}>
-        <Composer room={chosen} code={code} nights={nights} cancellation={cancellation} closedForBookings={closedForBookings}
+        <Composer room={chosen} code={code} nights={nights} stayPrice={stayPrice} activeRoom={activeRoom}
+          unavailable={unavailable} checkIn={checkIn} checkOut={checkOut} roomCount={rooms.length} cancellation={cancellation} closedForBookings={closedForBookings}
           onPlan={(p) => onChoose(chosen, p)} onReserve={onReserve} onExplore={() => setDrawer(chosen)}
           onOpenPhoto={(src) => onOpenPhoto(chosen, src)} />
       </div>

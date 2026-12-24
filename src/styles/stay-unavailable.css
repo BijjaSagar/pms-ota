@@ -1,0 +1,267 @@
+/* ==========================================================
+   Room unavailable notice (components/booking/StayUnavailableNotice.jsx)
+   Warm ivory card, sand accent, display serif title, a strip of the stay's
+   nights with the blocked night marked. Phone-first: one column, full-width
+   buttons; from 640px the head and actions sit in a row.
+   ========================================================== */
+.su {
+  --su-accent: #9a5b2e;
+  --su-accent-soft: #f6ebe0;
+  --su-gold: #c39a5b;
+  position: relative;
+  isolation: isolate;
+  /* clip, not hidden: a hidden box can still be scrolled sideways by focus / scrollIntoView. */
+  overflow: hidden;
+  overflow: clip;
+  display: grid;
+  gap: 16px;
+  margin: 0 0 20px;
+  padding: 22px 18px;
+  border-radius: var(--r-lg, 22px);
+  border: 1px solid #eadfce;
+  background:
+    linear-gradient(160deg, #fffdf9 0%, #fbf6ee 55%, #f7efe3 100%);
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.9) inset,
+    0 22px 48px -30px rgba(122, 82, 40, 0.45);
+  color: var(--ink, #1c2b2d);
+  animation: su-in 0.45s var(--ease, cubic-bezier(.2, .8, .2, 1)) both;
+}
+
+/* A soft gold light in the corner and a thin accent line on top. */
+.su::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 3px;
+  background: linear-gradient(90deg, var(--su-gold), var(--su-accent) 60%, transparent);
+  opacity: 0.85;
+}
+.su-glow {
+  position: absolute;
+  z-index: -1;
+  top: -90px;
+  right: -70px;
+  width: 240px;
+  height: 240px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(195, 154, 91, 0.22), transparent 70%);
+  pointer-events: none;
+}
+
+.su-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+}
+.su-icon {
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  border-radius: 14px;
+  background: var(--su-accent-soft);
+  color: var(--su-accent);
+  box-shadow: 0 0 0 1px #ecdcc8 inset;
+}
+.su-heading {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.su-eyebrow {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--su-accent);
+}
+.su-title {
+  margin: 0;
+  font-family: var(--font-display, Georgia, serif);
+  font-size: clamp(19px, 4.6vw, 25px);
+  font-weight: 600;
+  line-height: 1.22;
+  letter-spacing: -0.01em;
+  overflow-wrap: anywhere;
+}
+.su-text {
+  margin: 0;
+  max-width: 62ch;
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--muted, #5b6b6d);
+}
+
+/* Nights of the stay: scrolls sideways on narrow screens. */
+.su-nights {
+  display: flex;
+  gap: 8px;
+  margin: 0;
+  padding: 2px 2px 6px;
+  list-style: none;
+  overflow-x: auto;
+  scrollbar-width: none;
+  scroll-snap-type: x proximity;
+}
+.su-nights::-webkit-scrollbar { display: none; }
+.su-night,
+.su-more {
+  flex: 0 0 auto;
+  scroll-snap-align: start;
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  min-width: 64px;
+  padding: 9px 10px 8px;
+  border-radius: 14px;
+  border: 1px solid #ebe3d6;
+  background: rgba(255, 255, 255, 0.75);
+}
+.su-night-day {
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted, #5b6b6d);
+}
+.su-night-date {
+  font-size: 14px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+.su-night-tag {
+  margin-top: 2px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 700;
+  background: var(--sage, #e7eee9);
+  color: var(--accent-dark, #2f5447);
+}
+.su-night.is-blocked {
+  border-color: transparent;
+  background: linear-gradient(160deg, #a8673a, #7f4a25);
+  color: #fff;
+  box-shadow: 0 12px 24px -14px rgba(127, 74, 37, 0.8);
+}
+.su-night.is-blocked .su-night-day { color: rgba(255, 255, 255, 0.78); }
+.su-night.is-blocked .su-night-tag {
+  background: rgba(255, 255, 255, 0.2);
+  color: #fff;
+}
+.su-more {
+  align-content: center;
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--muted, #5b6b6d);
+  background: transparent;
+  border-style: dashed;
+}
+
+.su-actions {
+  display: grid;
+  gap: 10px;
+}
+.su-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 48px;
+  padding: 0 20px;
+  border-radius: 999px;
+  font: inherit;
+  font-size: 14.5px;
+  font-weight: 800;
+  text-decoration: none;
+  cursor: pointer;
+  transition: transform 0.25s var(--ease, ease), box-shadow 0.25s var(--ease, ease), background 0.25s ease, color 0.25s ease;
+}
+.su-btn:focus-visible {
+  outline: 3px solid var(--su-gold);
+  outline-offset: 3px;
+}
+.su-btn--primary {
+  border: 0;
+  background: var(--ink, #1c2b2d);
+  color: #fff;
+  box-shadow: 0 14px 28px -16px rgba(28, 43, 45, 0.7);
+}
+.su-btn--primary:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 18px 32px -16px rgba(28, 43, 45, 0.75);
+}
+.su-btn--primary .su-btn-arrow { transition: transform 0.25s var(--ease, ease); }
+.su-btn--primary:hover .su-btn-arrow { transform: translateX(3px); }
+.su-btn--ghost {
+  border: 1px solid #e2d5c2;
+  background: rgba(255, 255, 255, 0.8);
+  color: var(--ink, #1c2b2d);
+}
+.su-btn--ghost:hover {
+  border-color: var(--su-gold);
+  background: #fff;
+}
+
+/* One line for the stay card when the room panel already shows the full notice. */
+.su--slim {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0 0 12px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  animation-duration: 0.3s;
+}
+.su--slim::before { width: 3px; height: auto; inset: 0 auto 0 0; background: linear-gradient(180deg, var(--su-gold), var(--su-accent)); }
+.su--slim .su-glow { display: none; }
+.su--slim .su-icon { width: 34px; height: 34px; border-radius: 10px; }
+.su-slim-text { display: grid; gap: 1px; min-width: 0; flex: 1; }
+.su-slim-text strong { font-size: 13.5px; line-height: 1.35; }
+.su-slim-link {
+  justify-self: start;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 800;
+  color: var(--su-accent);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.su-slim-link:focus-visible { outline: 2px solid var(--su-gold); outline-offset: 2px; border-radius: 4px; }
+
+/* Smaller version inside the hotel page's room panel. */
+.su--compact {
+  gap: 12px;
+  margin: 4px 0 0;
+  padding: 16px 14px;
+  border-radius: var(--r-md, 18px);
+}
+.su--compact .su-icon { width: 38px; height: 38px; border-radius: 12px; }
+.su--compact .su-title { font-size: clamp(16px, 4vw, 19px); }
+.su--compact .su-text { font-size: 13px; }
+.su--compact .su-btn { min-height: 42px; font-size: 13.5px; }
+
+@media (min-width: 640px) {
+  .su { padding: 26px 28px; gap: 18px; }
+  .su-actions { display: flex; flex-wrap: wrap; }
+  .su-btn { padding: 0 24px; }
+  .su--compact { padding: 18px 20px; }
+}
+
+@media (min-width: 1024px) {
+  .su-glow { width: 300px; height: 300px; top: -120px; right: -90px; }
+}
+
+@keyframes su-in {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .su, .su-btn, .su-btn-arrow { animation: none; transition: none; }
+}

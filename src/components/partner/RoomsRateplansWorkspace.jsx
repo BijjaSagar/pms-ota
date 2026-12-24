@@ -127,7 +127,7 @@ function validateRoom(form) {
     else if (maxOccupancy > maxAdults + maxChildren) errors.maxOccupancy = 'Must not be more than adults + children.';
     else if (!errors.baseChildren && baseAdults + baseChildren > maxOccupancy) errors.baseChildren = 'Base adults + children must fit the occupancy.';
   }
-  if (!MONEY.test(form.pricePerGuest) || Number(form.pricePerGuest) < 1) errors.pricePerGuest = 'Enter the room-only rate in rupees.';
+  if (!MONEY.test(form.pricePerGuest) || Number(form.pricePerGuest) < 1) errors.pricePerGuest = 'Enter the room-only price per room in rupees.';
   ['extraAdultRate', 'childRate'].forEach((key) => { if (!MONEY.test(String(form[key] || '0'))) errors[key] = 'Enter an amount in rupees (0 for none).'; });
   return errors;
 }
@@ -470,7 +470,7 @@ export default function RoomsRateplansWorkspace({ property, onPropertyChange }) 
                     <div className="rrw-room-title">
                       <h4>{room.roomName}</h4>
                       <p>{room.description || summary}</p>
-                      <p className="rrw-room-meta">{room.roomCount} room{room.roomCount === 1 ? '' : 's'} · {masterLabel('mealOption', room.mealOption)} · {rupees(room.pricePerGuest)} room only</p>
+                      <p className="rrw-room-meta">{room.roomCount} room{room.roomCount === 1 ? '' : 's'} · {masterLabel('mealOption', room.mealOption)} · {rupees(room.pricePerGuest)} room-only per room</p>
                     </div>
                     <label className="rrw-switch" title={on ? 'Room is on sale' : 'Room is off'}>
                       <input type="checkbox" checked={on} disabled={busy === `status-${room.id}`} onChange={() => toggleRoom(room)} aria-label={`${room.roomName} on sale`} />
@@ -600,7 +600,7 @@ export default function RoomsRateplansWorkspace({ property, onPropertyChange }) 
                 {MEAL_OPTIONS.map(([value, label]) => <option key={value} value={value} disabled={!value}>{label}</option>)}
               </select>
             </Field>
-            <Field label="Room-only rate (₹ per night)" error={errors.pricePerGuest} hint="For the base adults. Meal plans add the meal prices.">
+            <Field label="Room-only price per room (₹ / night)" error={errors.pricePerGuest} hint="One price for the room, for the base adults. Meal plans add the meal prices (per room).">
               <input type="number" min="1" inputMode="decimal" value={form.pricePerGuest} onChange={(event) => setField('pricePerGuest', event.target.value)} placeholder="e.g. 1800" />
             </Field>
             <Field label="Extra adult charge (₹ per night)" error={errors.extraAdultRate}>
@@ -705,7 +705,7 @@ export default function RoomsRateplansWorkspace({ property, onPropertyChange }) 
           <div className="rrw-drawer-summary">
             <div><span>Status</span><strong>{detailRoom.active !== false ? 'On sale' : 'Off'}</strong></div>
             <div><span>Rateplans on sale</span><strong>{(detailRoom.ratePlans ?? []).filter((plan) => plan.active).length}</strong></div>
-            <div><span>Room-only rate</span><strong>{rupees(detailRoom.pricePerGuest)}</strong></div>
+            <div><span>Room-only price per room</span><strong>{rupees(detailRoom.pricePerGuest)}</strong></div>
           </div>
           <h4 className="rrw-drawer-label">Rateplans</h4>
           <div className="rrw-drawer-plans">

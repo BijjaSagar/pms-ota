@@ -1,0 +1,12 @@
+/* Classic / Luxe switch. Loaded by DesignSwitch.jsx itself, so it is styled on every page
+   and in both designs (it used to live in hotels-luxe.css, which Classic pages never load). */
+.design-switch { display: inline-flex; gap: 2px; padding: 3px; border: 1px solid #E4E2DB; border-radius: 999px; background: #fff; }
+.design-switch button {
+  -webkit-appearance: none; appearance: none;
+  height: 30px; padding: 0 14px; border: 0; border-radius: 999px; background: transparent; color: #5B6B6D;
+  font-family: inherit; font-size: 12.5px; font-weight: 700; line-height: 1; cursor: pointer; transition: background .2s, color .2s;
+}
+.design-switch button:hover { color: #1C2B2D; }
+.design-switch button.is-on { background: #1C2B2D; color: #fff; }
+.design-switch button:focus-visible { outline: 3px solid rgba(176, 141, 87, .45); outline-offset: 2px; }
+.design-switch-row { display: flex; justify-content: flex-end; margin-bottom: 12px; }
