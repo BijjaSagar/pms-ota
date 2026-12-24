@@ -2369,3 +2369,9 @@ body:has(.pay-luxe) {
 .pay-luxe .pay-cards-pay-btn.is-ready:hover {
   background: #6E5329;
 }
+
+/* Room hold ended: the timer pill turns into a muted "Hold ended" notice */
+.pay-timer-pill.is-expired {
+  background: #fdecea;
+  color: #b42318;
+}

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { BedDouble, CreditCard, Download, Eye, RefreshCw, RotateCcw, Tag, Target } from 'lucide-react';
-import { currentPropertyId, propertyAnalyticsSectionPath } from './paths.js';
+import { currentPropertyId, propertyAnalyticsSectionPath, routePropertyId } from './paths.js';
 import { AnalyticsPanel } from './AnalyticsPanel.jsx';
 import { AspPanel } from './AspPanel.jsx';
 import { getPropertyAnalytics } from '../../lib/api/analytics.js';
@@ -18,6 +18,7 @@ import { downloadAnalyticsPdf } from '../../lib/utils/analyticsPdf.js';
 import { downloadCsv } from '../../lib/utils/download.js';
 import '../../styles/partner-properties.css';
 import '../../styles/partner-analytics.css';
+import { toUserMessage } from '../../lib/api/userMessage.js';
 
 const KPI_ICONS = {
   'room-nights': BedDouble,
@@ -38,7 +39,8 @@ const MIN_WEEK_OFFSET = -12;
 const MAX_WEEK_OFFSET = 12;
 
 export function PropertyAnalytics({ property }) {
-  const { propertyId } = useParams();
+  const { propertyId: routeParam } = useParams();
+  const propertyId = routePropertyId(routeParam);
   const id = property?.id || currentPropertyId(propertyId);
   const [params] = useSearchParams();
   const [filters, setFilters] = useState(() => createInitialAnalyticsFilters());
@@ -81,7 +83,7 @@ export function PropertyAnalytics({ property }) {
         setPayload(data);
       } catch (problem) {
         if (stale() || problem?.name === 'AbortError') return;
-        setLoadError(problem?.message || 'Unable to load analytics right now.');
+        setLoadError(toUserMessage(problem, { fallback: 'Unable to load analytics right now.' }));
       } finally {
         if (!stale()) setLoading(false);
       }
@@ -139,6 +141,7 @@ export function PropertyAnalytics({ property }) {
               .join(' | ') || 'No competitors tracked',
             `#${day.rank}`,
           ]),
+          { moduleName: 'PARTNER_HUB', fileKind: 'analytics ASP data' },
         );
       } else {
         const rows = [
@@ -161,6 +164,7 @@ export function PropertyAnalytics({ property }) {
           `analytics-${activeSection}-data.csv`,
           ['Analysis', 'Category', 'Our Property', 'Competitor Avg'],
           rows,
+          { moduleName: 'PARTNER_HUB', fileKind: `analytics ${activeSection} data` },
         );
       }
     } finally {

@@ -9,6 +9,16 @@ import {
   createRatePlan, deleteRatePlan, deleteRoom, getProperty, loadMasters, saveRoomAmenities, saveRoomFull, setRoomStatus, updateRatePlan,
 } from '../../lib/api/properties.js';
 import { PageHeadAside } from './PageHeadAside.jsx';
+import { trackFormSubmit } from '../../lib/analytics/monitoringTracker.js';
+import { toUserMessage } from '../../lib/api/userMessage.js';
+
+// Only failed saves are sent from here: every successful room / rate-plan change is
+// logged by the backend with its old → new values, so a success row would be a duplicate.
+const trackRoomForm = (formName, success, { errorCount = 0, reason, recordType = 'ROOM_TYPE', recordId } = {}) => {
+  if (success) return;
+  trackFormSubmit({ formName, moduleName: 'PARTNER_ROOMS', success, errorCount, reason, recordType, recordId });
+};
+const apiReason = (problem) => `API_${problem?.status ?? 'ERROR'}`;
 
 // Rooms & Rateplans of a property, all saved on the server: rooms (with beds,
 // occupancy and charges), their on/off switch, and extra rate plans
@@ -283,7 +293,7 @@ export default function RoomsRateplansWorkspace({ property, onPropertyChange }) 
       if (detail?.rooms) onPropertyChange?.(detail);
       if (success) setNotice({ kind: 'success', text: success });
     } catch (problem) {
-      setNotice({ kind: 'error', text: problem?.message || 'That did not work. Please try again.' });
+      setNotice({ kind: 'error', text: toUserMessage(problem, { fallback: 'That did not work. Please try again.' }) });
       throw problem;
     } finally {
       setBusy('');
@@ -308,15 +318,19 @@ export default function RoomsRateplansWorkspace({ property, onPropertyChange }) 
   const saveRoomForm = async () => {
     const problems = validateRoom(form);
     setErrors(problems);
+    const formName = modal.roomId ? 'EDIT_ROOM_TYPE' : 'CREATE_ROOM_TYPE';
     if (Object.keys(problems).length) {
+      trackRoomForm(formName, false, { errorCount: Object.keys(problems).length, reason: 'VALIDATION', recordId: modal.roomId });
       setNotice({ kind: 'error', text: 'Fix the highlighted room details, then save.' });
       return;
     }
     try {
       await run('room', () => saveRoomFull(propertyId, modal.roomId, roomBody(form)), `${form.roomName.trim()} saved.`);
+      trackRoomForm(formName, true, { recordId: modal.roomId ?? propertyId, recordType: modal.roomId ? 'ROOM_TYPE' : 'PROPERTY' });
       close();
     } catch (problem) {
       const fieldProblems = apiErrors(problem);
+      trackRoomForm(formName, false, { errorCount: Object.keys(fieldProblems).length || 1, reason: apiReason(problem), recordId: modal.roomId });
       if (Object.keys(fieldProblems).length) setErrors(fieldProblems);
     }
   };
@@ -345,12 +359,21 @@ export default function RoomsRateplansWorkspace({ property, onPropertyChange }) 
         await saveRoomAmenities(propertyId, room.id, answers);
         return getProperty(propertyId); // the amenities call answers with the amenity view, not the property
       }, `Amenities updated for ${room.roomName}.`);
+      trackRoomForm('ROOM_AMENITIES', true, { recordId: room.id });
       close();
-    } catch { /* the notice says what went wrong */ }
+    } catch (problem) {
+      trackRoomForm('ROOM_AMENITIES', false, { errorCount: 1, reason: apiReason(problem), recordId: room.id });
+    }
   };
 
+  // A drawer / modal covers the page notice, so an error is repeated inside it.
+  const modalNotice = modal && notice?.kind === 'error'
+    ? <div className="rrw-notice error" role="alert">{notice.text}</div>
+    : null;
+
   const toggleRoom = (room) => run(`status-${room.id}`, () => setRoomStatus(propertyId, room.id, room.active === false),
-    `${room.roomName} is now ${room.active === false ? 'on sale' : 'off – not shown or sold'}.`).catch(() => {});
+    `${room.roomName} is now ${room.active === false ? 'on sale' : 'off – not shown or sold'}.`)
+    .catch(() => { /* run() shows the error in the notice */ });
 
   const openPlan = (room) => {
     setPlanForm(emptyPlanForm());
@@ -366,7 +389,10 @@ export default function RoomsRateplansWorkspace({ property, onPropertyChange }) 
   const savePlan = async () => {
     const problems = validatePlan(planForm);
     setPlanErrors(problems);
-    if (Object.keys(problems).length) return;
+    if (Object.keys(problems).length) {
+      trackRoomForm('CREATE_RATE_PLAN', false, { errorCount: Object.keys(problems).length, reason: 'VALIDATION', recordId: detailRoom?.id });
+      return;
+    }
     const room = detailRoom;
     try {
       await run('plan', () => createRatePlan(propertyId, room.id, {
@@ -380,17 +406,21 @@ export default function RoomsRateplansWorkspace({ property, onPropertyChange }) 
         extraAdultRate: Number(planForm.extraAdultRate || 0),
         childRate: Number(planForm.childRate || 0),
       }), `${planForm.name.trim()} added to ${room.roomName}.`);
+      trackRoomForm('CREATE_RATE_PLAN', true, { recordId: room.id });
       setModal({ type: 'details', roomId: room.id });
     } catch (problem) {
       const fieldProblems = apiErrors(problem);
+      trackRoomForm('CREATE_RATE_PLAN', false, { errorCount: Object.keys(fieldProblems).length || 1, reason: apiReason(problem), recordId: room.id });
       if (Object.keys(fieldProblems).length) setPlanErrors(fieldProblems);
     }
   };
 
   const togglePlan = (room, plan) => run(`plan-${plan.id}`, () => updateRatePlan(propertyId, room.id, plan.id, { active: !plan.active }),
-    `${plan.name} is now ${plan.active ? 'off' : 'on sale'}.`).catch(() => {});
+    `${plan.name} is now ${plan.active ? 'off' : 'on sale'}.`)
+    .catch(() => { /* run() shows the error in the notice (also inside the open drawer) */ });
 
-  const removePlan = (room, plan) => run(`plan-${plan.id}`, () => deleteRatePlan(propertyId, room.id, plan.id), `${plan.name} removed.`).catch(() => {});
+  const removePlan = (room, plan) => run(`plan-${plan.id}`, () => deleteRatePlan(propertyId, room.id, plan.id), `${plan.name} removed.`)
+    .catch(() => { /* run() shows the error in the notice (also inside the open drawer) */ });
 
   const removeRoom = async (room) => {
     try {
@@ -405,7 +435,7 @@ export default function RoomsRateplansWorkspace({ property, onPropertyChange }) 
     <div className="rrw-root">
       <PageHeadAside>
         <div className="rrw-header-actions">
-          <button type="button" className="rrw-create-btn" onClick={() => openRoom(null)} disabled={!mastersReady}>
+          <button type="button" className="rrw-create-btn" data-track-action="CREATE_ROOM_TYPE_CLICKED" data-track-module="PARTNER_ROOMS" onClick={() => openRoom(null)} disabled={!mastersReady}>
             <Plus size={16} aria-hidden="true" /> Create New Room
           </button>
         </div>
@@ -459,15 +489,15 @@ export default function RoomsRateplansWorkspace({ property, onPropertyChange }) 
                       {onSale.length > 3 && <span className="is-more">+ {onSale.length - 3} more</span>}
                       {!onSale.length && <span className="is-empty">No rateplans on sale</span>}
                     </div>
-                    <button type="button" className="rrw-link" onClick={() => setModal({ type: 'details', roomId: room.id })}>
+                    <button type="button" className="rrw-link" data-track-action="VIEW_ROOM_TYPE" data-track-module="PARTNER_ROOMS" data-track-record-type="ROOM_TYPE" data-track-record-id={room.id} onClick={() => setModal({ type: 'details', roomId: room.id })}>
                       Click to View Rateplans <ChevronRight size={14} aria-hidden="true" />
                     </button>
                   </div>
 
                   <div className="rrw-room-actions">
-                    <button type="button" onClick={() => openRoom(room)} disabled={!mastersReady}><Pencil size={14} aria-hidden="true" /> Edit Room</button>
-                    <button type="button" onClick={() => openPlan(room)}><Plus size={14} aria-hidden="true" /> Add Rateplan</button>
-                    <button type="button" onClick={() => openAmenities(room)} disabled={!mastersReady}><Check size={14} aria-hidden="true" /> Edit Amenities</button>
+                    <button type="button" data-track-action="EDIT_ROOM_TYPE_CLICKED" data-track-module="PARTNER_ROOMS" data-track-record-type="ROOM_TYPE" data-track-record-id={room.id} onClick={() => openRoom(room)} disabled={!mastersReady}><Pencil size={14} aria-hidden="true" /> Edit Room</button>
+                    <button type="button" data-track-action="ADD_RATE_PLAN_CLICKED" data-track-module="PARTNER_ROOMS" data-track-record-type="ROOM_TYPE" data-track-record-id={room.id} onClick={() => openPlan(room)}><Plus size={14} aria-hidden="true" /> Add Rateplan</button>
+                    <button type="button" data-track-action="EDIT_ROOM_AMENITIES_CLICKED" data-track-module="PARTNER_ROOMS" data-track-record-type="ROOM_TYPE" data-track-record-id={room.id} onClick={() => openAmenities(room)} disabled={!mastersReady}><Check size={14} aria-hidden="true" /> Edit Amenities</button>
                   </div>
                 </article>
               );
@@ -478,13 +508,14 @@ export default function RoomsRateplansWorkspace({ property, onPropertyChange }) 
             <BedDouble size={28} aria-hidden="true" />
             <h4>No rooms added yet</h4>
             <p>Create your first room category to start configuring rateplans.</p>
-            <button type="button" className="rrw-create-btn" onClick={() => openRoom(null)} disabled={!mastersReady}><Plus size={16} aria-hidden="true" /> Create New Room</button>
+            <button type="button" className="rrw-create-btn" data-track-action="CREATE_ROOM_TYPE_CLICKED" data-track-module="PARTNER_ROOMS" onClick={() => openRoom(null)} disabled={!mastersReady}><Plus size={16} aria-hidden="true" /> Create New Room</button>
           </div>
         )}
       </section>
 
       {modal?.type === 'room' && (
         <ModalShell title={modal.roomId ? 'Edit Room' : 'Create New Room'} subtitle="Room details, beds, occupancy and price. Guests see these when they book." onClose={close} wide>
+          {modalNotice}
           <h4 className="rrw-form-title">Room details</h4>
           <div className="rrw-form-grid">
             <Field label="Display room name" error={errors.roomName} full>
@@ -601,6 +632,7 @@ export default function RoomsRateplansWorkspace({ property, onPropertyChange }) 
 
       {modal?.type === 'amenities' && detailRoom && (
         <ModalShell title="Edit Amenities" subtitle={detailRoom.roomName} onClose={close}>
+          {modalNotice}
           <div className="rrw-amenity-grid is-solo">
             {ROOM_AMENITY_ITEMS.map((item) => (
               <div className="rrw-amenity-row" key={item.id}>
@@ -618,6 +650,7 @@ export default function RoomsRateplansWorkspace({ property, onPropertyChange }) 
 
       {modal?.type === 'plan' && detailRoom && (
         <ModalShell title="Add Rateplan" subtitle={`A new way to sell ${detailRoom.roomName}.`} onClose={close}>
+          {modalNotice}
           <div className="rrw-form-grid">
             <div className="rrw-field is-full">
               <span>Type</span>
@@ -668,6 +701,7 @@ export default function RoomsRateplansWorkspace({ property, onPropertyChange }) 
 
       {modal?.type === 'details' && detailRoom && (
         <DrawerShell title={detailRoom.roomName} subtitle="Every way this room is sold" onClose={close}>
+          {modalNotice}
           <div className="rrw-drawer-summary">
             <div><span>Status</span><strong>{detailRoom.active !== false ? 'On sale' : 'Off'}</strong></div>
             <div><span>Rateplans on sale</span><strong>{(detailRoom.ratePlans ?? []).filter((plan) => plan.active).length}</strong></div>
@@ -694,7 +728,7 @@ export default function RoomsRateplansWorkspace({ property, onPropertyChange }) 
                       <span className="rrw-switch-track"><span className="rrw-switch-thumb" /></span>
                     </label>
                     {!plan.standard ? (
-                      <button type="button" onClick={() => removePlan(detailRoom, plan)} disabled={busy === `plan-${plan.id}`} aria-label={`Remove ${plan.name}`}><X size={15} aria-hidden="true" /></button>
+                      <button type="button" data-track-action="DELETE_RATE_PLAN_CLICKED" data-track-module="PARTNER_ROOMS" data-track-record-type="RATE_PLAN" data-track-record-id={plan.id} onClick={() => removePlan(detailRoom, plan)} disabled={busy === `plan-${plan.id}`} aria-label={`Remove ${plan.name}`}><X size={15} aria-hidden="true" /></button>
                     ) : null}
                   </div>
                 </article>
@@ -708,7 +742,7 @@ export default function RoomsRateplansWorkspace({ property, onPropertyChange }) 
               <p>Remove <strong>{detailRoom.roomName}</strong>? Its rates and inventory are deleted. A room with bookings can not be removed – switch it off instead.</p>
               <div>
                 <button type="button" className="rrw-btn is-light" onClick={() => setConfirmRemove(false)}>Keep room</button>
-                <button type="button" className="rrw-btn is-danger" onClick={() => removeRoom(detailRoom)} disabled={busy === 'remove'}>{busy === 'remove' ? 'Removing…' : 'Remove room'}</button>
+                <button type="button" className="rrw-btn is-danger" data-track-action="DELETE_ROOM_TYPE_CLICKED" data-track-module="PARTNER_ROOMS" data-track-record-type="ROOM_TYPE" data-track-record-id={detailRoom.id} onClick={() => removeRoom(detailRoom)} disabled={busy === 'remove'}>{busy === 'remove' ? 'Removing…' : 'Remove room'}</button>
               </div>
             </div>
           ) : (

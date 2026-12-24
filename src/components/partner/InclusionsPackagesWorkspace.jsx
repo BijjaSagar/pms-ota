@@ -9,6 +9,7 @@ import {
   setPlanInclusions, updatePlanInclusion, updateRatePlan,
 } from '../../lib/api/properties.js';
 import { PageHeadAside } from './PageHeadAside.jsx';
+import { toUserMessage } from '../../lib/api/userMessage.js';
 
 // Inclusions & Packages, saved on the server. Rooms and their rate plans are
 // the property's own (Rooms & Rateplans); each plan offers inclusions from
@@ -113,7 +114,7 @@ export default function InclusionsPackagesWorkspace({ property, onPropertyChange
       setData(next);
       setSelectedRoomId((current) => current || next.rooms[0]?.id || '');
     } catch (problem) {
-      setLoadError(problem?.message || 'Could not load the inclusions.');
+      setLoadError(toUserMessage(problem, { fallback: 'Could not load the inclusions.' }));
     }
   }, [propertyId]);
   useEffect(() => { load(); }, [load]);
@@ -152,7 +153,7 @@ export default function InclusionsPackagesWorkspace({ property, onPropertyChange
     } catch (problem) {
       const fields = fieldErrors(problem);
       if (Object.keys(fields).length && modal) setErrors(fields);
-      else setNotice({ kind: 'error', text: problem?.message || 'That did not work. Please try again.' });
+      else setNotice({ kind: 'error', text: toUserMessage(problem, { fallback: 'That did not work. Please try again.' }) });
       return false;
     } finally {
       setBusy(false);
@@ -274,7 +275,7 @@ export default function InclusionsPackagesWorkspace({ property, onPropertyChange
     } catch (problem) {
       const fields = fieldErrors(problem);
       if (Object.keys(fields).length) setErrors(fields);
-      else setNotice({ kind: 'error', text: problem?.message || 'We could not save the package.' });
+      else setNotice({ kind: 'error', text: toUserMessage(problem, { fallback: 'We could not save the package.' }) });
     } finally {
       setBusy(false);
     }
@@ -289,7 +290,7 @@ export default function InclusionsPackagesWorkspace({ property, onPropertyChange
       setConfirm(null);
       close();
     } catch (problem) {
-      setErrors({ name: problem?.message || 'We could not delete the package.' });
+      setErrors({ name: toUserMessage(problem, { fallback: 'We could not delete the package.' }) });
     } finally {
       setBusy(false);
     }

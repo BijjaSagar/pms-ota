@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { addonTotal, addons, getAddon, EARLY_CHECK_IN_ID, LATE_CHECK_OUT_ID } from '../../lib/data/addons.js';
 import { cancellationDeadline, formatDate, formatPolicyTime, shortPolicyTime } from '../../lib/utils/date.js';
+import { hotelDetailsUrl } from '../../lib/utils/hotelUrls.js';
 import { formatCurrency } from '../../lib/utils/pricing.js';
 import { EMAIL_MAX, MOBILE_INPUT_PROPS, sanitizeMobileInput, upperAlnum } from '../../lib/utils/validation.js';
 import { SPECIAL_REQUESTS_MAX, fieldError, fieldLabel, suggestEmail } from '../../lib/utils/checkoutValidation.js';
@@ -113,7 +114,7 @@ export function LuxeCheckout({
   return (
     <form className="lc" onSubmit={onSubmit} noValidate>
       <div className="lc-top">
-        <Link to={`/hotels/${hotel.slug}`} className="lc-back"><ArrowLeft size={16} aria-hidden="true" />Back to {hotel.name}</Link>
+        <Link to={hotelDetailsUrl(hotel, search)} className="lc-back"><ArrowLeft size={16} aria-hidden="true" />Back to {hotel.name}</Link>
         {designSwitch}
       </div>
       <header className="lc-head">
@@ -361,7 +362,7 @@ export function LuxeCheckout({
               {submitError ? <p className="lc-msg lc-submit-err" role="alert">{submitError}</p> : null}
               <button type="submit" className="lc-cta" disabled={saving || stayLoading} aria-busy={saving}>{cta}{saving ? null : <ArrowRight size={17} aria-hidden="true" />}</button>
               <p className="lc-fine">{room.refundable ? 'Free cancellation on this rate.' : 'Non-refundable rate.'} By continuing you agree to the hotel’s rules and TriponX’s terms.</p>
-              <Link to={`/hotels/${hotel.slug}`} className="lc-change">Change room</Link>
+              <Link to={hotelDetailsUrl(hotel, search)} className="lc-change">Change room</Link>
             </div>
           </div>
         </aside>

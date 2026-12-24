@@ -1,4 +1,4 @@
 import { createContext } from 'react';
 
-/** { hotels, ready, error, getHotelBySlug, getHotelById, refresh } - see CatalogueProvider. */
+/** { ready, error, version, refreshToken, getHotelBySlug, getHotelById, refresh, store } - see CatalogueProvider. */
 export const CatalogueContext = createContext(null);

@@ -1310,3 +1310,25 @@
 }
 .pp-soon-title { margin: 0; font-size: 20px; font-weight: 800; color: var(--ink); }
 .pp-soon-text { margin: 0; max-width: 520px; font-size: 14px; line-height: 1.6; color: var(--muted); }
+
+/* Change password dialog (account menu) */
+.cpw-form { display: grid; gap: 14px; }
+.cpw-form .form-field input { width: 100%; }
+.cpw-form .muted-sm { margin: 0; }
+.cpw-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 4px; }
+.cpw-done { display: grid; justify-items: center; gap: 14px; text-align: center; padding: 6px 0 2px; }
+.cpw-done p { margin: 0; max-width: 34ch; }
+.cpw-done-icon { color: #2f7d4f; }
+@media (max-width: 420px) {
+  .cpw-actions { flex-direction: column-reverse; }
+  .cpw-actions .btn { width: 100%; }
+}
+
+/* Public numeric Hotel ID (as in the website links), shown next to the PTR reference */
+.ref-code.ref-code-num {
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}

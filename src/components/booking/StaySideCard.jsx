@@ -5,6 +5,7 @@ import { cancellationDeadline, formatDate, shortPolicyTime } from '../../lib/uti
 import { PriceBreakdown } from './PriceBreakdown.jsx';
 import { MEAL_LABELS } from '../../lib/utils/ratePlans.js';
 import '../../styles/checkout.css';
+import { photoProps } from '../../lib/utils/photoSrc.js';
 
 const ratingWord = (r) => (r >= 4.8 ? 'Exceptional' : 'Excellent');
 
@@ -15,7 +16,7 @@ export function StaySideCard({ hotel, room, search, price, addons, totalLabel, t
   return (
     <div className="booking-card co-side">
       <div className="sum-head">
-        <img className="sum-thumb" src={room.image || hotel.images[0]} alt="" loading="lazy" decoding="async" />
+        <img className="sum-thumb" alt="" {...photoProps(room.image || hotel.images[0], { sizes: '84px', base: 320, width: undefined, height: undefined })} />
         <div className="co-min">
           <p className="h-room">{hotel.name}</p>
           <p className="muted-sm mb-6">{room.name} · {room.ratePlanName ?? MEAL_LABELS[room.ratePlan ?? 'EP']}</p>

@@ -10,6 +10,7 @@
 //   POST /partner/properties/:id/rates/extras/blackouts    { from, to, reason? }
 //   DEL  /partner/properties/:id/rates/extras/blackouts/:blackoutId
 import { partnerApi } from '../context/AuthProvider.jsx';
+import { toUserMessage } from './userMessage.js';
 
 const base = (propertyId) => `/partner/properties/${encodeURIComponent(propertyId)}/rates`;
 
@@ -62,5 +63,5 @@ export function apiProblem(error, fallback = 'Something went wrong. Please try a
       ? `Too many changes in a short time. Please wait ${wait} second${wait === 1 ? '' : 's'} and try again.`
       : 'Too many changes in a short time. Please wait a minute and try again.';
   }
-  return error?.message || fallback;
+  return toUserMessage(error, { fallback });
 }

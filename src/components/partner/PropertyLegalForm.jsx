@@ -8,6 +8,8 @@ import {
 } from '../../lib/api/properties.js';
 import { revealFirstError } from '../../lib/utils/revealError.js';
 import { BANK_ACCOUNT_RE, GSTIN_RE, IFSC_RE, digitsOnly, upperAlnum } from '../../lib/utils/validation.js';
+import { trackDownload, trackEvent, trackFormSubmit } from '../../lib/analytics/monitoringTracker.js';
+import { toUserMessage } from '../../lib/api/userMessage.js';
 
 const LABELS = {
   legalName: 'Legal name', pan: 'PAN', gstin: 'GSTIN', accountHolder: 'Account holder name', bankName: 'Bank name',
@@ -98,7 +100,7 @@ export function PropertyLegalForm({ property, SectionCard, allOtherComplete, onS
     } catch (error) {
       const found = formErrors(error, LABELS);
       setErrors((current) => ({ ...current, ...found }));
-      notify({ kind: 'error', text: error.message });
+      notify({ kind: 'error', text: Object.keys(found).length ? 'Fix the highlighted fields, then save again.' : toUserMessage(error, { fallback: 'Could not save. Please try again.' }) });
       if (Object.keys(found).length) revealFirstError(formRef.current);
     } finally {
       busyRef.current = false;
@@ -110,7 +112,12 @@ export function PropertyLegalForm({ property, SectionCard, allOtherComplete, onS
     event.preventDefault();
     const found = validate(form, saved);
     setErrors(found);
-    if (Object.keys(found).length) { revealFirstError(formRef.current); return; }
+    // Counts only: PAN, GSTIN, IFSC and account numbers are never sent to telemetry.
+    if (Object.keys(found).length) {
+      trackFormSubmit({ formName: 'PROPERTY_LEGAL_DETAILS', moduleName: 'PARTNER_HUB', success: false, errorCount: Object.keys(found).length, reason: 'VALIDATION', recordType: 'PROPERTY', recordId: property.id });
+      revealFirstError(formRef.current);
+      return;
+    }
     run('save', async () => {
       // Sent compacted (no spaces, upper-case): the API stores exactly what it receives.
       const next = await saveLegal(property.id, {
@@ -123,6 +130,7 @@ export function PropertyLegalForm({ property, SectionCard, allOtherComplete, onS
         ifsc: compact(form.ifsc),
         accountNumber: compact(form.accountNumber),
       });
+      trackFormSubmit({ formName: 'PROPERTY_LEGAL_DETAILS', moduleName: 'PARTNER_HUB', success: true, recordType: 'PROPERTY', recordId: property.id });
       onSaved(next);
       setForm(formFrom(next.legal));
       setDirty(false);
@@ -146,8 +154,13 @@ export function PropertyLegalForm({ property, SectionCard, allOtherComplete, onS
     link.download = document.name;
     link.click();
     setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    trackDownload({ fileType: String(document.name || '').split('.').pop(), fileKind: `legal document ${document.type}`, moduleName: 'PARTNER_HUB', recordType: 'PROPERTY', recordId: property.id });
   });
-  const submit = () => run('submit', async () => { onSubmitted(await submitProperty(property.id)); });
+  const submit = () => run('submit', async () => {
+    const result = await submitProperty(property.id);
+    trackEvent({ actionName: 'PROPERTY_SUBMITTED_FOR_REVIEW', moduleName: 'PARTNER_HUB', recordType: 'PROPERTY', recordId: property.id });
+    onSubmitted(result);
+  });
 
   const documents = [
     ['OWNERSHIP', 'Ownership, registration or lease document', 'PDF or photo, up to 10 MB'],

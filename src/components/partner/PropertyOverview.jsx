@@ -13,6 +13,7 @@ import { inr } from '../../lib/data/sampleBookings.js';
 import { nameOf } from '../../lib/utils/propertySummary.js';
 import { propertyAnalyticsSectionPath, propertyDetailsPath } from './paths.js';
 import '../../styles/partner-overview.css';
+import { toUserMessage } from '../../lib/api/userMessage.js';
 
 const clean = (value) => String(value ?? '').trim().replace(/\s+/g, ' ');
 
@@ -23,7 +24,7 @@ const MAX_COMPETITORS = 10;
 /** Show up to 6 live TriponX hotels at a time in "Our suggestions". */
 const SUGGESTION_LIMIT = 6;
 
-const errorText = (err, fallback) => err?.message || err?.body?.message || fallback;
+const errorText = (err, fallback) => toUserMessage(err, { fallback });
 const count = (value) => (Number.isFinite(Number(value)) ? Number(value).toLocaleString('en-IN') : '—');
 const percent = (value) => (Number.isFinite(Number(value)) ? `${Number(value).toFixed(1)}%` : '—');
 
@@ -119,7 +120,7 @@ export function PropertyOverview({ property }) {
         setCompetitors(data?.competitors ?? []);
         setPeers(data?.suggestedPeers ?? []);
       })
-      .catch(() => {});
+      .catch((err) => setError(errorText(err, 'We could not refresh your competitors. Reload the page to see the latest list.')));
   };
 
   const copyText = async (key, value) => {

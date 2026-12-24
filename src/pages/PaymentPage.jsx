@@ -1,6 +1,6 @@
 // Dynamic Payment Checkout (/payment and /payment/:reference)
 // Backed 100% by PostgreSQL via /api/v1/me/payments/* (Classic & Luxe themes).
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   AlertCircle,
@@ -39,7 +39,10 @@ import {
   removePaymentGiftCard,
 } from '../lib/api/paymentCheckout.js';
 import { useTrips } from '../lib/context/useTrips.js';
+import { trackFormSubmit } from '../lib/analytics/monitoringTracker.js';
+import { newIdempotencyKey } from '../lib/api/bookings.js';
 import '../styles/payment-ui.css';
+import { toUserMessage } from '../lib/api/userMessage.js';
 
 const inr = (amount) => `₹${Math.round(Number(amount) || 0).toLocaleString('en-IN')}`;
 
@@ -121,6 +124,7 @@ export default function PaymentPage() {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
   const [remainingSecs, setRemainingSecs] = useState(0);
+  const payAttemptKeyRef = useRef(null);
 
   // Shared UI & feedback states
   const [detailsOpen, setDetailsOpen] = useState(false);
@@ -167,7 +171,7 @@ export default function PaymentPage() {
         setSelectedPayLater(data.payLater.providers[0].id);
       }
     } catch (err) {
-      setLoadError(err?.message || 'Could not load your payment session.');
+      setLoadError(toUserMessage(err, { fallback: 'Could not load your payment session.' }));
     } finally {
       setLoading(false);
     }
@@ -268,7 +272,7 @@ export default function PaymentPage() {
       setGiftCode('');
       setGiftPin('');
     } catch (err) {
-      setActionError(err?.message || 'Could not apply Gift Card.');
+      setActionError(toUserMessage(err, { fallback: 'Could not apply Gift Card.' }));
     } finally {
       setGiftBusy(false);
     }
@@ -283,7 +287,7 @@ export default function PaymentPage() {
       setSession(updated);
       setActionNotice('Gift Card removed.');
     } catch (err) {
-      setActionError(err?.message || 'Could not remove Gift Card.');
+      setActionError(toUserMessage(err, { fallback: 'Could not remove Gift Card.' }));
     } finally {
       setGiftBusy(false);
     }
@@ -298,7 +302,7 @@ export default function PaymentPage() {
       setShareLinkData(link);
       setActionNotice(`Payment link generated for ${inr(link.amount)} (valid for ${link.validMinutes} mins).`);
     } catch (err) {
-      setActionError(err?.message || 'Could not generate payment link.');
+      setActionError(toUserMessage(err, { fallback: 'Could not generate payment link.' }));
     } finally {
       setShareLinkBusy(false);
     }
@@ -317,13 +321,39 @@ export default function PaymentPage() {
     if (!bookingRef || paying) return;
     clearAlerts();
     setPaying(true);
+    // One key per payment attempt; a retry of a failed or lost request reuses it.
+    payAttemptKeyRef.current ??= newIdempotencyKey();
+    // Monitoring: method and outcome only; card, UPI and bank details are never sent.
+    const method = String(payload?.method || 'UNKNOWN').slice(0, 40);
     try {
-      const result = await completeBookingPayment(bookingRef, payload);
+      const result = await completeBookingPayment(bookingRef, payload, { idempotencyKey: payAttemptKeyRef.current });
+      payAttemptKeyRef.current = null;
+      trackFormSubmit({
+        formName: 'PAYMENT', moduleName: 'PAYMENT', success: true,
+        recordType: 'BOOKING', recordId: result?.bookingReference ?? bookingRef, reason: method,
+      });
       await refreshTrips?.().catch(() => {});
-      navigate(`/confirmation/${encodeURIComponent(result.bookingReference)}`, { replace: true });
+      navigate(`/confirmation/${encodeURIComponent(result?.bookingReference ?? bookingRef)}`, { replace: true });
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (err) {
-      setActionError(err?.message || 'Payment could not be completed. Please try again.');
+      // Paid already (an earlier attempt went through, e.g. its answer was lost): that is a success.
+      if (err?.status === 409 && (err.code === 'ALREADY_PAID' || err.alreadyPaid || err.body?.alreadyPaid === true)) {
+        payAttemptKeyRef.current = null;
+        const reference = err.body?.bookingReference || err.body?.reference || bookingRef;
+        trackFormSubmit({
+          formName: 'PAYMENT', moduleName: 'PAYMENT', success: true,
+          recordType: 'BOOKING', recordId: reference, reason: `${method}_ALREADY_PAID`,
+        });
+        await refreshTrips?.().catch(() => {});
+        navigate(`/confirmation/${encodeURIComponent(reference)}`, { replace: true });
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        return;
+      }
+      trackFormSubmit({
+        formName: 'PAYMENT', moduleName: 'PAYMENT', success: false,
+        recordType: 'BOOKING', recordId: bookingRef, reason: `${method}_API_${err?.status ?? 'ERROR'}`,
+      });
+      setActionError(toUserMessage(err, { fallback: 'Payment could not be completed. Please try again.' }));
     } finally {
       setPaying(false);
     }
@@ -348,6 +378,27 @@ export default function PaymentPage() {
           <AlertCircle size={28} aria-hidden="true" />
           <h2>No pending payment found</h2>
           <p>{loadError || 'Start a hotel booking from the catalogue to proceed to payment.'}</p>
+          <div className="pay-pl-actions">
+            <Link to="/hotels" className="pay-submit-btn" style={{ textDecoration: 'none' }}>
+              Browse Hotels
+            </Link>
+            <Link to="/trips" className="pay-pl-secondary-btn" style={{ textDecoration: 'none', display: 'inline-flex', alignItems: 'center' }}>
+              View My Trips
+            </Link>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // Cancelled, released (hold ended) or otherwise not payable: say so instead of offering payment options.
+  if (session.payable === false && booking.paymentStatus !== 'PAID') {
+    return (
+      <div className={`pay-page ${isLuxe ? 'pay-luxe' : ''}`}>
+        <div className="pay-card pay-state-box" role="status">
+          <AlertCircle size={28} aria-hidden="true" />
+          <h2>This booking can’t be paid</h2>
+          <p>{session.notPayableReason || 'This booking can’t be paid online.'}</p>
           <div className="pay-pl-actions">
             <Link to="/hotels" className="pay-submit-btn" style={{ textDecoration: 'none' }}>
               Browse Hotels
@@ -395,9 +446,13 @@ export default function PaymentPage() {
         </Link>
         <div className="pay-topbar-right">
           <DesignSwitch value={design} onChange={setDesign} />
-          <span className="pay-timer-pill" aria-label="Payment session timer">
+          <span
+            className={`pay-timer-pill ${remainingSecs <= 0 ? 'is-expired' : ''}`}
+            aria-label={remainingSecs > 0 ? 'Time left to pay while your room is held' : 'Your room hold has ended'}
+            title={remainingSecs > 0 ? 'Your room is held for you until this timer ends' : 'Your room hold has ended'}
+          >
             <Clock size={13} aria-hidden="true" />
-            {formatTimer(remainingSecs)}
+            {remainingSecs > 0 ? formatTimer(remainingSecs) : 'Hold ended'}
           </span>
           <span className="pay-safe-badge">
             <ShieldCheck size={14} aria-hidden="true" />

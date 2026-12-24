@@ -43,6 +43,7 @@ import { isStrongPassword } from '../../lib/utils/password.js';
 import { PARTNER_PATHS } from './paths.js';
 import '../../styles/partner-property-settings.css';
 import { PageHeadAside } from './PageHeadAside.jsx';
+import { toUserMessage } from '../../lib/api/userMessage.js';
 
 const PASSWORD_HINT = 'Use 8-64 characters with a letter, number and special character, with no spaces.';
 
@@ -141,7 +142,7 @@ export default function PropertySettingsWorkspace({ property, onReload }) {
     setLoadError('');
     getPropertySettings(property.id)
       .then((next) => { if (active) setView(next); })
-      .catch((problem) => { if (active) setLoadError(problem?.message || 'Settings could not be loaded.'); });
+      .catch((problem) => { if (active) setLoadError(toUserMessage(problem, { fallback: 'Settings could not be loaded.' })); });
     return () => { active = false; };
   }, [property.id, loadKey]);
 
@@ -161,7 +162,7 @@ export default function PropertySettingsWorkspace({ property, onReload }) {
       if (success) setStatus({ type: 'success', message: success });
       return result;
     } catch (problem) {
-      setStatus({ type: 'error', message: problem?.message || 'Something went wrong. Please try again.' });
+      setStatus({ type: 'error', message: toUserMessage(problem, { fallback: 'Something went wrong. Please try again.' }) });
       throw problem;
     } finally {
       setBusy('');

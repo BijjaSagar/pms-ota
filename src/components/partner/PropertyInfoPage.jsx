@@ -31,6 +31,7 @@ import { ERROR_FIELD, revealFirstError as revealError } from '../../lib/utils/re
 import { addressToLocationFields, buildAddressQuery, forwardGeocodeAddressInfo, getCurrentCoordinates, GPS_GOOD_ACCURACY_METERS, isAddressMapReady, reverseGeocode } from '../../lib/utils/location.js';
 import '../../styles/auth.css';
 import '../../styles/partner.css';
+import { toUserMessage } from '../../lib/api/userMessage.js';
 
 const RESEND_SECONDS = 60;
 // Names used in messages from the API ("Email must be verified first.").
@@ -113,7 +114,7 @@ function OtpModal({ field, value, resendAfter, initialError, onClose, onResend, 
     try {
       await onVerify(entered); // closes this popup
     } catch (problem) {
-      setError(problem.message);
+      setError(toUserMessage(problem, { fallback: 'That code didn’t work. Please try again.', context: 'auth' }));
       setBusy(false);
     }
   };
@@ -128,7 +129,7 @@ function OtpModal({ field, value, resendAfter, initialError, onClose, onResend, 
       setResendIn(sent.resendAfterSeconds ?? RESEND_SECONDS);
       setOtpKey((key) => key + 1);
     } catch (problem) {
-      setError(problem.message);
+      setError(toUserMessage(problem, { fallback: 'Could not send a new code. Please try again.', context: 'auth' }));
       if (problem.retryAfterSeconds) setResendIn(problem.retryAfterSeconds);
     } finally {
       setBusy(false);
@@ -511,7 +512,7 @@ export function PropertyInfoPage({ property, onPropertyChange }) {
         }));
       } catch (error) {
         if (requestId !== autoGeocodeRequestRef.current) return;
-        setMapError(error instanceof Error ? error.message : 'We could not place this address on the map. Please try again.');
+        setMapError(toUserMessage(error, { fallback: 'We could not place this address on the map. Please try again.' }));
       } finally {
         if (requestId === autoGeocodeRequestRef.current) setGeocodingAddress(false);
       }
@@ -842,7 +843,7 @@ export function PropertyInfoPage({ property, onPropertyChange }) {
       });
     } catch (error) {
       if (requestId !== currentLocationRequestRef.current) return;
-      setMapError(error instanceof Error ? error.message : 'We could not detect your location. Please try again or enter the address manually.');
+      setMapError(toUserMessage(error, { fallback: 'We could not detect your location. Please try again or enter the address manually.' }));
     } finally {
       if (requestId === currentLocationRequestRef.current) setLocating(false);
     }
@@ -896,9 +897,7 @@ export function PropertyInfoPage({ property, onPropertyChange }) {
       setNotice({ kind: 'success', text: 'Address updated from the pin. Check the details below and save.' });
     } catch (error) {
       if (requestId !== pinLookupRequestRef.current) return;
-      setMapError(error instanceof Error
-        ? `${error.message} The pin is saved; you can type the address yourself.`
-        : 'We could not find the address for this pin. The pin is saved; you can type the address yourself.');
+      setMapError(`${toUserMessage(error, { fallback: 'We could not find the address for this pin.' })} The pin is saved; you can type the address yourself.`);
     } finally {
       if (requestId === pinLookupRequestRef.current) setPinLookup(false);
     }
@@ -925,7 +924,7 @@ export function PropertyInfoPage({ property, onPropertyChange }) {
       setNotice({ kind: 'info', text: 'Pin moved to the address you typed. Drag it to the exact entrance if needed.' });
     } catch (error) {
       if (requestId !== autoGeocodeRequestRef.current) return;
-      setMapError(error instanceof Error ? error.message : 'We could not place this address on the map. Please try again.');
+      setMapError(toUserMessage(error, { fallback: 'We could not place this address on the map. Please try again.' }));
     } finally {
       if (requestId === autoGeocodeRequestRef.current) setGeocodingAddress(false);
     }
@@ -950,7 +949,7 @@ export function PropertyInfoPage({ property, onPropertyChange }) {
     } catch (error) {
       if (!mountedRef.current) return;
       const found = formErrors(error, FIELD_LABELS);
-      setNotice({ kind: 'error', text: error.message });
+      setNotice({ kind: 'error', text: showErrors && Object.keys(found).length ? 'Fix the highlighted fields, then save again.' : toUserMessage(error, { fallback: 'Could not save changes. Please try again.' }) });
       if (showErrors && Object.keys(found).length) {
         showErrors(found);
         revealFirstError();
@@ -1072,7 +1071,7 @@ export function PropertyInfoPage({ property, onPropertyChange }) {
     if (!mountedRef.current) return;
     const found = formErrors(error, FIELD_LABELS);
     if (found.coverImage) setPhotoErrors((current) => ({ ...current, coverImage: found.coverImage }));
-    setNotice({ kind: 'error', text: found.coverImage ?? error.message });
+    setNotice({ kind: 'error', text: found.coverImage ?? toUserMessage(error, { fallback: 'Could not upload the photo. Please try again.' }) });
   };
 
   const onCoverSelected = async (event) => {
@@ -1106,7 +1105,7 @@ export function PropertyInfoPage({ property, onPropertyChange }) {
         try {
           await queuePhoto(() => upload(file));
         } catch (error) {
-          problems.push(`${file.name}: ${error.message}`);
+          problems.push(`${file.name}: ${toUserMessage(error, { fallback: 'could not be uploaded.' })}`);
           if (error.status === 0 || error.status === 401 || error.status === 409 || error.status === 429) break;
         }
         if (!mountedRef.current) return;
@@ -1260,9 +1259,9 @@ export function PropertyInfoPage({ property, onPropertyChange }) {
       const found = formErrors(error, FIELD_LABELS);
       if (error.status === 429) {
         // A code was sent a moment ago and still works: let them enter it.
-        setOtp({ field, value, resendAfter: error.retryAfterSeconds ?? RESEND_SECONDS, error: error.message });
+        setOtp({ field, value, resendAfter: error.retryAfterSeconds ?? RESEND_SECONDS, error: toUserMessage(error, { context: 'auth' }) });
       } else {
-        setErrors((current) => ({ ...current, [field]: found[field] ?? error.message }));
+        setErrors((current) => ({ ...current, [field]: found[field] ?? toUserMessage(error, { fallback: 'Could not send the code. Please try again.', context: 'auth' }) }));
         revealFirstError(`#pi-verify-${field}`);
       }
     } finally {

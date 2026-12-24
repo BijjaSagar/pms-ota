@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import { hotelDetailsUrl, hotelListingUrl } from '../lib/utils/hotelUrls.js';
 import { Header, Footer, Photo, Chip } from '../components/Layout.jsx';
 import HeroSlider from '../components/HeroSlider.jsx';
 import {
@@ -10,16 +11,50 @@ import {
   Check as CheckLg, Copy, Heart, Quote, ShieldCheck, Sparkles, Star,
   ChevronDown, Users,
 } from 'lucide-react';
-import { Counter } from '../components/hotels/SearchBar.jsx';
+import { Counter, suggestionAsHotel, trackDateChange, trackDestinationPick } from '../components/hotels/SearchBar.jsx';
+import { DestinationCombobox } from '../components/hotels/DestinationCombobox.jsx';
+import { searchHotels } from '../lib/api/catalogue.js';
+import { getHotelReviews } from '../lib/api/reviews.js';
+import { useSectionViewTracking } from '../hooks/useSectionViewTracking.js';
 import { intents, collectionsFrom, featuredFrom, formatINR, topReviewsFrom } from '../data.js';
 import { useCatalogue } from '../lib/context/useCatalogue.js';
 import { coupons } from '../lib/data/offers.js';
 import { useBooking } from '../lib/context/useBooking.js';
 import { useWishlist } from '../lib/context/useWishlist.js';
 import { addDays, parseISODate, toISODate, todayISO } from '../lib/utils/date.js';
+import { trackEvent, trackSearch } from '../lib/analytics/monitoringTracker.js';
+import { photoProps } from '../lib/utils/photoSrc.js';
 import '../styles/home-extra.css';
 
 const TABS = ['Hotels', 'Villas & homes', 'Long stays'];
+const FEATURED_COUNT = 12;
+const HOME_SEARCH_SIZE = 40;
+
+/**
+ * The home page's stays: one popular search (cards), plus the written reviews of up to three
+ * well-reviewed stays for "Guest stories". -> { cards, total, ready, reviewed: [{ name, slug, reviews }] }
+ */
+function useHomeStays(store) {
+  const [state, setState] = useState({ cards: [], total: 0, ready: false, reviewed: [] });
+  useEffect(() => {
+    const controller = new AbortController();
+    const { signal } = controller;
+    searchHotels({ sort: 'popularity', limit: HOME_SEARCH_SIZE }, { signal })
+      .then(async (data) => {
+        store.rememberCards(data.items);
+        setState((s) => ({ ...s, cards: data.items, total: data.total ?? data.items.length, ready: true }));
+        const withReviews = [...data.items].filter((h) => h.reviewCount > 0)
+          .sort((a, b) => b.rating - a.rating || b.reviewCount - a.reviewCount).slice(0, 3);
+        const found = await Promise.all(withReviews.map((h) => getHotelReviews(h.slug, { signal })
+          .then((r) => ({ name: h.name, slug: h.slug, hotelCode: h.hotelCode, reviews: r?.reviews ?? [] }))
+          .catch(() => null)));
+        if (!signal.aborted) setState((s) => ({ ...s, reviewed: found.filter(Boolean) }));
+      })
+      .catch(() => { if (!signal.aborted) setState((s) => ({ ...s, ready: true })); });
+    return () => controller.abort();
+  }, [store]);
+  return state;
+}
 
 // Content (copy + data) from pms-ota HomePage; layout is TriponX's own.
 // Only claims the product actually backs (no made-up stats, guarantees or concierge desk).
@@ -43,11 +78,12 @@ export default function Home() {
   const navigate = useNavigate();
   const { search, updateSearch } = useBooking();
   const { isSaved, toggleWishlist } = useWishlist();
-  // Everything below comes from the live catalogue (approved partner properties).
-  const { hotels: catalogue, getHotelBySlug, ready: catalogueReady } = useCatalogue();
-  const featured = useMemo(() => featuredFrom(catalogue), [catalogue]);
-  const collections = useMemo(() => collectionsFrom(catalogue), [catalogue]);
-  const testimonials = useMemo(() => topReviewsFrom(catalogue), [catalogue]);
+  // Everything below comes from one popular search (approved partner properties), not the whole catalogue.
+  const { store } = useCatalogue();
+  const { cards, total: cardsTotal, ready: catalogueReady, reviewed } = useHomeStays(store);
+  const featured = useMemo(() => featuredFrom(cards).slice(0, FEATURED_COUNT), [cards]);
+  const collections = useMemo(() => collectionsFrom(cards, { partial: cardsTotal > cards.length }), [cards, cardsTotal]);
+  const testimonials = useMemo(() => topReviewsFrom(reviewed), [reviewed]);
   const [tab, setTab] = useState(0);
   const [where, setWhere] = useState(search.destination ?? '');
   const [checkIn, setCheckIn] = useState(search.checkIn);
@@ -63,6 +99,10 @@ export default function Home() {
   const [story, setStory] = useState(0);
   const [faq, setFaq] = useState(0);
   const rail = useRail();
+  const destFocusLogged = useRef(false);
+
+  // Which home sections the visitor actually saw (once each per page view).
+  useSectionViewTracking(null, { moduleName: 'HOME', deps: [testimonials.length > 0] });
 
   // One section per screen: enable scroll snapping only while the home page is shown.
   useEffect(() => {
@@ -100,11 +140,14 @@ export default function Home() {
     e.preventDefault();
     const destination = where.trim();
     setGuestOpen(false);
+    trackSearch({ moduleName: 'HOME', destination, checkIn, checkOut, adults: guests, children: kids, rooms, source: 'HOME_HERO' });
     updateSearch({ destination, checkIn, checkOut, adults: guests, kids, rooms, guests: guests + kids });
-    navigate(destination ? `/hotels?destination=${encodeURIComponent(destination)}` : '/hotels');
+    navigate(hotelListingUrl({ destination }));
   };
 
   const copyCode = async (code) => {
+    // Track first: the clipboard promise can stay pending (permission prompt, background tab).
+    trackEvent({ actionName: 'COUPON_CODE_COPIED', moduleName: 'OFFERS', description: `Copied offer code ${code}`, recordType: 'COUPON', recordId: code });
     try { await navigator.clipboard.writeText(code); } catch { /* clipboard blocked: the code stays visible */ }
     setCopied(code);
     window.setTimeout(() => setCopied((c) => (c === code ? '' : c)), 1800);
@@ -120,34 +163,53 @@ export default function Home() {
           <div role="tablist" aria-label="Stay type" className="tabs">
             {TABS.map((t, i) => (
               <button key={t} type="button" role="tab" aria-selected={tab === i}
+                data-track-action="SELECT_STAY_TYPE_TAB" data-track-module="HOME" data-track-label={t}
                 className={`tab ${tab === i ? 'is-active' : ''}`} onClick={() => setTab(i)}>{t}</button>
             ))}
           </div>
 
           <div className="search-fields">
-            <label className="field">
+            <label className="field dc-anchor">
               <PinIcon size={22} color="#3F6B5C" />
               <span className="field-body">
                 <span className="field-label">Where</span>
-                <input value={where} onChange={(e) => setWhere(e.target.value)} placeholder="City, area or property" />
+                <DestinationCombobox id="home-destination" value={where} onChange={setWhere} placeholder="City, area or property"
+                  inputClassName="" placement="up"
+                  onPick={(item) => {
+                    trackDestinationPick(item, 'HOME');
+                    if (item.type === 'hotel' && (item.hotelCode || item.slug)) {
+                      const stay = { destination: item.city || '', checkIn, checkOut, adults: guests, kids, rooms, guests: guests + kids };
+                      updateSearch(stay);
+                      navigate(hotelDetailsUrl(suggestionAsHotel(item), stay));
+                      return;
+                    }
+                    setWhere(item.type === 'city' ? (item.city || item.label) : item.label);
+                  }}
+                  onFocus={() => {
+                    // Field use only (once per page view) — typed text is never logged.
+                    if (destFocusLogged.current) return;
+                    destFocusLogged.current = true;
+                    trackEvent({ actionName: 'DESTINATION_FIELD_FOCUSED', moduleName: 'HOME', description: 'Opened destination field' });
+                  }} />
               </span>
             </label>
             <label className="field">
               <CalendarIcon size={22} color="#3F6B5C" />
               <span className="field-body">
                 <span className="field-label">Check-in</span>
-                <input type="date" value={checkIn} min={todayISO()} onChange={(e) => onCheckIn(e.target.value)} />
+                <input type="date" value={checkIn} min={todayISO()} onChange={(e) => { onCheckIn(e.target.value); trackDateChange('HOME', 'checkIn', e.target.value); }} />
               </span>
             </label>
             <label className="field">
               <CalendarIcon size={22} color="#3F6B5C" />
               <span className="field-body">
                 <span className="field-label">Check-out</span>
-                <input type="date" value={checkOut} min={checkIn ? toISODate(addDays(parseISODate(checkIn), 1)) : todayISO()} onChange={(e) => setCheckOut(e.target.value)} />
+                <input type="date" value={checkOut} min={checkIn ? toISODate(addDays(parseISODate(checkIn), 1)) : todayISO()} onChange={(e) => { setCheckOut(e.target.value); trackDateChange('HOME', 'checkOut', e.target.value); }} />
               </span>
             </label>
             <div className="field guest-field" ref={guestRef}>
               <button type="button" className="guest-trigger" aria-expanded={guestOpen} aria-haspopup="dialog"
+                data-track-action={guestOpen ? 'CLOSE_GUEST_PICKER' : 'OPEN_GUEST_PICKER'} data-track-module="HOME" data-track-label="Guests & rooms"
                 onClick={() => setGuestOpen((o) => !o)}>
                 <UsersIcon size={22} color="#3F6B5C" />
                 <span className="field-body">
@@ -159,9 +221,9 @@ export default function Home() {
 
               {guestOpen && (
                 <div className="guest-pop glass-pop" role="dialog" aria-label="Guests and rooms">
-                  <Counter label="Rooms" value={rooms} min={1} onChange={(v) => setRooms(Math.min(3, v))} />
-                  <Counter label="Adults" value={guests} min={1} onChange={(v) => setGuests(Math.min(12, v))} />
-                  <Counter label="Children" value={kids} min={0} onChange={updateKids} />
+                  <Counter label="Rooms" trackModule="HOME" value={rooms} min={1} onChange={(v) => setRooms(Math.min(3, v))} />
+                  <Counter label="Adults" trackModule="HOME" value={guests} min={1} onChange={(v) => setGuests(Math.min(12, v))} />
+                  <Counter label="Children" trackModule="HOME" value={kids} min={0} onChange={updateKids} />
                   {childAges.map((age, index) => (
                     <label key={index} className="sb-child-age">
                       Child {index + 1} age
@@ -174,7 +236,7 @@ export default function Home() {
                       </select>
                     </label>
                   ))}
-                  <button type="button" className="btn btn-primary btn-sm btn-block mt-14" onClick={() => setGuestOpen(false)}>Apply</button>
+                  <button type="button" className="btn btn-primary btn-sm btn-block mt-14" data-track-action="APPLY_GUEST_PICKER" data-track-module="HOME" data-track-label="Guests & rooms" onClick={() => setGuestOpen(false)}>Apply</button>
                 </div>
               )}
             </div>
@@ -186,14 +248,16 @@ export default function Home() {
           <div className="intent-row">
             <span className="intent-label">I'm looking for</span>
             {intents.map((label, i) => (
-              <Chip key={label} active={!!picked[i]} onClick={() => setPicked({ ...picked, [i]: !picked[i] })}>{label}</Chip>
+              <Chip key={label} active={!!picked[i]}
+                data-track-action="SELECT_INTEREST_CHIP" data-track-module="HOME" data-track-label={`${label}: ${picked[i] ? 'deselected' : 'selected'}`}
+                onClick={() => setPicked({ ...picked, [i]: !picked[i] })}>{label}</Chip>
             ))}
           </div>
         </form>
       </HeroSlider>
 
       {/* Screen 2: promises + resume */}
-      <section className="screen">
+      <section className="screen" data-section="booking-calm-way" data-section-name="Booking, the calm way">
         <div className="container">
           <SectionHead title="Booking, the calm way" sub="Three promises on every stay." />
           <div className="grid-auto-260 promise-grid">
@@ -208,7 +272,7 @@ export default function Home() {
       </section>
 
       {/* Offers — TriponX "passes" layout (data: pms-ota coupons) */}
-      <section className="screen" id="offers">
+      <section className="screen" id="offers" data-section="offers" data-section-name="Offers">
         <div className="container tx-offers">
           <div className="tx-offers-intro">
             <p className="eyebrow eyebrow-sage">Offers</p>
@@ -237,7 +301,7 @@ export default function Home() {
                     aria-label={copied === c.code ? `${c.code} copied` : `Copy code ${c.code}`}>
                     {copied === c.code ? <CheckLg size={16} /> : <Copy size={16} />}
                   </button>
-                  <Link to="/hotels" className="btn btn-primary btn-sm">Use</Link>
+                  <Link to="/hotels" className="btn btn-primary btn-sm" data-track-action="USE_OFFER" data-track-module="OFFERS" data-track-label={c.label} data-track-record-type="COUPON" data-track-record-id={c.code}>Use</Link>
                 </div>
               </article>
             ))}
@@ -246,15 +310,15 @@ export default function Home() {
       </section>
 
       {/* Screen 3: collections */}
-      <section className="screen" id="destinations">
+      <section className="screen" id="destinations" data-section="destinations" data-section-name="Destinations">
         <div className="container">
           <SectionHead title="Destinations" sub="Places with stays on TriponX right now."
-            action={<Link to="/hotels" className="link-strong">See all stays →</Link>} />
+            action={<Link to="/hotels" className="link-strong" data-track-action="VIEW_ALL_STAYS" data-track-module="HOME" data-track-label="See all stays">See all stays →</Link>} />
           {catalogueReady && collections.length === 0 ? <p className="section-sub">New destinations are on their way.</p> : null}
           <div className="rail rail-collections">
             {collections.map((c) => (
-              <Link key={c.title} to={c.to} className="collection-card has-img">
-                {c.image ? <img className="collection-img" src={c.image} alt="" loading="lazy" decoding="async" /> : null}
+              <Link key={c.title} to={c.to} className="collection-card has-img" data-track-action="OPEN_DESTINATION" data-track-module="HOME" data-track-label={c.title}>
+                {c.image ? <img className="collection-img" alt="" {...photoProps(c.image, { sizes: '(max-width: 720px) 70vw, 300px' })} /> : null}
                 <span className="collection-count">{c.count}</span>
                 <span>
                   <span className="collection-title">{c.title}</span>
@@ -267,26 +331,28 @@ export default function Home() {
       </section>
 
       {/* Screen 4: featured stays (scrollable rail with working prev/next) */}
-      <section className="screen">
+      <section className="screen" data-section="stays" data-section-name="Stays on TriponX">
         <div className="container">
           <SectionHead title="Stays on TriponX" sub="Prices from, per night; taxes are shown before you pay."
             action={
               <div className="row-gap-8">
-                <button type="button" className="icon-btn" aria-label="Previous stays" disabled={!rail.canPrev} onClick={() => rail.scroll(-1)}><ChevronLeft size={16} width={2} /></button>
-                <button type="button" className="icon-btn" aria-label="Next stays" disabled={!rail.canNext} onClick={() => rail.scroll(1)}><ChevronRight size={16} width={2} /></button>
+                <button type="button" className="icon-btn" aria-label="Previous stays" data-track-action="STAYS_RAIL_SCROLL" data-track-module="HOME" data-track-label="Previous stays" disabled={!rail.canPrev} onClick={() => rail.scroll(-1)}><ChevronLeft size={16} width={2} /></button>
+                <button type="button" className="icon-btn" aria-label="Next stays" data-track-action="STAYS_RAIL_SCROLL" data-track-module="HOME" data-track-label="Next stays" disabled={!rail.canNext} onClick={() => rail.scroll(1)}><ChevronRight size={16} width={2} /></button>
               </div>
             } />
           {!catalogueReady && featured.length === 0 ? <p className="section-sub" role="status">Loading stays…</p> : null}
           {catalogueReady && featured.length === 0 ? <p className="section-sub">No stays are listed yet. Check back soon.</p> : null}
           <div className="rail rail-stays" ref={rail.ref}>
             {featured.map((s) => {
-              const hotelId = getHotelBySlug(s.id)?.id;
+              const hotelId = s.hotelId;
               const saved = hotelId ? isSaved(hotelId) : false;
               return (
-              <Link key={s.id} to={`/hotels/${s.id}`} className="stay-card">
-                <Photo src={s.image} label={s.name} className="stay-photo">
+              <Link key={s.id} to={hotelDetailsUrl(s.hotel)} className="stay-card" data-track-action="VIEW_HOTEL" data-track-module="HOME" data-track-label={s.name} data-track-record-type="PROPERTY" data-track-record-id={hotelId || s.id}>
+                <Photo src={s.image} label={s.name} className="stay-photo" sizes="(max-width: 720px) 85vw, 340px">
                   {s.badge ? <span className="badge-white">{s.badge}</span> : null}
                   <button type="button" className={`photo-heart heart-toggle ${saved ? 'is-saved' : ''}`}
+                    data-track-action={saved ? 'WISHLIST_REMOVE' : 'WISHLIST_ADD'} data-track-module="WISHLIST" data-track-label={s.name}
+                    data-track-record-type="PROPERTY" data-track-record-id={hotelId || s.id}
                     aria-label={saved ? `Remove ${s.name} from wishlist` : `Save ${s.name} to wishlist`} aria-pressed={saved}
                     onClick={(e) => { e.preventDefault(); e.stopPropagation(); if (hotelId) toggleWishlist(hotelId); }}>
                     <Heart size={16} />
@@ -312,7 +378,7 @@ export default function Home() {
       </section>
 
       {/* Why TriponX — statement, stats bar, numbered reasons */}
-      <section className="screen" id="why-triponx">
+      <section className="screen" id="why-triponx" data-section="why-triponx" data-section-name="Why TriponX">
         <div className="container">
           <div className="tx-why-head">
             <p className="eyebrow eyebrow-sage">Why TriponX</p>
@@ -338,7 +404,7 @@ export default function Home() {
       {testimonials.length > 0 && (() => {
         const current = testimonials[Math.min(story, testimonials.length - 1)];
         return (
-          <section className="screen">
+          <section className="screen" data-section="guest-stories" data-section-name="Guest stories">
             <div className="container tx-stories">
               <figure className="card tx-quote">
                 <Quote size={28} className="story-quote" aria-hidden="true" />
@@ -350,7 +416,7 @@ export default function Home() {
                   <strong>{current.name}</strong>
                   <span className="muted-xs">
                     {[current.country, current.stayType].filter(Boolean).join(' · ')}
-                    {' · '}<Link to={`/hotels/${encodeURIComponent(current.hotelSlug)}`}>{current.hotelName}</Link>
+                    {' · '}<Link to={hotelDetailsUrl(current.hotelSlug)} data-track-action="VIEW_HOTEL" data-track-module="HOME" data-track-label={current.hotelName}>{current.hotelName}</Link>
                   </span>
                 </figcaption>
               </figure>
@@ -361,6 +427,7 @@ export default function Home() {
                 <div className="tx-story-list" role="tablist" aria-label="Guest stories">
                   {testimonials.map((r, i) => (
                     <button key={r.id} type="button" role="tab" aria-selected={story === i}
+                      data-track-action="SELECT_GUEST_STORY" data-track-module="HOME" data-track-label={`Story ${i + 1}`}
                       className={`tx-story-pick ${story === i ? 'is-active' : ''}`} onClick={() => setStory(i)}>
                       <span className="tx-initials">{r.initials}</span>
                       <span className="tx-story-pick-text"><strong>{r.name}</strong><span className="muted-xs">{r.title || r.hotelName}</span></span>
@@ -374,7 +441,7 @@ export default function Home() {
       })()}
 
       {/* Help & Support — question list + answer panel (inline answers on phones) */}
-      <section className="screen" id="help-support">
+      <section className="screen" id="help-support" data-section="faq" data-section-name="Questions, answered">
         <div className="container">
           <div className="section-head">
             <div>
@@ -387,7 +454,10 @@ export default function Home() {
               {FAQS.map((f, i) => (
                 <div key={f.question} className="tx-help-item">
                   <button type="button" role="tab" id={`faq-tab-${i}`} aria-selected={faq === i} aria-controls="faq-panel"
-                    className={`tx-help-q ${faq === i ? 'is-active' : ''}`} onClick={() => setFaq(i)}>
+                    className={`tx-help-q ${faq === i ? 'is-active' : ''}`} onClick={() => {
+                      trackEvent({ actionName: 'FAQ_TOGGLE', moduleName: 'HOME', description: `Opened FAQ: ${f.question}`, metadata: { question: i + 1, state: faq === i ? 'already-open' : 'open' } });
+                      setFaq(i);
+                    }}>
                     <span className="tx-help-n">{i + 1}</span>{f.question}
                   </button>
                   {faq === i && <p className="tx-help-inline muted-sm">{f.answer}</p>}
@@ -403,7 +473,7 @@ export default function Home() {
       </section>
 
       {/* Footer */}
-      <section className="screen screen-last">
+      <section className="screen screen-last" data-section="footer" data-section-name="Footer">
         <div className="container screen-grow">
         </div>
         <Footer />

@@ -1,3 +1,4 @@
+import { UserFacingError } from '../api/userMessage.js';
 const NOMINATIM_REVERSE_URL = 'https://nominatim.openstreetmap.org/reverse';
 const NOMINATIM_SEARCH_URL = 'https://nominatim.openstreetmap.org/search';
 const MIN_REQUEST_INTERVAL_MS = 1000;
@@ -45,11 +46,11 @@ function normalisePosition(position) {
 export function getCurrentCoordinates() {
   return new Promise((resolve, reject) => {
     if (typeof navigator === 'undefined' || !navigator.geolocation) {
-      reject(new Error('Location services are not available in this browser. Please enter the address manually.'));
+      reject(new UserFacingError('Location services are not available in this browser. Please enter the address manually.'));
       return;
     }
     if (typeof window !== 'undefined' && window.isSecureContext === false) {
-      reject(new Error('Location services need a secure HTTPS connection. Please enter the address manually.'));
+      reject(new UserFacingError('Location services need a secure HTTPS connection. Please enter the address manually.'));
       return;
     }
     const options = { enableHighAccuracy: true, timeout: GPS_TIMEOUT_MS, maximumAge: 0 };
@@ -75,14 +76,14 @@ export function getCurrentCoordinates() {
     };
     const onError = (error) => {
       lastError = error;
-      if (error?.code === 1) finish(best ? resolve : reject, best ?? new Error(geolocationMessage(error)));
+      if (error?.code === 1) finish(best ? resolve : reject, best ?? new UserFacingError(geolocationMessage(error)));
     };
     timeoutId = setTimeout(() => {
       if (best) {
         finish(resolve, best);
         return;
       }
-      finish(reject, new Error(lastError ? geolocationMessage(lastError) : 'Location lookup timed out. Please try again or enter the address manually.'));
+      finish(reject, new UserFacingError(lastError ? geolocationMessage(lastError) : 'Location lookup timed out. Please try again or enter the address manually.'));
     }, GPS_TIMEOUT_MS);
     try {
       if (typeof navigator.geolocation.watchPosition === 'function') {
@@ -91,14 +92,14 @@ export function getCurrentCoordinates() {
         navigator.geolocation.getCurrentPosition(onSuccess, onError, options);
       }
     } catch {
-      finish(reject, new Error('We could not start location services. Please enter the address manually.'));
+      finish(reject, new UserFacingError('We could not start location services. Please enter the address manually.'));
     }
   });
 }
 
 export async function reverseGeocode({ latitude, longitude }) {
   if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) {
-    throw new Error('A valid location is needed to look up the address.');
+    throw new UserFacingError('A valid location is needed to look up the address.');
   }
   await waitForRequestSlot();
   const params = new URLSearchParams({
@@ -116,24 +117,24 @@ export async function reverseGeocode({ latitude, longitude }) {
       response = await fetch(`${NOMINATIM_REVERSE_URL}?${params}`, { signal: controller.signal });
     } catch (error) {
       if (error?.name === 'AbortError') {
-        throw new Error('Address lookup timed out. Please try again.');
+        throw new UserFacingError('Address lookup timed out. Please try again.');
       }
-      throw new Error('Could not reach the address lookup service. Check your connection and try again.');
+      throw new UserFacingError('Could not reach the address lookup service. Check your connection and try again.');
     }
     if (response.status === 429) {
-      throw new Error('Address lookup is busy right now. Wait a moment and try again.');
+      throw new UserFacingError('Address lookup is busy right now. Wait a moment and try again.');
     }
     if (!response.ok) {
-      throw new Error('Address lookup is temporarily unavailable. Please enter the address manually.');
+      throw new UserFacingError('Address lookup is temporarily unavailable. Please enter the address manually.');
     }
     let data;
     try {
       data = await response.json();
     } catch {
-      throw new Error('Address lookup returned an invalid response. Please enter the address manually.');
+      throw new UserFacingError('Address lookup returned an invalid response. Please enter the address manually.');
     }
     if (!data || typeof data !== 'object' || data.error || !data.address) {
-      throw new Error('No address was found for this location. Please enter it manually.');
+      throw new UserFacingError('No address was found for this location. Please enter it manually.');
     }
     return data;
   } finally {
@@ -144,7 +145,7 @@ export async function reverseGeocode({ latitude, longitude }) {
 export async function forwardGeocode(query, { allowNoResult = false } = {}) {
   const cleaned = String(query ?? '').trim();
   if (!cleaned) {
-    throw new Error('Enter an address before searching on the map.');
+    throw new UserFacingError('Enter an address before searching on the map.');
   }
   await waitForRequestSlot();
   const params = new URLSearchParams({
@@ -157,28 +158,28 @@ export async function forwardGeocode(query, { allowNoResult = false } = {}) {
   try {
     response = await fetch(`${NOMINATIM_SEARCH_URL}?${params}`);
   } catch {
-    throw new Error('Could not reach the address lookup service. Check your connection and try again.');
+    throw new UserFacingError('Could not reach the address lookup service. Check your connection and try again.');
   }
   if (response.status === 429) {
-    throw new Error('Address lookup is busy right now. Wait a moment and try again.');
+    throw new UserFacingError('Address lookup is busy right now. Wait a moment and try again.');
   }
   if (!response.ok) {
-    throw new Error('Address lookup is temporarily unavailable. Please try again.');
+    throw new UserFacingError('Address lookup is temporarily unavailable. Please try again.');
   }
   let data;
   try {
     data = await response.json();
   } catch {
-    throw new Error('Address lookup returned an invalid response. Please try again.');
+    throw new UserFacingError('Address lookup returned an invalid response. Please try again.');
   }
   if (!Array.isArray(data) || data.length === 0) {
     if (allowNoResult) return null;
-    throw new Error('No location found for that address. Check the fields and try again.');
+    throw new UserFacingError('No location found for that address. Check the fields and try again.');
   }
   const latitude = Number(data[0]?.lat);
   const longitude = Number(data[0]?.lon);
   if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) {
-    throw new Error('No valid location was found for that address. Please try again.');
+    throw new UserFacingError('No valid location was found for that address. Please try again.');
   }
   return { latitude, longitude };
 }
@@ -213,7 +214,7 @@ export async function forwardGeocodeAddressInfo(info) {
     const coordinates = await forwardGeocode(query, { allowNoResult: true });
     if (coordinates) return coordinates;
   }
-  throw new Error('No location found for that address. Check the fields and try again.');
+  throw new UserFacingError('No location found for that address. Check the fields and try again.');
 }
 
 export function addressToLocationFields(result) {

@@ -122,15 +122,15 @@ export default function ConfirmationPage() {
           <div className="co-ref">
             <span className="mini-label">REFERENCE</span>
             <span className="co-ref-code">{reference}</span>
-            <button type="button" className="icon-btn co-ref-copy no-print" onClick={copyReference} aria-label="Copy booking reference">
+            <button type="button" className="icon-btn co-ref-copy no-print" data-track-action="COPY_BOOKING_REFERENCE" data-track-module="BOOKING" data-track-record-type="BOOKING" data-track-record-id={reference} onClick={copyReference} aria-label="Copy booking reference">
               {copied ? <Check size={14} className="co-ok" /> : <Copy size={14} />}
             </button>
           </div>
 
           <div className="row-gap-10 wrap co-mt no-print">
-            <Link to="/trips" className="btn btn-primary btn-lg">View my trip</Link>
-            <button type="button" className="btn btn-outline btn-lg" onClick={() => downloadCalendarFile(booking)}><CalendarPlus size={18} aria-hidden="true" />Add to calendar</button>
-            <button type="button" className="btn btn-outline btn-lg" onClick={() => window.print()}><Printer size={18} aria-hidden="true" />Print</button>
+            <Link to="/trips" className="btn btn-primary btn-lg" data-track-action="VIEW_MY_TRIP" data-track-module="BOOKING" data-track-record-type="BOOKING" data-track-record-id={reference}>View my trip</Link>
+            <button type="button" className="btn btn-outline btn-lg" data-track-action="ADD_TO_CALENDAR" data-track-module="BOOKING" data-track-record-type="BOOKING" data-track-record-id={reference} onClick={() => downloadCalendarFile(booking)}><CalendarPlus size={18} aria-hidden="true" />Add to calendar</button>
+            <button type="button" className="btn btn-outline btn-lg" data-track-action="PRINT_CONFIRMATION" data-track-module="BOOKING" data-track-record-type="BOOKING" data-track-record-id={reference} onClick={() => window.print()}><Printer size={18} aria-hidden="true" />Print</button>
           </div>
         </div>
       </div>
@@ -156,7 +156,7 @@ export default function ConfirmationPage() {
         ))}
       </ol>
 
-      <Link to="/hotels" className="co-back co-back-center no-print">Explore more stays →</Link>
+      <Link to="/hotels" className="co-back co-back-center no-print" data-track-action="EXPLORE_MORE_STAYS" data-track-module="BOOKING">Explore more stays →</Link>
     </div>
   );
 }

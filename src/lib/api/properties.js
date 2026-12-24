@@ -6,6 +6,7 @@ import {
   AMENITY_CATEGORIES, EMPTY_BASIC_INFO, EMPTY_LOCATION_INFO, EMPTY_ROOMS_INFO, POLICY_YES_NO_FIELDS, ROOM_AMENITY_ITEMS,
   applyMasters, normalizePoliciesDraft, sanitizeMobile,
 } from '../data/partner.js';
+import { registerPartnerProperties } from '../../components/partner/paths.js';
 
 const API_PREFIX = /^\/api\/v1/;
 const enc = (segment) => encodeURIComponent(String(segment));
@@ -29,6 +30,7 @@ let listCache = { account: null, items: null };
 export const cachedProperties = (account) => (account && listCache.account === account ? listCache.items : null);
 export const listProperties = (account) => partnerApi.get('/partner/properties').then((items) => {
   if (account) listCache = { account, items };
+  registerPartnerProperties(items);
   return items;
 });
 export const createProperty = (type) => partnerApi.post('/partner/properties', { type });

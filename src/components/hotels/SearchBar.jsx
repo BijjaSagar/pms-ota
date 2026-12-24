@@ -1,19 +1,24 @@
 // Ported from pms-ota/src/components/hotels/SearchBar.tsx — same props and behaviour, TriponX glass styling.
 import { CalendarDays, ChevronDown, MapPin, Minus, Plus, Search, Users } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { useCatalogue } from '../../lib/context/useCatalogue.js';
+import { useEffect, useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { DestinationCombobox } from './DestinationCombobox.jsx';
+import { hotelDetailsUrl } from '../../lib/utils/hotelUrls.js';
 import { SEARCH_LIMITS, addDays, clampInt, toISODate, todayISO } from '../../lib/utils/date.js';
+import { trackEvent, trackFormSubmit, trackSearch } from '../../lib/analytics/monitoringTracker.js';
 import '../../styles/hotels.css';
 
-/** Suggestions: places and properties that really have stays on TriponX. */
-const destinationOptionsOf = (hotels) => Array.from(new Set(
-  hotels.flatMap((h) => [
-    h.location?.city,
-    h.location?.region,
-    h.location?.country,
-    h.name ? `${h.name}${h.location?.city ? `, ${h.location.city}` : ''}` : null,
-  ]).filter(Boolean),
-));
+/** Logs a picked suggestion (a public place or property name), never typed text. */
+export function trackDestinationPick(item, moduleName = 'HOTELS') {
+  const label = String(item?.label ?? '').slice(0, 80);
+  trackEvent({ actionName: 'DESTINATION_SELECTED', moduleName, description: `Picked ${label}`, metadata: { suggestion: label, type: item?.type } });
+}
+
+/** A hotel suggestion as the object the URL builders read (hotelId, city, country). */
+export const suggestionAsHotel = (item) => ({
+  hotelCode: item.hotelCode, slug: item.slug, name: item.label,
+  location: { city: item.city ?? '', country: item.country ?? '' },
+});
 
 function formatNumericDate(value) {
   if (!value) return '';
@@ -21,16 +26,24 @@ function formatNumericDate(value) {
   return `${month}/${day}/${year}`;
 }
 
-export function Counter({ label, value, min, max = Infinity, onChange }) {
+// Logs a date-field change: field name + ISO day only.
+export function trackDateChange(moduleName, field, value) {
+  const day = typeof value === 'string' ? value.slice(0, 10) : '';
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return;
+  trackEvent({ actionName: 'SEARCH_DATE_CHANGED', moduleName, description: `Changed ${field}`, metadata: { field, day } });
+}
+
+// `trackModule`: module for the +/- click tags (falls back to the current page's module).
+export function Counter({ label, value, min, max = Infinity, onChange, trackModule }) {
   return (
     <div className="sb-counter">
       <span>{label}</span>
       <div className="sb-counter-ctrl">
-        <button type="button" aria-label={`Decrease ${label}`} disabled={value <= min} onClick={() => onChange(Math.max(min, value - 1))}>
+        <button type="button" aria-label={`Decrease ${label}`} data-track-action="CHANGE_GUEST_COUNT" data-track-module={trackModule} data-track-label={`${label} -`} disabled={value <= min} onClick={() => onChange(Math.max(min, value - 1))}>
           <Minus size={14} />
         </button>
         <span className="sb-counter-val">{value}</span>
-        <button type="button" aria-label={`Increase ${label}`} disabled={value >= max} onClick={() => onChange(Math.min(max, value + 1))}>
+        <button type="button" aria-label={`Increase ${label}`} data-track-action="CHANGE_GUEST_COUNT" data-track-module={trackModule} data-track-label={`${label} +`} disabled={value >= max} onClick={() => onChange(Math.min(max, value + 1))}>
           <Plus size={14} />
         </button>
       </div>
@@ -49,8 +62,7 @@ export function SearchBar({
   submitLabel = 'Search hotels',
 }) {
   const [search, setSearch] = useState(initial);
-  const { hotels } = useCatalogue();
-  const destinationOptions = useMemo(() => destinationOptionsOf(hotels), [hotels]);
+  const navigate = useNavigate();
   const [error, setError] = useState('');
   const [guestMenuOpen, setGuestMenuOpen] = useState(false);
   const [childAges, setChildAges] = useState(() => Array.from({ length: clampInt(initial.kids, 0, SEARCH_LIMITS.kids[1], 0) }, () => 5));
@@ -95,8 +107,19 @@ export function SearchBar({
     e.preventDefault();
     if (search.checkOut <= search.checkIn) {
       setError('Your check-out date must be after your check-in date.');
+      trackFormSubmit({ formName: 'HOTEL_SEARCH', moduleName: 'HOTELS', success: false, errorCount: 1, reason: 'INVALID_DATES' });
       return;
     }
+    trackSearch({
+      moduleName: 'HOTELS',
+      destination: search.destination,
+      checkIn: search.checkIn,
+      checkOut: search.checkOut,
+      adults: search.adults,
+      children: search.kids,
+      rooms: search.rooms,
+      source: variant === 'hero' ? 'HOME_HERO' : 'SEARCH_BAR',
+    });
     onSearch(search);
   };
 
@@ -110,18 +133,21 @@ export function SearchBar({
           <MapPin size={18} className="sb-icon" aria-hidden="true" />
           <div className="sb-body">
             <label htmlFor={`${variant}-destination`} className="sb-label">{destinationLabel}</label>
-            <input
+            <DestinationCombobox
               id={`${variant}-destination`}
-              list="triponx-destinations"
               value={search.destination}
-              onChange={(e) => setField('destination', e.target.value)}
+              onChange={(value) => setField('destination', value)}
+              onPick={(item) => {
+                trackDestinationPick(item, 'HOTELS');
+                // A hotel goes straight to its page with the dates and guests chosen here.
+                if (item.type === 'hotel' && (item.hotelCode || item.slug)) {
+                  navigate(hotelDetailsUrl(suggestionAsHotel(item), search));
+                  return;
+                }
+                setField('destination', item.type === 'city' ? (item.city || item.label) : item.label);
+              }}
               placeholder={destinationPlaceholder}
-              className="sb-input"
-              autoComplete="off"
             />
-            <datalist id="triponx-destinations">
-              {destinationOptions.map((o) => <option key={o} value={o} />)}
-            </datalist>
           </div>
         </div>
 
@@ -132,19 +158,19 @@ export function SearchBar({
               <label htmlFor={`${variant}-check-in`} className="sb-label">Check-in</label>
               <span className="sb-date-text" aria-hidden="true">{formatNumericDate(search.checkIn)}</span>
               <input id={`${variant}-check-in`} type="date" min={today} value={search.checkIn}
-                onChange={(e) => setField('checkIn', e.target.value)} aria-label="Check-in date" className="sb-input sb-date-input" />
+                onChange={(e) => { setField('checkIn', e.target.value); trackDateChange('HOTELS', 'checkIn', e.target.value); }} aria-label="Check-in date" className="sb-input sb-date-input" />
             </div>
             <div className="sb-date sb-date-out">
               <label htmlFor={`${variant}-check-out`} className="sb-label">Check-out</label>
               <span className="sb-date-text" aria-hidden="true">{formatNumericDate(search.checkOut)}</span>
               <input id={`${variant}-check-out`} type="date" min={search.checkIn || today} value={search.checkOut}
-                onChange={(e) => setField('checkOut', e.target.value)} aria-label="Check-out date" className="sb-input sb-date-input" />
+                onChange={(e) => { setField('checkOut', e.target.value); trackDateChange('HOTELS', 'checkOut', e.target.value); }} aria-label="Check-out date" className="sb-input sb-date-input" />
             </div>
           </div>
         </div>
 
         <div className="sb-field sb-guests" ref={guestRef}>
-          <button type="button" className="sb-guests-btn" aria-expanded={guestMenuOpen} onClick={() => setGuestMenuOpen((o) => !o)}>
+          <button type="button" className="sb-guests-btn" data-track-action="OPEN_GUEST_PICKER" data-track-module="HOTELS" data-track-label="Guests & rooms" aria-expanded={guestMenuOpen} onClick={() => setGuestMenuOpen((o) => !o)}>
             <Users size={18} className="sb-icon" aria-hidden="true" />
             <span className="sb-body">
               <span className="sb-label">Guests &amp; rooms</span>
@@ -155,9 +181,9 @@ export function SearchBar({
 
           {guestMenuOpen && (
             <div className="sb-guest-pop glass-pop">
-              <Counter label="Rooms" value={search.rooms} min={1} onChange={(v) => setField('rooms', Math.min(3, v))} />
-              <Counter label="Adults" value={search.adults} min={1} max={SEARCH_LIMITS.adults[1]} onChange={updateAdults} />
-              <Counter label="Children" value={search.kids} min={0} max={SEARCH_LIMITS.kids[1]} onChange={updateChildren} />
+              <Counter label="Rooms" trackModule="HOTELS" value={search.rooms} min={1} onChange={(v) => setField('rooms', Math.min(3, v))} />
+              <Counter label="Adults" trackModule="HOTELS" value={search.adults} min={1} max={SEARCH_LIMITS.adults[1]} onChange={updateAdults} />
+              <Counter label="Children" trackModule="HOTELS" value={search.kids} min={0} max={SEARCH_LIMITS.kids[1]} onChange={updateChildren} />
               {childAges.map((age, index) => (
                 <label key={index} className="sb-child-age">
                   Child {index + 1} age
@@ -170,13 +196,17 @@ export function SearchBar({
                   </select>
                 </label>
               ))}
-              <button type="button" className="btn btn-primary btn-sm btn-block mt-14" onClick={() => setGuestMenuOpen(false)}>Apply</button>
+              <button type="button" className="btn btn-primary btn-sm btn-block mt-14" data-track-action="APPLY_GUEST_PICKER" data-track-module="HOTELS" data-track-label="Guests & rooms" onClick={() => setGuestMenuOpen(false)}>Apply</button>
             </div>
           )}
         </div>
 
         <div className="sb-submit-wrap">
-          <button type="submit" aria-label={submitLabel} className="btn btn-primary sb-submit">
+          <button
+            type="submit"
+            aria-label={submitLabel}
+            className="btn btn-primary sb-submit"
+          >
             <Search size={18} aria-hidden="true" />
             <span>{submitLabel}</span>
           </button>

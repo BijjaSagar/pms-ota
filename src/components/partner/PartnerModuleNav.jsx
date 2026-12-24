@@ -5,8 +5,7 @@ import { ChevronDown } from 'lucide-react';
 import { MORE_MODULES, PARTNER_MODULES, PROPERTY_LIST_MODULES } from './partnerModules.js';
 import {
   PARTNER_PATHS, currentPropertyId, moduleSoonPath,
-  propertyInformationSectionPath, propertyRatesSectionPath,
-} from './paths.js';
+  propertyInformationSectionPath, propertyRatesSectionPath, routePropertyId } from './paths.js';
 import { RATES_INVENTORY_SECTIONS } from '../../lib/data/ratesInventorySections.js';
 import { PROPERTY_INFO_NAV_SECTIONS } from '../../lib/data/propertyInformationSections.js';
 import '../../styles/partner.css';
@@ -27,7 +26,8 @@ export function PartnerModuleNav() {
   const [openFlyout, setOpenFlyout] = useState(null);
   const [flyoutStyle, setFlyoutStyle] = useState({ top: 0, left: 0, width: 0 });
   const { pathname } = useLocation();
-  const { propertyId } = useParams();
+  const { propertyId: routeParam } = useParams();
+  const propertyId = routePropertyId(routeParam);
   const [params] = useSearchParams();
   const activeView = params.get('view') ?? 'overview';
   const activeSection = params.get('section');
@@ -146,6 +146,7 @@ export function PartnerModuleNav() {
                 <button type="button"
                   className={`pmn-item pmn-flyout-trigger ${config.active ? 'is-active' : ''}`}
                   aria-haspopup="menu"
+                  data-track-action="PARTNER_NAV_OPEN_MENU" data-track-module="PARTNER_HUB" data-track-label={label}
                   aria-expanded={openFlyout === id}
                   aria-controls={config.id}
                   onClick={() => setOpenFlyout((current) => (current === id ? null : id))}>
@@ -163,6 +164,7 @@ export function PartnerModuleNav() {
           }
           return (
             <NavLink key={id} to={hrefFor ? hrefFor({ propertyId }) : href}
+              data-track-action="PARTNER_NAV_CLICK" data-track-module="PARTNER_HUB" data-track-label={label}
               className={({ isActive }) => `pmn-item ${moduleActive(module, isActive) ? 'is-active' : ''}`}>
               <span className="pmn-icon"><Icon size={22} strokeWidth={1.8} aria-hidden="true" /></span>
               <span className="pmn-label">{label}</span>
@@ -175,6 +177,7 @@ export function PartnerModuleNav() {
           aria-label={flyoutConfigs[openFlyout].label} ref={flyoutRef} style={flyoutStyle}>
           {flyoutConfigs[openFlyout].sections.map((item) => (
             <NavLink key={item.id} role="menuitem" to={flyoutConfigs[openFlyout].to(item)}
+              data-track-action="PARTNER_NAV_CLICK" data-track-module="PARTNER_HUB" data-track-label={item.label}
               className={`pmn-flyout-item ${flyoutConfigs[openFlyout].itemActive(item) ? 'is-active' : ''}`}
               onClick={() => setOpenFlyout(null)}>
               <span className="pmn-flyout-label">{item.label}</span>

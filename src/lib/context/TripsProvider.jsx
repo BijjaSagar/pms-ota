@@ -7,6 +7,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { cancelMyBooking, listMyBookings } from "../api/bookings.js";
 import { TripsContext } from "./trips-context";
 import { useAuth } from "./useAuth.js";
+import { toUserMessage } from '../api/userMessage.js';
 
 function TripsProvider({ children }) {
   const { travellerId } = useAuth();
@@ -23,7 +24,7 @@ function TripsProvider({ children }) {
       const bookings = await listMyBookings();
       setStore((current) => (current.account === travellerId ? { ...current, bookings, loading: false } : current));
     } catch (problem) {
-      setStore((current) => (current.account === travellerId ? { ...current, loading: false, error: problem.message } : current));
+      setStore((current) => (current.account === travellerId ? { ...current, loading: false, error: toUserMessage(problem, { fallback: 'We couldn’t load your trips. Please try again.' }) } : current));
     }
   }, [travellerId]);
 

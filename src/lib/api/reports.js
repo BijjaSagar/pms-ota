@@ -16,5 +16,6 @@ function buildQuery(params = {}) {
 export const getReportOptions = (propertyId, opts) =>
   partnerApi.get(`/partner/reports/options${buildQuery({ propertyId })}`, opts);
 
+// Reports can take a while on the server: allow 60 s instead of the default 15 s.
 export const getReport = (category, params, opts) =>
-  partnerApi.get(`/partner/reports/${encodeURIComponent(category)}${buildQuery(params)}`, opts);
+  partnerApi.get(`/partner/reports/${encodeURIComponent(category)}${buildQuery(params)}`, { timeoutMs: 60_000, ...opts });

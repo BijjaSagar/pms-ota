@@ -14,6 +14,7 @@ import { announceTravellerSignedOut } from './auth-events.js';
 
 export const PARTNER_PATH = '/list-property';
 export const isPartnerPath = (pathname = '') => pathname === PARTNER_PATH || pathname.startsWith(PARTNER_PATH + '/');
+const isAdminDomainPath = (pathname = '') => pathname === '/admin' || pathname.startsWith('/admin/');
 
 // Email is compared case-insensitively; phone by its digits only (Indian numbers, without +91).
 /** The API refused a contact change because the "confirm it's you" step is missing or has expired. */
@@ -59,10 +60,12 @@ const emit = (area, event) => listeners[area].forEach((fn) => fn(event));
 
 export const travellerApi = createSession({
   refreshPath: '/auth/refresh',
+  sendGuestId: true,
   onLost: () => emit('traveller', { type: 'lost' }),
 });
 export const partnerApi = createSession({
   refreshPath: '/partner/auth/refresh',
+  sendGuestId: true,
   onRefreshed: (data) => emit('partner', { type: 'user', user: partnerFromApi(data?.partner) }),
   onLost: () => emit('partner', { type: 'lost' }),
 });
@@ -70,18 +73,34 @@ export const partnerApi = createSession({
 // Restore a sign-in after a page load from the refresh cookie (no cookie -> signed out, quietly).
 let travellerRestore = null;
 let partnerRestore = null;
+// A failure that says nothing about the session (offline, timeout, rate limit, server restarting):
+// retry a few times, and never treat it as "signed out".
+const TRANSIENT = Symbol('transient');
+const isTransient = (error) => !error?.status || error.status === 429 || error.status >= 500;
+const pause = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
+async function withRetry(fn) {
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      return await fn();
+    } catch (error) {
+      if (!isTransient(error) || attempt >= 2) throw error;
+      await pause(800 * 2 ** attempt);
+    }
+  }
+}
+// Resolves to the user, null (no session: really signed out), or TRANSIENT (unknown right now).
 const restoreTraveller = () => {
-  travellerRestore ??= travellerApi.refresh()
-    .then(() => travellerApi.get('/auth/me'))
+  travellerRestore ??= withRetry(() => travellerApi.refresh())
+    .then(() => withRetry(() => travellerApi.get('/auth/me')))
     .then(travellerFromApi)
-    .catch(() => null)
+    .catch((error) => (isTransient(error) ? TRANSIENT : null))
     .finally(() => { setTimeout(() => { travellerRestore = null; }, 0); });
   return travellerRestore;
 };
 const restorePartner = () => {
-  partnerRestore ??= partnerApi.refresh()
+  partnerRestore ??= withRetry(() => partnerApi.refresh())
     .then((data) => partnerFromApi(data?.partner))
-    .catch(() => null)
+    .catch((error) => (isTransient(error) ? TRANSIENT : null))
     .finally(() => { setTimeout(() => { partnerRestore = null; }, 0); });
   return partnerRestore;
 };
@@ -94,6 +113,7 @@ function AuthProvider({ children }) {
 
   const { pathname } = useLocation();
   const isPartner = isPartnerPath(pathname);
+  const isAdminDomain = isAdminDomainPath(pathname);
   const area = isPartner ? 'partner' : 'traveller';
 
   useEffect(() => { dropDemoStorage(); }, []);
@@ -116,6 +136,16 @@ function AuthProvider({ children }) {
     if (restoring.current[which]) return;
     restoring.current[which] = true;
     const found = await (which === 'partner' ? restorePartner() : restoreTraveller());
+    if (found === TRANSIENT) {
+      // Couldn't tell (offline / API restarting): show the signed-out view for now but keep everything,
+      // and try again when the connection is back or in a few seconds.
+      setReady((r) => ({ ...r, [which]: true }));
+      restoring.current[which] = false;
+      const again = () => { window.removeEventListener('online', again); restore(which); };
+      window.addEventListener('online', again);
+      setTimeout(again, 10_000);
+      return;
+    }
     if (which === 'partner') setPartnerUser(found);
     else {
       setGuestUser(found);
@@ -126,7 +156,10 @@ function AuthProvider({ children }) {
     setReady((r) => ({ ...r, [which]: true }));
     restoring.current[which] = false;
   }, []);
-  useEffect(() => { if (!ready[area]) restore(area); }, [area, ready, restore]);
+  useEffect(() => {
+    if (isAdminDomain) return;
+    if (!ready[area]) restore(area);
+  }, [area, isAdminDomain, ready, restore]);
 
   // Another tab signed in or out.
   useEffect(() => {
@@ -209,6 +242,9 @@ function AuthProvider({ children }) {
     forgotPassword: (email) => publicApi.post('/partner/auth/password/forgot', { email }),
     verifyResetOtp: (email, otp) => publicApi.post('/partner/auth/password/verify-otp', { email, otp }), // -> { resetToken }
     resetPassword: (resetToken, password, confirmPassword) => publicApi.post('/partner/auth/password/reset', { resetToken, password, confirmPassword }),
+    // Signed in. On success the server signs this partner out on every device (this one too).
+    changePassword: (currentPassword, password, confirmPassword) =>
+      partnerApi.post('/partner/auth/password/change', { currentPassword, password, confirmPassword }),
   }), [signedInPartner]);
 
   // ---------- Sign out (the area on screen) ----------

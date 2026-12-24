@@ -9,8 +9,12 @@ import { useCatalogue } from '../lib/context/useCatalogue.js';
 import { useTrips } from '../lib/context/useTrips.js';
 import { downloadCalendarFile } from '../lib/utils/calendar.js';
 import { formatDate, guestsLabel, nightsLabel, parseISODate, shortPolicyTime, todayISO } from '../lib/utils/date.js';
+import { hotelDetailsUrl } from '../lib/utils/hotelUrls.js';
 import { formatCurrency } from '../lib/utils/pricing.js';
+import { trackEvent } from '../lib/analytics/monitoringTracker.js';
 import '../styles/account.css';
+import { toUserMessage } from '../lib/api/userMessage.js';
+import { SIZES, photoProps } from '../lib/utils/photoSrc.js';
 
 const filters = [
   { id: 'upcoming', label: 'Upcoming' },
@@ -45,8 +49,8 @@ function TripPass({ booking, onCancel, onReview }) {
   const [tone, label] = STATUS_BADGE[booking.status] ?? (upcoming ? ['success', 'Upcoming'] : ['neutral', 'Past']);
   return (
     <article className="card trip-pass">
-      <Link to={`/hotels/${hotel.slug}`} className="trip-pass-photo" aria-label={`View ${hotel.name}`}>
-        <img src={hotel.images?.[0] ?? room.image} alt={`${hotel.name} in ${hotel.location.city}`} loading="lazy" />
+      <Link to={hotelDetailsUrl(hotel, search)} className="trip-pass-photo" aria-label={`View ${hotel.name}`}>
+        <img alt={`${hotel.name} in ${hotel.location.city}`} {...photoProps(hotel.images?.[0] ?? room.image, { sizes: SIZES.card, width: undefined, height: undefined })} />
         <Badge tone={tone}>{label}</Badge>
         <span className="trip-pass-price">{formatCurrency(price.total)} · {paymentLabel(booking)}</span>
       </Link>
@@ -57,7 +61,7 @@ function TripPass({ booking, onCancel, onReview }) {
           <DateChip iso={search.checkOut} />
         </div>
         <div>
-          <Link to={`/hotels/${hotel.slug}`} className="trip-title">{hotel.name}</Link>
+          <Link to={hotelDetailsUrl(hotel, search)} className="trip-title">{hotel.name}</Link>
           <p className="trip-sub">
             <span><MapPin size={13} aria-hidden="true" />{hotel.location.city}, {hotel.location.country}</span>
             <span>Ref <span className="ref-code">{reference}</span></span>
@@ -69,11 +73,11 @@ function TripPass({ booking, onCancel, onReview }) {
           <span className="fact-pill"><Clock3 size={13} aria-hidden="true" />In {shortPolicyTime(hotel.policies.checkIn)} · Out {shortPolicyTime(hotel.policies.checkOut)}</span>
         </div>
         <div className="trip-foot">
-          <Link to={`/confirmation/${reference}`} className="btn btn-primary">Details<ArrowRight size={14} aria-hidden="true" /></Link>
-          <button type="button" className="pill-btn" onClick={() => downloadCalendarFile(booking)}><CalendarPlus size={14} aria-hidden="true" />Calendar</button>
-          <Link to={`/hotels/${hotel.slug}`} className="pill-btn"><RotateCcw size={14} aria-hidden="true" />Book again</Link>
+          <Link to={`/confirmation/${reference}`} className="btn btn-primary" data-track-action="VIEW_BOOKING_DETAILS" data-track-module="TRIPS" data-track-record-type="BOOKING" data-track-record-id={reference}>Details<ArrowRight size={14} aria-hidden="true" /></Link>
+          <button type="button" className="pill-btn" data-track-action="ADD_TO_CALENDAR" data-track-module="TRIPS" data-track-record-type="BOOKING" data-track-record-id={reference} onClick={() => downloadCalendarFile(booking)}><CalendarPlus size={14} aria-hidden="true" />Calendar</button>
+          <Link to={hotelDetailsUrl(hotel, search)} className="pill-btn" data-track-action="BOOK_AGAIN" data-track-module="TRIPS" data-track-record-type="BOOKING" data-track-record-id={reference}><RotateCcw size={14} aria-hidden="true" />Book again</Link>
           {booking.canReview ? (
-            <button type="button" className="pill-btn" onClick={() => onReview(booking)}>
+            <button type="button" className="pill-btn" data-track-action="OPEN_WRITE_REVIEW" data-track-module="TRIPS" data-track-record-type="BOOKING" data-track-record-id={reference} onClick={() => onReview(booking)}>
               <Star size={14} aria-hidden="true" />Write a review
             </button>
           ) : booking.hasReview ? (
@@ -82,7 +86,7 @@ function TripPass({ booking, onCancel, onReview }) {
             </span>
           ) : null}
           {canCancel(booking) ? (
-            <button type="button" className="pill-btn danger" onClick={() => onCancel(booking)}><XCircle size={14} aria-hidden="true" />Cancel booking</button>
+            <button type="button" className="pill-btn danger" data-track-action="CANCEL_BOOKING_CLICKED" data-track-module="TRIPS" data-track-record-type="BOOKING" data-track-record-id={reference} onClick={() => onCancel(booking)}><XCircle size={14} aria-hidden="true" />Cancel booking</button>
           ) : null}
         </div>
         {booking.hasReview && booking.review ? (
@@ -158,7 +162,11 @@ export default function MyTripsPage() {
       await cancelBooking(bookingToCancel.reference);
       setBookingToCancel(null);
     } catch (problem) {
-      setCancelError(problem.message);
+      trackEvent({
+        actionName: 'BOOKING_CANCEL_FAILED', moduleName: 'TRIPS', recordType: 'BOOKING', recordId: bookingToCancel.reference,
+        outcome: 'FAILURE', metadata: { status: problem?.status },
+      });
+      setCancelError(toUserMessage(problem, { fallback: 'We couldn’t cancel this booking. Please try again.' }));
     } finally {
       setCancelling(false);
     }
@@ -191,6 +199,7 @@ export default function MyTripsPage() {
           <div role="tablist" aria-label="Filter trips" className="seg-tabs">
             {filters.map(({ id, label }) => (
               <button key={id} type="button" role="tab" aria-selected={filter === id} onClick={() => setFilter(id)}
+                data-track-action="FILTER_TRIPS" data-track-module="TRIPS" data-track-label={label}
                 className={`seg-tab ${filter === id ? 'is-active' : ''}`}>
                 {label}<span className="seg-count">{counts[id]}</span>
               </button>
@@ -250,7 +259,7 @@ export default function MyTripsPage() {
           <p className="modal-text">Are you sure you want to cancel your stay at {bookingToCancel.hotel.name}? This action cannot be undone.</p>
           {cancelError && <p className="field-error" role="alert">{cancelError}</p>}
           <div className="modal-actions">
-            <button type="button" className="btn btn-outline" onClick={closeCancel} disabled={cancelling}>Keep booking</button>
+            <button type="button" className="btn btn-outline" data-track-action="KEEP_BOOKING" data-track-module="TRIPS" data-track-record-type="BOOKING" data-track-record-id={bookingToCancel.reference} onClick={closeCancel} disabled={cancelling}>Keep booking</button>
             <button type="button" className="btn btn-danger" onClick={confirmCancellation} disabled={cancelling} aria-busy={cancelling}>
               {cancelling ? 'Cancelling…' : 'Cancel booking'}
             </button>

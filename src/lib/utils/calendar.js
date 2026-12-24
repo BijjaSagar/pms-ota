@@ -1,5 +1,6 @@
 // Ported from pms-ota/src/utils/calendar.ts (types removed).
 import { formatPolicyTime } from "./date.js";
+import { trackDownload } from "../analytics/monitoringTracker.js";
 // RFC 5545 TEXT: escape backslash, semicolon and comma; every kind of line break becomes a literal \n.
 function escapeIcs(value) {
   return String(value ?? "").replace(/([\\;,])/g, "\\$1").replace(/\r\n|\r|\n/g, "\\n");
@@ -39,6 +40,7 @@ function downloadCalendarFile(booking) {
   document.body.removeChild(link);
   // Revoking straight away can cancel the download in some browsers.
   setTimeout(() => URL.revokeObjectURL(url), 1000);
+  trackDownload({ fileType: "ics", fileKind: "calendar invite", moduleName: "TRIPS", recordType: "BOOKING", recordId: booking?.reference });
 }
 export {
   buildCalendarFile,

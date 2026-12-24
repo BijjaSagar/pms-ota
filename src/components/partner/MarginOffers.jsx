@@ -12,7 +12,9 @@ import { fieldMessage } from '../../lib/api/client.js';
 import { useAuth } from '../../lib/context/useAuth.js';
 import { CURRENT_PROPERTY, PARTNER_PATHS, currentPropertyId } from './paths.js';
 import '../../styles/partner.css';
+import { trackFormSubmit } from '../../lib/analytics/monitoringTracker.js';
 import '../../styles/partner-offers.css';
+import { toUserMessage } from '../../lib/api/userMessage.js';
 
 const QUICK_PERCENTS = [10, 15, 20, 25];
 const STATE_LABELS = { live: 'Live', scheduled: 'Scheduled', paused: 'Paused', ended: 'Ended' };
@@ -94,7 +96,10 @@ function OfferEditor({ data, editing, saving, serverError, onCancel, onSave }) {
   const submit = (event) => {
     event.preventDefault();
     setShowErrors(true);
-    if (Object.keys(errors).length) return;
+    if (Object.keys(errors).length) {
+      trackFormSubmit({ formName: 'MARGIN_OFFER', moduleName: 'PARTNER_OFFERS', success: false, errorCount: Object.keys(errors).length, reason: 'VALIDATION' });
+      return;
+    }
     onSave({
       name: form.name.trim(),
       discountPercent: Number(form.discountPercent),
@@ -217,11 +222,11 @@ function OfferEditor({ data, editing, saving, serverError, onCancel, onSave }) {
       </div>
 
       {serverError && !Object.keys(serverError.fieldErrors ?? {}).length ? (
-        <div className="pi-notice is-error" role="alert"><AlertCircle size={16} aria-hidden="true" /><span>{serverError.message}</span></div>
+        <div className="pi-notice is-error" role="alert"><AlertCircle size={16} aria-hidden="true" /><span>{toUserMessage(serverError, { fallback: 'Could not save the offer. Please try again.' })}</span></div>
       ) : null}
 
       <div className="mo-editor-actions">
-        <button type="button" className="btn btn-light btn-sm" disabled={saving} onClick={onCancel}>Cancel</button>
+        <button type="button" className="btn btn-light btn-sm" data-track-action="CANCEL_OFFER_EDITOR" data-track-module="PARTNER_OFFERS" disabled={saving} onClick={onCancel}>Cancel</button>
         <button type="submit" className="btn btn-dark btn-sm" disabled={saving}>
           {saving ? 'Saving…' : editing ? 'Save changes' : 'Create offer'}
         </button>
@@ -256,7 +261,7 @@ function OfferCard({ offer, busy, onEdit, onToggle, onDelete }) {
         {confirming ? (
           <>
             <span className="mo-confirm-text">Delete this offer?</span>
-            <button type="button" className="btn btn-light btn-sm" disabled={busy} onClick={() => setConfirming(false)}>Keep</button>
+            <button type="button" className="btn btn-light btn-sm" data-track-action="KEEP_OFFER" data-track-module="PARTNER_OFFERS" data-track-record-type="OFFER" data-track-record-id={offer.id} disabled={busy} onClick={() => setConfirming(false)}>Keep</button>
             <button type="button" className="btn btn-sm mo-danger" disabled={busy} onClick={onDelete}>Delete</button>
           </>
         ) : (
@@ -269,11 +274,11 @@ function OfferCard({ offer, busy, onEdit, onToggle, onDelete }) {
               </button>
             ) : null}
             {!ended ? (
-              <button type="button" className="mo-icon-btn" disabled={busy} onClick={onEdit} aria-label={`Edit ${offer.name}`} title="Edit">
+              <button type="button" className="mo-icon-btn" data-track-action="EDIT_OFFER" data-track-module="PARTNER_OFFERS" data-track-record-type="OFFER" data-track-record-id={offer.id} disabled={busy} onClick={onEdit} aria-label={`Edit ${offer.name}`} title="Edit">
                 <Pencil size={15} aria-hidden="true" />
               </button>
             ) : null}
-            <button type="button" className="mo-icon-btn" disabled={busy} onClick={() => setConfirming(true)} aria-label={`Delete ${offer.name}`} title="Delete">
+            <button type="button" className="mo-icon-btn" data-track-action="DELETE_OFFER_CLICKED" data-track-module="PARTNER_OFFERS" data-track-record-type="OFFER" data-track-record-id={offer.id} disabled={busy} onClick={() => setConfirming(true)} aria-label={`Delete ${offer.name}`} title="Delete">
               <Trash2 size={15} aria-hidden="true" />
             </button>
           </>
@@ -309,7 +314,7 @@ export function MarginOffers() {
     let active = true;
     listProperties(account)
       .then((found) => { if (active) { setProperties(found ?? []); setPropertiesError(''); } })
-      .catch((problem) => { if (active) setPropertiesError(problem?.message || 'Could not load your properties.'); });
+      .catch((problem) => { if (active) setPropertiesError(toUserMessage(problem, { fallback: 'Could not load your properties.' })); });
     return () => { active = false; };
   }, [account]);
 
@@ -322,7 +327,7 @@ export function MarginOffers() {
       const result = await listOffers(propertyId);
       if (id === loadRef.current) setData(result);
     } catch (problem) {
-      if (id === loadRef.current) setLoadError(problem?.message || 'Could not load your offers.');
+      if (id === loadRef.current) setLoadError(toUserMessage(problem, { fallback: 'Could not load your offers.' }));
     } finally {
       if (id === loadRef.current) setLoading(false);
     }
@@ -334,12 +339,20 @@ export function MarginOffers() {
     setSaving(true);
     setServerError(null);
     try {
-      if (editor?.offer) await updateOffer(propertyId, editor.offer.id, body);
+      const isEdit = Boolean(editor?.offer);
+      if (isEdit) await updateOffer(propertyId, editor.offer.id, body);
       else await createOffer(propertyId, body);
+      // The backend writes the OFFER_CREATED / OFFER_UPDATED row (with old → new values),
+      // so a successful save adds no extra frontend row. Failures are still tracked below.
       setNotice(editor?.offer ? `“${body.name}” updated. Guest prices use it straight away.` : `“${body.name}” created. Guests see ${body.discountPercent}% off on those nights straight away.`);
       setEditor(null);
       await load();
     } catch (problem) {
+      trackFormSubmit({
+        formName: editor?.offer ? 'EDIT_MARGIN_OFFER' : 'CREATE_MARGIN_OFFER', moduleName: 'PARTNER_OFFERS', success: false,
+        errorCount: Object.keys(problem?.fieldErrors ?? {}).length || 1, reason: `API_${problem?.status ?? 'ERROR'}`,
+        recordType: 'OFFER', recordId: editor?.offer?.id,
+      });
       setServerError(problem);
     } finally {
       setSaving(false);
@@ -354,7 +367,7 @@ export function MarginOffers() {
       setNotice(offer.status === 'PAUSED' ? `“${offer.name}” resumed.` : `“${offer.name}” paused. Guests no longer get it.`);
       await load();
     } catch (problem) {
-      setLoadError(problem?.message || 'Could not change the offer.');
+      setLoadError(toUserMessage(problem, { fallback: 'Could not change the offer.' }));
     } finally {
       setBusyId('');
     }
@@ -368,7 +381,7 @@ export function MarginOffers() {
       setNotice(`“${offer.name}” deleted. Bookings already made keep their price.`);
       await load();
     } catch (problem) {
-      setLoadError(problem?.message || 'Could not delete the offer.');
+      setLoadError(toUserMessage(problem, { fallback: 'Could not delete the offer.' }));
     } finally {
       setBusyId('');
     }
@@ -405,7 +418,7 @@ export function MarginOffers() {
             Give guests a discount funded from your margin. An active offer lowers the price guests see and pay for those nights, straight away.
           </p>
         </div>
-        <button type="button" className="btn btn-dark btn-sm" disabled={!data || Boolean(editor) || atLimit}
+        <button type="button" className="btn btn-dark btn-sm" data-track-action="CREATE_OFFER_CLICKED" data-track-module="PARTNER_OFFERS" disabled={!data || Boolean(editor) || atLimit}
           title={atLimit ? 'Delete an old offer to add a new one' : undefined}
           onClick={() => { setServerError(null); setNotice(''); setEditor({}); }}>
           <Plus size={15} aria-hidden="true" />Create offer
@@ -447,6 +460,7 @@ export function MarginOffers() {
           <div className="mo-tabs" role="tablist" aria-label="Offers">
             {[['active', 'Active offers'], ['inactive', 'Inactive offers']].map(([id, label]) => (
               <button type="button" role="tab" key={id} id={`mo-tab-${id}`} aria-selected={tab === id} aria-controls="mo-tabpanel"
+                data-track-action="OFFERS_TAB" data-track-module="PARTNER_OFFERS" data-track-label={label}
                 className={`mo-tab ${tab === id ? 'is-on' : ''}`} onClick={() => setTab(id)}>
                 {label}<span className="mo-tab-count">{groups[id].length}</span>
               </button>
@@ -483,7 +497,7 @@ export function MarginOffers() {
           <span className="mo-empty-icon"><BadgePercent size={24} aria-hidden="true" /></span>
           <h3>No offers yet</h3>
           <p>Create a basic deal, for example 15% off for the next 30 nights, to stand out in search and fill quiet dates.</p>
-          <button type="button" className="btn btn-dark btn-sm" onClick={() => setEditor({})}><Plus size={15} aria-hidden="true" />Create your first offer</button>
+          <button type="button" className="btn btn-dark btn-sm" data-track-action="CREATE_OFFER_CLICKED" data-track-module="PARTNER_OFFERS" onClick={() => setEditor({})}><Plus size={15} aria-hidden="true" />Create your first offer</button>
         </div>
       ) : null}
 

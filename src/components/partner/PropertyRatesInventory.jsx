@@ -6,7 +6,7 @@ import { useParams, useSearchParams } from 'react-router-dom';
 import {
   AlertCircle, AlertTriangle, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, RefreshCw, Trash2,
 } from 'lucide-react';
-import { currentPropertyId } from './paths.js';
+import { currentPropertyId, routePropertyId } from './paths.js';
 import { ComingSoon } from './ComingSoon.jsx';
 import { RATES_INVENTORY_SECTIONS } from '../../lib/data/ratesInventorySections.js';
 import { formatStayDate, inr } from '../../lib/data/sampleBookings.js';
@@ -17,7 +17,17 @@ import {
 import { fieldMessage } from '../../lib/api/client.js';
 import { todayISO } from '../../lib/utils/date.js';
 import '../../styles/partner-properties.css';
+import { trackFormSubmit } from '../../lib/analytics/monitoringTracker.js';
 import '../../styles/partner-rates-inventory.css';
+
+// Rates telemetry: form name, outcome and counts only (prices themselves are audited server-side as old -> new).
+// Only failures are sent: successful saves are logged by the backend (CALENDAR_UPDATED,
+// RATES_DEFAULTS_UPDATED, RATES_EXTRAS_UPDATED, BLACKOUT_ADDED/REMOVED…), so a frontend
+// success row would duplicate them.
+const trackRatesForm = (formName, propertyId, success, errorCount = 0, reason) => {
+  if (success) return;
+  trackFormSubmit({ formName, moduleName: 'PARTNER_RATES', success, errorCount, reason, recordType: 'PROPERTY_RATES', recordId: propertyId });
+};
 
 const CHANNEL_LABELS = {
   B2C: 'B2C',
@@ -333,11 +343,13 @@ function ManageRatesPanel({ propertyId }) {
     setServerErrors({});
     try {
       await saveRatesCalendar(propertyId, body);
+      trackRatesForm('RATES_CALENDAR', propertyId, true);
       setRateDrafts({});
       setInvDrafts({});
       setNotice({ tone: 'success', text: `Saved ${plural(changeCount, 'change')}.` });
       reload();
     } catch (problem) {
+      trackRatesForm('RATES_CALENDAR', propertyId, false, Object.keys(problem?.fieldErrors ?? {}).length || 1, `API_${problem?.status ?? 'ERROR'}`);
       // Field errors come back as rates.<i>.<field> / inventory.<i>.<field>: put them under the right cell.
       const mapped = {};
       Object.entries(problem?.fieldErrors ?? {}).forEach(([field, message]) => {
@@ -389,6 +401,7 @@ function ManageRatesPanel({ propertyId }) {
       <div className="ri-chip-row" role="group" aria-label="Sales categories">
         {channels.map((code) => (
           <button key={code} type="button"
+            data-track-action="RATES_SELECT_CHANNEL" data-track-module="PARTNER_RATES" data-track-label={code}
             className={`ri-chip ${channel === code ? 'is-on' : ''}`}
             aria-pressed={channel === code}
             disabled={navLocked && channel !== code}
@@ -404,11 +417,11 @@ function ManageRatesPanel({ propertyId }) {
           {navLocked && dirty ? <> · Save or discard your changes to switch week or category.</> : null}
         </span>
         <div className="ri-cal-actions">
-          <button type="button" className="btn btn-light btn-sm" aria-label="Previous 7 nights"
+          <button type="button" className="btn btn-light btn-sm" data-track-action="RATES_PREVIOUS_WEEK" data-track-module="PARTNER_RATES" aria-label="Previous 7 nights"
             disabled={!canGoBack || navLocked || loading} onClick={() => goWeek(-1)}>
             <ChevronLeft size={14} aria-hidden="true" />
           </button>
-          <button type="button" className="btn btn-light btn-sm" aria-label="Next 7 nights"
+          <button type="button" className="btn btn-light btn-sm" data-track-action="RATES_NEXT_WEEK" data-track-module="PARTNER_RATES" aria-label="Next 7 nights"
             disabled={!data || navLocked || loading} onClick={() => goWeek(1)}>
             <ChevronRight size={14} aria-hidden="true" />
           </button>
@@ -578,7 +591,7 @@ function ManageRatesPanel({ propertyId }) {
             {hasClientErrors ? ' Fix the highlighted values to save.' : ''}
           </span>
           <div className="ri-cal-actions">
-            <button type="button" className="btn btn-light btn-sm" disabled={CALENDAR_READ_ONLY || !dirty || saving} onClick={discard}>Discard</button>
+            <button type="button" className="btn btn-light btn-sm" data-track-action="RATES_DISCARD_CHANGES" data-track-module="PARTNER_RATES" disabled={CALENDAR_READ_ONLY || !dirty || saving} onClick={discard}>Discard</button>
             <button type="button" className="btn btn-dark btn-sm" disabled={CALENDAR_READ_ONLY || !dirty || hasClientErrors || saving} onClick={save}>
               {saving ? 'Saving…' : 'Save changes'}
             </button>
@@ -665,7 +678,10 @@ function PaidExtrasPanel({ propertyId }) {
     event.preventDefault();
     if (!form || saving) return;
     setShowErrors(true);
-    if (Object.keys(errors).length) return;
+    if (Object.keys(errors).length) {
+      trackRatesForm('RATES_EXTRAS', propertyId, false, Object.keys(errors).length, 'VALIDATION');
+      return;
+    }
     const body = {
       earlyEnabled: Boolean(form.earlyEnabled),
       earlyTime: form.earlyTime,
@@ -688,11 +704,13 @@ function PaidExtrasPanel({ propertyId }) {
     setNotice({ tone: 'success', text: '' });
     try {
       const saved = await saveRateExtras(propertyId, body);
+      trackRatesForm('RATES_EXTRAS', propertyId, true);
       setData(saved);
       setShowErrors(false);
       setNotice({ tone: 'success', text: 'Paid early check-in / late check-out settings saved.' });
     } catch (problem) {
       setServerError(problem);
+      trackRatesForm('RATES_EXTRAS', propertyId, false, 1, `API_${problem?.status ?? 'ERROR'}`);
       setNotice({ tone: 'error', text: apiProblem(problem, 'Could not save the settings. Please try again.') });
     } finally {
       setSaving(false);
@@ -1049,6 +1067,7 @@ function DefaultRatesPanel({ propertyId, headSlot }) {
     if (DEFAULTS_READ_ONLY || !rows?.length || saving || !dirty) return;
     setShowErrors(true);
     if (errorCount) {
+      trackRatesForm('RATES_DEFAULTS', propertyId, false, errorCount, 'VALIDATION');
       setOpenRooms((current) => new Set([...current, ...Object.keys(errors).map((key) => Number(key.split('.')[1]))]));
       requestAnimationFrame(() => formRef.current?.querySelector('[aria-invalid="true"]')?.focus());
       return;
@@ -1072,11 +1091,13 @@ function DefaultRatesPanel({ propertyId, headSlot }) {
         })),
       });
       setShowErrors(false);
+      trackRatesForm('RATES_DEFAULTS', propertyId, true);
       setNotice({ tone: 'success', text: `Saved ${plural(changed.size, 'change')} to your default rates & inventory.` });
       const fresh = await getRateDefaults(propertyId).catch(() => null);
       if (fresh) setData(fresh);
     } catch (problem) {
       setServerError(problem);
+      trackRatesForm('RATES_DEFAULTS', propertyId, false, 1, `API_${problem?.status ?? 'ERROR'}`);
       setNotice({ tone: 'error', text: apiProblem(problem, 'Could not save the defaults. Please try again.') });
     } finally {
       setSaving(false);
@@ -1229,7 +1250,7 @@ function DefaultRatesPanel({ propertyId, headSlot }) {
                     : <><CheckCircle2 size={15} aria-hidden="true" />All changes saved</>}
             </span>
             <span className="rd-savebar-actions">
-              <button type="button" className="btn btn-light btn-sm" disabled={locked || !dirty} onClick={discard}>Discard</button>
+              <button type="button" className="btn btn-light btn-sm" data-track-action="RATES_DISCARD_CHANGES" data-track-module="PARTNER_RATES" disabled={locked || !dirty} onClick={discard}>Discard</button>
               <button type="submit" className="btn btn-dark btn-sm" disabled={locked || !dirty}>{saving ? 'Saving…' : 'Save changes'}</button>
             </span>
           </div>
@@ -1243,7 +1264,8 @@ function DefaultRatesPanel({ propertyId, headSlot }) {
 
 export function PropertyRatesInventory({ property }) {
   const [params] = useSearchParams();
-  const { propertyId: routeId } = useParams();
+  const { propertyId: routeParam } = useParams();
+  const routeId = routePropertyId(routeParam);
   const selected = RATES_INVENTORY_SECTIONS.find((section) => section.id === params.get('section'))
     ?? RATES_INVENTORY_SECTIONS[0];
   const propertyId = property?.id ?? currentPropertyId(routeId);

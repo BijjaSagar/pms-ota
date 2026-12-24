@@ -17,7 +17,9 @@ import { PROPERTY_INFO_SECTIONS } from '../lib/data/partner.js';
 import { STATUS_INFO } from '../lib/data/propertyStatus.js';
 import { nameOf } from '../lib/utils/propertySummary.js';
 import '../styles/partner.css';
+import { trackEvent } from '../lib/analytics/monitoringTracker.js';
 import '../styles/partner-properties.css';
+import { toUserMessage } from '../lib/api/userMessage.js';
 
 const ACTIVE = 'active';
 
@@ -44,7 +46,7 @@ const dateOf = (iso) => new Intl.DateTimeFormat('en-IN', { day: 'numeric', month
 
 function AddButton({ className = '' }) {
   return (
-    <Link to={PARTNER_PATHS.newProperty} className={`btn btn-primary ${className}`}>
+    <Link to={PARTNER_PATHS.newProperty} className={`btn btn-primary ${className}`} data-track-action="ADD_PROPERTY_CLICKED" data-track-module="PARTNER_HUB">
       <Plus size={18} aria-hidden="true" />Add a property
     </Link>
   );
@@ -85,9 +87,9 @@ function PropertyCard({ property: p, deleting, onDelete }) {
       {p.reviewNote && <p className="pv-card-note"><Info size={14} aria-hidden="true" />{p.reviewNote}</p>}
       {p.editable && (
         <div className="pv-card-actions">
-          <Link to={propertyPath(p.id)} className="btn btn-primary">Continue<ArrowRight size={15} aria-hidden="true" /></Link>
+          <Link to={propertyPath(p.id)} className="btn btn-primary" data-track-action="OPEN_PROPERTY" data-track-module="PARTNER_HUB" data-track-record-type="PROPERTY" data-track-record-id={p.id}>Continue<ArrowRight size={15} aria-hidden="true" /></Link>
           {p.status === 'DRAFT' && (
-            <button type="button" className="btn btn-light" onClick={() => onDelete(p)} disabled={deleting} aria-label={`Delete draft ${p.reference}`}>
+            <button type="button" className="btn btn-light" data-track-action="DELETE_PROPERTY_DRAFT_CLICKED" data-track-module="PARTNER_HUB" data-track-record-type="PROPERTY" data-track-record-id={p.id} onClick={() => onDelete(p)} disabled={deleting} aria-label={`Delete draft ${p.reference}`}>
               <Trash2 size={15} aria-hidden="true" />{deleting ? 'Deleting…' : 'Delete'}
             </button>
           )}
@@ -96,6 +98,11 @@ function PropertyCard({ property: p, deleting, onDelete }) {
       <div className="pv-card-foot">
         <span><CalendarDays size={13} aria-hidden="true" />{dateOf(p.submittedAt ?? p.createdAt)}</span>
         <span className="ref-code">{p.reference}</span>
+        {p.hotelCode && (
+          <span className="ref-code ref-code-num" title="Hotel ID shown in the TriponX website links">
+            Hotel ID {p.hotelCode}
+          </span>
+        )}
       </div>
     </li>
   );
@@ -117,7 +124,7 @@ function Properties() {
       const found = await listProperties(account);
       if (request === latest.current) setItems(found);
     } catch (problem) {
-      if (request === latest.current) setError(problem.message);
+      if (request === latest.current) setError(toUserMessage(problem, { fallback: 'Could not load your properties.' }));
     }
   }, [account]);
   useEffect(() => {
@@ -139,9 +146,10 @@ function Properties() {
     setError('');
     try {
       await deleteProperty(property.id);
+      trackEvent({ actionName: 'PROPERTY_DRAFT_DELETED', moduleName: 'PARTNER_HUB', recordType: 'PROPERTY', recordId: property.id });
       setItems((current) => current.filter((p) => p.id !== property.id));
     } catch (problem) {
-      setError(problem.message);
+      setError(toUserMessage(problem, { fallback: 'Could not delete this draft. Please try again.' }));
     } finally {
       setDeleting('');
     }
@@ -160,6 +168,7 @@ function Properties() {
       <div className="pv-switch" role="group" aria-label="Show properties">
         {VIEWS.map(({ key, label }) => (
           <button key={key} type="button" aria-pressed={view === key} className={view === key ? 'is-on' : ''}
+            data-track-action="PROPERTIES_TAB" data-track-module="PARTNER_HUB" data-track-label={label}
             onClick={() => setParams({ tab: key }, { replace: true })}>
             {label}<span className="pv-switch-count">{items ? inGroup(key).length : '–'}</span>
           </button>

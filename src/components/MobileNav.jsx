@@ -25,6 +25,7 @@ export default function MobileNav() {
   ];
 
   return (
+<<<<<<< HEAD
     <nav aria-label="App navigation" className="mobile-nav">
       {items.map(({ to, label, Icon, end, badge }) => (
         <NavLink
@@ -42,6 +43,13 @@ export default function MobileNav() {
             )}
           </span>
           <span className="mobile-nav-label">{label}</span>
+=======
+    <nav aria-label="App" className="mobile-nav">
+      {items.map(({ to, label, Icon, end }) => (
+        <NavLink key={label} to={to} end={end} data-track-action="NAV_CLICK" data-track-module="NAVIGATION" data-track-label={label} className={({ isActive }) => (isActive ? 'is-active' : '')}>
+          <Icon size={22} />
+          {label}
+>>>>>>> origin/main
         </NavLink>
       ))}
     </nav>

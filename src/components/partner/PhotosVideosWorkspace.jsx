@@ -11,6 +11,7 @@ import {
   deleteMedia, getAmenities, loadMasters, reorderMedia, setCover, updateMedia,
   uploadImage, uploadVideo, usePrivateUrl,
 } from '../../lib/api/properties.js';
+import { toUserMessage } from '../../lib/api/userMessage.js';
 
 // Photos & Videos, saved on the server (property_media). Files are private:
 // every thumbnail is fetched with the partner token (usePrivateUrl). A file
@@ -210,7 +211,7 @@ export default function PhotosVideosWorkspace({ property, onPropertyChange }) {
     } catch (problem) {
       const fields = problem?.fieldErrors ?? {};
       if (modal && Object.keys(fields).length) setErrors(Object.fromEntries(Object.entries(fields).map(([key, message]) => [key, /^[A-Z]/.test(message) ? message : `This ${message}.`])));
-      else setNotice({ kind: 'error', text: problem?.message || 'That did not save. Please try again.' });
+      else setNotice({ kind: 'error', text: toUserMessage(problem, { fallback: 'That did not save. Please try again.' }) });
       return false;
     } finally {
       setBusy(false);
@@ -305,7 +306,7 @@ export default function PhotosVideosWorkspace({ property, onPropertyChange }) {
         if (isImage) images += 1; else videos += 1;
         done += 1;
       } catch (problem) {
-        failed.push(`${file.name}: ${problem?.message || 'could not be uploaded.'}`);
+        failed.push(`${file.name}: ${toUserMessage(problem, { fallback: 'could not be uploaded.' })}`);
       }
     }
     if (detail) onPropertyChange?.(detail);
