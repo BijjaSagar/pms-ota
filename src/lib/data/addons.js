@@ -1,15 +1,8 @@
 // Ported from pms-ota/src/data/addons.ts (types removed, logic unchanged). Prices in INR.
+// Breakfast and extra beds are not here: the review page prices them from the property's own rates.
 const EARLY_CHECK_IN_ID = "early-check-in";
 const LATE_CHECK_OUT_ID = "late-check-out";
 const addons = [
-  {
-    id: "breakfast",
-    name: "Daily breakfast",
-    description: "Buffet breakfast at the property restaurant, per guest per night.",
-    price: 950,
-    unit: "person-night",
-    icon: "coffee"
-  },
   {
     id: "airport-transfer",
     name: "Private airport transfer",
@@ -33,14 +26,6 @@ const addons = [
     price: 750,
     unit: "stay",
     icon: "shirt"
-  },
-  {
-    id: "extra-bed",
-    name: "Extra bed",
-    description: "A rollaway bed for an additional guest, per night.",
-    price: 1500,
-    unit: "night",
-    icon: "bed"
   },
   {
     id: "kids-pack",

@@ -14,6 +14,7 @@ import { API_BASE } from './client.js';
 export const hotelSnapshot = (hotel) => ({
   id: hotel.id,
   slug: hotel.slug,
+  ...(hotel.hotelCode ? { hotelCode: String(hotel.hotelCode) } : {}),
   name: hotel.name,
   propertyType: hotel.propertyType,
   stars: hotel.stars,
@@ -87,6 +88,8 @@ function toBookingBody({
   lateCheckOut,
   addBreakfast,
   tripSecure,
+  extraBedsAdults,
+  extraBedsChildren,
   redeemRewards,
   termsAccepted,
   couponCode,
@@ -112,6 +115,8 @@ function toBookingBody({
     lateCheckOut: Boolean(lateCheckOut),
     ...(addBreakfast ? { addBreakfast: true } : {}),
     ...(tripSecure ? { tripSecure: true } : {}),
+    ...(extraBedsAdults > 0 ? { extraBedsAdults } : {}),
+    ...(extraBedsChildren > 0 ? { extraBedsChildren } : {}),
     ...(redeemRewards > 0 ? { redeemRewards: Math.round(redeemRewards) } : {}),
     ...(termsAccepted !== undefined ? { termsAccepted: Boolean(termsAccepted) } : {}),
     ...(couponCode ? { couponCode } : {}),
@@ -120,8 +125,9 @@ function toBookingBody({
 }
 
 export const listMyBookings = async () => (await travellerApi.get('/me/bookings')).map(fromApi);
-export const cancelMyBooking = (reference) =>
-  travellerApi.post(`/me/bookings/${encodeURIComponent(reference)}/cancel`);
+/** Resolves to the cancelled booking (status "cancelled", refund amount). */
+export const cancelMyBooking = async (reference) =>
+  fromApi(await travellerApi.post(`/me/bookings/${encodeURIComponent(reference)}/cancel`));
 
 // ---------- partner ----------
 

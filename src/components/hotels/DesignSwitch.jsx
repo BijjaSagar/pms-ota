@@ -1,6 +1,7 @@
 // Classic / Luxe page design, shared by the hotels list and the hotel page (default: Luxe).
 // A design toggle: the choice lives in memory for this visit only (nothing in browser storage).
 import { useCallback, useSyncExternalStore } from 'react';
+import '../../styles/design-switch.css';
 
 let currentDesign = 'luxe';
 const listeners = new Set();
