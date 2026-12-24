@@ -22,8 +22,9 @@ import { PortalModal } from '../profile/PortalModal.jsx';
 import { isRoomUnavailable, StayUnavailableNotice } from '../booking/StayUnavailableNotice.jsx';
 import { fetchCheckoutReview } from '../../lib/api/checkoutReview.js';
 import { hotelDetailsUrl } from '../../lib/utils/hotelUrls.js';
-import { formatDate, nightsBetween } from '../../lib/utils/date.js';
+import { formatDate, formatPolicyTime, nightsBetween } from '../../lib/utils/date.js';
 import { formatCurrency } from '../../lib/utils/pricing.js';
+import { displayName } from '../../lib/utils/displayName.js';
 import { sanitizeMobileInput, upperAlnum } from '../../lib/utils/validation.js';
 import '../../styles/review-booking.css';
 import { toUserMessage } from '../../lib/api/userMessage.js';
@@ -161,8 +162,9 @@ export function ReviewBookingView({
   const isLuxe = design === 'luxe';
   const stayNights = review?.stay?.nights ?? Math.max(1, nightsBetween(search.checkIn, search.checkOut));
   const starRating = review?.hotel?.starRating ?? hotel.stars ?? 0;
-  const checkInTime = review?.hotel?.checkInTime || hotel.policies?.checkIn || '';
-  const checkOutTime = review?.hotel?.checkOutTime || hotel.policies?.checkOut || '';
+  // Same 12-hour style as the hotel page and confirmation ("9:30 AM", not "09:30").
+  const checkInTime = formatPolicyTime(review?.hotel?.checkInTime || hotel.policies?.checkIn || '');
+  const checkOutTime = formatPolicyTime(review?.hotel?.checkOutTime || hotel.policies?.checkOut || '');
   const canAddGuest = form.additionalGuests.length < Math.max(0, (review?.room?.maxOccupancy ?? room.maxGuests ?? 2) - 1);
   const thumbnail = review?.hotel?.thumbnailUrl || hotel.images?.[0] || '/hotel-placeholder.svg';
   const totalPayable = review?.price?.total ?? 0;
@@ -261,7 +263,7 @@ export function ReviewBookingView({
 
             <div className="rb-room-box">
               <div className="rb-room-head">
-                <h3 className="rb-room-title">{review?.room?.name ?? room.name}</h3>
+                <h3 className="rb-room-title">{displayName(review?.room?.name ?? room.name)}</h3>
                 <span className={`rb-pill ${(review?.room?.refundable ?? room.refundable) ? 'is-ref' : 'is-nonref'}`}>
                   {review?.room?.cancellationPolicyTitle ?? (room.refundable ? 'Free Cancellation' : 'Non-Refundable')}
                 </span>
@@ -796,6 +798,12 @@ export function ReviewBookingView({
                   {formatCurrency(review?.price?.baseAndExtras ?? 0)} + {formatCurrency(review?.price?.taxesAndFees ?? 0)}
                 </strong>
               </div>
+              {(review?.price?.breakfastTotal ?? 0) > 0 && (
+                <div className="rb-price-row">
+                  <span>Includes daily breakfast</span>
+                  <strong>{formatCurrency(review.price.breakfastTotal)}</strong>
+                </div>
+              )}
               {(review?.price?.extraBedTotal ?? 0) > 0 && (
                 <div className="rb-price-row">
                   <span>Includes extra bed</span>

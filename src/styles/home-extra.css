@@ -183,3 +183,11 @@ a.tx-desk-row:hover { background: rgba(255, 255, 255, 0.85); color: var(--ink); 
   .tx-why-head { margin-bottom: 20px; }
   .tx-stats { margin-bottom: 22px; }
 }
+
+/* No live coupons: one calm card instead of codes checkout would refuse. */
+.tx-pass.tx-pass-empty { grid-template-columns: minmax(0, 1fr) auto; }
+.tx-pass.tx-pass-empty .tx-pass-body { padding: 18px 20px; }
+@media (max-width: 560px) {
+  .tx-pass.tx-pass-empty { grid-template-columns: minmax(0, 1fr); }
+  .tx-pass.tx-pass-empty .tx-pass-actions { padding: 0 20px 16px; justify-content: flex-start; }
+}
