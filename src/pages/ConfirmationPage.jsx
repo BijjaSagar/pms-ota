@@ -19,6 +19,7 @@ import { useTrips } from '../lib/context/useTrips.js';
 import { downloadCalendarFile } from '../lib/utils/calendar.js';
 import { formatPolicyTime, guestsLabel, nightsLabel } from '../lib/utils/date.js';
 import { formatCurrency } from '../lib/utils/pricing.js';
+import { displayName as niceName } from '../lib/utils/displayName.js';
 import '../styles/checkout.css';
 import '../styles/confirmation.css';
 
@@ -31,13 +32,6 @@ function formatDay(iso) {
     .map((p) => [p.type, p.value]));
   return `${parts.weekday}, ${parts.day} ${parts.month} ${parts.year}`;
 }
-// Partner Hub names are often typed in capitals ("DELUXE ROOM"): show them title-cased.
-const niceName = (name) => {
-  const text = String(name ?? '').trim();
-  return text && text === text.toUpperCase() && /[A-Z]{3}/.test(text)
-    ? text.toLowerCase().replace(/(^|[\s(/-])([a-z])/g, (_, a, b) => a + b.toUpperCase())
-    : text;
-};
 const stampFormat = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true });
 function formatStamp(iso) {
   const date = iso ? new Date(iso) : null;

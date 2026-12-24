@@ -287,7 +287,19 @@ export default function MyTripsPage() {
 
       {bookingToCancel ? (
         <Modal title="Cancel booking?" onClose={closeCancel}>
-          <p className="modal-text">Are you sure you want to cancel your stay at {bookingToCancel.hotel.name}? This action cannot be undone.</p>
+          <p className="modal-text">You are cancelling this stay. This cannot be undone.</p>
+          <dl className="cancel-summary">
+            <div><dt>Hotel</dt><dd>{bookingToCancel.hotel?.name}</dd></div>
+            <div><dt>Booking ID</dt><dd className="is-code">{bookingToCancel.reference}</dd></div>
+            <div><dt>Dates</dt><dd>{formatDate(bookingToCancel.search?.checkIn, 'short')} – {formatDate(bookingToCancel.search?.checkOut, 'short')} · {nightsLabel(bookingToCancel.price?.nights ?? 0)}</dd></div>
+            <div><dt>Room</dt><dd>{bookingToCancel.room?.name}</dd></div>
+            <div><dt>Amount</dt><dd>{formatCurrency(bookingToCancel.price?.total ?? 0)} · {bookingToCancel.paymentMode === 'later' ? 'pay at property' : bookingToCancel.paymentStatus === 'paid' ? 'paid online' : 'payment pending'}</dd></div>
+          </dl>
+          <p className="cancel-note">
+            {bookingToCancel.paymentMode === 'later' || bookingToCancel.paymentStatus !== 'paid'
+              ? 'Nothing has been charged, so there is nothing to refund.'
+              : `Any refund follows the cancellation policy${bookingToCancel.hotel?.policies?.cancellation ? `: ${bookingToCancel.hotel.policies.cancellation}` : ''}.`}
+          </p>
           {cancelError && <p className="field-error" role="alert">{cancelError}</p>}
           <div className="modal-actions">
             <button type="button" className="btn btn-outline" data-track-action="KEEP_BOOKING" data-track-module="TRIPS" data-track-record-type="BOOKING" data-track-record-id={bookingToCancel.reference} onClick={closeCancel} disabled={cancelling}>Keep booking</button>

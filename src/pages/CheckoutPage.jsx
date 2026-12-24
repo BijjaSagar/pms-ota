@@ -7,6 +7,7 @@ import { ReviewBookingView } from '../components/checkout/ReviewBookingView.jsx'
 import { trackEvent, trackFormSubmit } from '../lib/analytics/monitoringTracker.js';
 import { DesignSwitch, useDesign } from '../components/hotels/DesignSwitch.jsx';
 import { isPriceChanged, newIdempotencyKey, saveBooking } from '../lib/api/bookings.js';
+import { useAuth } from '../lib/context/useAuth.js';
 import { useBooking } from '../lib/context/useBooking.js';
 import { useHotel } from '../lib/context/useHotel.js';
 import { AuthLoading } from '../components/auth/RequireAuth.jsx';
@@ -32,6 +33,7 @@ export default function CheckoutPage() {
   const attemptKeyRef = useRef(null);
   const { addBooking } = useTrips();
   const [design, setDesign] = useDesign();
+  const { user } = useAuth();
 
   const [form, setForm] = useState(() => ({ ...guest, phone: sanitizeMobileInput(guest.phone) }));
   const [errors, setErrors] = useState({});
@@ -111,6 +113,29 @@ export default function CheckoutPage() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedHotel?.slug, selectedRoom?.id, selectedRoom?.ratePlan, search.checkIn, search.checkOut, search.rooms, search.adults, search.kids, search.destination, paymentMode, locale.currency]);
+
+  // "Myself": fill the guest's own details from the signed-in account (only empty fields, never what was typed).
+  // "Someone else": clear only the values that came from the account.
+  const accountGuest = {
+    firstName: String(user?.firstName ?? '').trim(),
+    lastName: String(user?.lastName ?? '').trim(),
+    email: String(user?.email ?? '').trim(),
+    phone: sanitizeMobileInput(user?.mobile ?? user?.phone ?? ''),
+  };
+  useEffect(() => {
+    if (!user) return;
+    setForm((c) => {
+      const next = { ...c };
+      let changed = false;
+      Object.entries(accountGuest).forEach(([key, value]) => {
+        if (!value) return;
+        if (c.guestType === 'self' && !String(c[key] ?? '').trim()) { next[key] = value; changed = true; }
+        if (c.guestType !== 'self' && c[key] === value) { next[key] = ''; changed = true; }
+      });
+      return changed ? next : c;
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user?.id, user?.firstName, user?.lastName, user?.email, user?.mobile, form.guestType]);
 
   const handleReviewLoaded = useCallback((data) => {
     setReviewData(data);

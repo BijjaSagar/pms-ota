@@ -18,7 +18,7 @@ import { getHotelReviews } from '../lib/api/reviews.js';
 import { useSectionViewTracking } from '../hooks/useSectionViewTracking.js';
 import { intents, collectionsFrom, featuredFrom, formatINR, topReviewsFrom } from '../data.js';
 import { useCatalogue } from '../lib/context/useCatalogue.js';
-import { coupons } from '../lib/data/offers.js';
+import { fetchCheckoutCoupons } from '../lib/api/checkoutReview.js';
 import { useBooking } from '../lib/context/useBooking.js';
 import { useWishlist } from '../lib/context/useWishlist.js';
 import { addDays, parseISODate, toISODate, todayISO } from '../lib/utils/date.js';
@@ -71,11 +71,37 @@ const FAQS = [
 ];
 
 const offerText = (c) => (c.type === 'percent'
-  ? `${c.value}% off selected stays up to ${c.maxDiscount ? formatINR(c.maxDiscount) : 'the listed cap'}`
-  : `${formatINR(c.value)} off stays over ${formatINR(c.minSpend)}`);
+  ? `${c.value}% off selected stays${c.maxDiscount ? ` up to ${formatINR(c.maxDiscount)}` : ''}`
+  : `${formatINR(c.value)} off${c.minSpend ? ` stays over ${formatINR(c.minSpend)}` : ' your stay'}`);
+
+// The live coupons — the same list the review page offers — so the home page never shows a code checkout won't take.
+function useLiveCoupons() {
+  const [state, setState] = useState({ items: [], ready: false });
+  useEffect(() => {
+    const controller = new AbortController();
+    fetchCheckoutCoupons(0, { signal: controller.signal })
+      .then((rows) => setState({
+        ready: true,
+        items: (Array.isArray(rows) ? rows : [])
+          .filter((c) => c?.code && Number(c.discountValue) > 0)
+          .map((c) => ({
+            code: c.code,
+            label: c.title || c.description || c.code,
+            type: c.discountType === 'FLAT' ? 'flat' : 'percent',
+            value: Number(c.discountValue),
+            maxDiscount: c.maxDiscount ?? undefined,
+            minSpend: c.minSpend ?? undefined,
+          })),
+      }))
+      .catch(() => { if (!controller.signal.aborted) setState({ items: [], ready: true }); });
+    return () => controller.abort();
+  }, []);
+  return state;
+}
 
 export default function Home() {
   const navigate = useNavigate();
+  const { items: coupons, ready: couponsReady } = useLiveCoupons();
   const { search, updateSearch } = useBooking();
   const { isSaved, toggleWishlist } = useWishlist();
   // Everything below comes from one popular search (approved partner properties), not the whole catalogue.
@@ -278,13 +304,24 @@ export default function Home() {
             <p className="eyebrow eyebrow-sage">Offers</p>
             <h2 className="h2 mb-12">Save before you pack</h2>
             <p className="section-sub mb-20">Member-only savings, early-booking perks and quiet upgrades that make a beautiful stay feel even more personal.</p>
-            <ol className="tx-steps">
+            {coupons.length > 0 && <ol className="tx-steps">
               <li><span>1</span>Copy a code</li>
               <li><span>2</span>Pick any stay</li>
               <li><span>3</span>Apply it at checkout</li>
-            </ol>
+            </ol>}
           </div>
           <div className="tx-passes">
+            {couponsReady && coupons.length === 0 && (
+              <article className="tx-pass tx-pass-empty">
+                <div className="tx-pass-body">
+                  <p className="tx-pass-label">No offers running right now</p>
+                  <p className="muted-xs">New member savings are on their way. Live offers always show here and at checkout.</p>
+                </div>
+                <div className="tx-pass-actions">
+                  <Link to="/hotels" className="btn btn-primary btn-sm" data-track-action="BROWSE_STAYS_NO_OFFERS" data-track-module="OFFERS">Browse stays</Link>
+                </div>
+              </article>
+            )}
             {coupons.map((c) => (
               <article key={c.code} className="tx-pass">
                 <div className="tx-pass-value">

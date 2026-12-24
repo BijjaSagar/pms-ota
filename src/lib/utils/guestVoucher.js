@@ -2,6 +2,7 @@
 // and the PDF (guestVoucherPdf.js), so both always show the same facts and the same totals.
 import { formatPolicyTime } from './date.js';
 import { nightlyRatesLabel } from './nightlyRates.js';
+import { displayName as niceName } from './displayName.js';
 
 const pad = (n) => String(n).padStart(2, '0');
 
@@ -21,13 +22,7 @@ export function voucherStamp(iso) {
   return new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true }).format(date);
 }
 
-/** Partner Hub names are often typed in capitals ("DELUXE ROOM"): show them title-cased. */
-export function niceName(name) {
-  const text = String(name ?? '').trim();
-  return text && text === text.toUpperCase() && /[A-Z]{3}/.test(text)
-    ? text.toLowerCase().replace(/(^|[\s(/-])([a-z])/g, (_, a, b) => a + b.toUpperCase())
-    : text;
-}
+export { displayName as niceName } from './displayName.js';
 
 // ---------- amount in words (Indian system: thousand, lakh, crore) ----------
 const ONES = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve',

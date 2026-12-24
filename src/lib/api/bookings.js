@@ -7,6 +7,7 @@
 // also 409. "Pay now" bookings stay "pending_payment" until a real payment gateway confirms them.
 import { partnerApi, travellerApi } from '../context/AuthProvider.jsx';
 import { API_BASE } from './client.js';
+import { displayName } from '../utils/displayName.js';
 
 // ---------- traveller ----------
 
@@ -61,6 +62,8 @@ export async function saveBooking(local, { idempotencyKey } = {}) {
 /** A booking from the API as the screens use it (search.guests is derived, not stored). */
 export const fromApi = (booking) => ({
   ...booking,
+  hotel: booking.hotel ? { ...booking.hotel, name: displayName(booking.hotel.name) } : booking.hotel,
+  room: booking.room ? { ...booking.room, name: displayName(booking.room.name) } : booking.room,
   search: { ...booking.search, guests: (booking.search?.adults ?? 0) + (booking.search?.kids ?? 0) },
 });
 
