@@ -7,6 +7,7 @@ import { LogOut, Monitor, RefreshCw, Smartphone } from 'lucide-react';
 import { Badge } from '../ui/Badge.jsx';
 import { SectionCard } from './SectionCard.jsx';
 import { PortalModal as Modal } from './PortalModal.jsx';
+import { toUserMessage } from '../../lib/api/userMessage.js';
 
 export function LoggedInDevicesSection({ devices, error: loadError, onRetry, onLogoutDevice, onLogoutOthers }) {
   const active = devices.length;
@@ -26,7 +27,7 @@ export function LoggedInDevicesSection({ devices, error: loadError, onRetry, onL
       if (confirm?.kind === 'others') await onLogoutOthers();
       setConfirm(null);
     } catch (err) {
-      setError(err.message || 'Could not log out. Please try again.');
+      setError(toUserMessage(err, { fallback: 'Could not log out. Please try again.' }));
     } finally {
       setBusy(false);
     }

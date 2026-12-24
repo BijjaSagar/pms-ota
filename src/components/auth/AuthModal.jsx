@@ -16,6 +16,7 @@ import {
 import { OtpInput, emptyOtp } from './OtpInput.jsx';
 import { trackFormSubmit } from '../../lib/analytics/monitoringTracker.js';
 import '../../styles/auth.css';
+import { toUserMessage } from '../../lib/api/userMessage.js';
 
 // Auth form telemetry: form name + outcome + error count only (never the email, mobile or code).
 const trackAuthForm = (formName, success, reason) => trackFormSubmit({
@@ -26,13 +27,13 @@ const RESEND_SECONDS = 60;
 
 // API error -> one line for the user. Field messages ("must be …") get a readable subject.
 function apiMessage(error, subject) {
-  // 404 / 409 come with a full sentence ("No account found with this email. Sign up to create one.").
-  if ((error?.status === 404 || error?.status === 409) && error.message) return error.message;
+  // 404 / 409 come with a full sentence ("No account found with this email. Sign up to create one.") —
+  // toUserMessage(..., { context: 'auth' }) shows it when it reads like a sentence.
   const fields = error?.fieldErrors ?? {};
   const first = fields.otp ?? fields.email ?? fields.mobile;
   if (fields.otp) return 'That code is wrong or has expired. Check it or ask for a new one.';
   if (first && !/^[A-Z]/.test(first)) return `${subject} ${first}.`.replace(/\.\.$/, '.');
-  return error?.message || 'Something went wrong. Please try again.';
+  return toUserMessage(error, { fallback: 'Something went wrong. Please try again.', context: 'auth' });
 }
 
 // The flow itself, usable inline on a page or inside the modal below.

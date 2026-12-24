@@ -1,0 +1,150 @@
+/* Super Admin sign-in: step indicator + 2FA code step. Scoped to the /admin/login page. */
+
+.adm-login-steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.adm-login-steps li {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+.adm-login-steps li > span {
+  width: 20px;
+  height: 20px;
+  border-radius: 999px;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  border: 1px solid var(--line);
+  background: #fff;
+  font-size: 10.5px;
+}
+
+.adm-login-steps li.is-current {
+  color: var(--ink);
+}
+
+.adm-login-steps li.is-current > span {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #fff;
+}
+
+.adm-login-steps li.is-done {
+  color: var(--accent-dark);
+}
+
+.adm-login-steps li.is-done > span {
+  border-color: transparent;
+  background: var(--sage);
+  color: var(--accent-dark);
+}
+
+.adm-otp-dest {
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+/* Six code boxes (the shared OtpInput), restyled for the console. */
+.adm-otp .auth-otp {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 52px));
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.adm-otp .auth-otp input {
+  width: 100%;
+  min-width: 0;
+  aspect-ratio: 1 / 1.1;
+  padding: 0;
+  border: 1px solid var(--line-input);
+  border-radius: 12px;
+  background: var(--bg);
+  text-align: center;
+  font-size: 21px;
+  font-weight: 800;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+  caret-color: var(--accent);
+  transition: border-color 0.15s ease, box-shadow 0.15s ease, background 0.15s ease;
+}
+
+.adm-otp .auth-otp input:focus {
+  outline: none;
+  border-color: var(--accent);
+  background: #fff;
+  box-shadow: 0 0 0 3px rgba(63, 107, 92, 0.18);
+}
+
+.adm-otp .auth-otp.has-error input {
+  border-color: #c93b2b;
+}
+
+.adm-otp-notice {
+  border: 1px solid #b7d7c6;
+  background: #eef7f1;
+  color: var(--accent-dark);
+}
+
+.adm-otp-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  min-height: 22px;
+}
+
+.adm-otp-link {
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--accent-dark);
+}
+
+.adm-otp-link.is-muted {
+  color: var(--muted);
+}
+
+.adm-otp-link:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+@media (max-width: 380px) {
+  .adm-login-page {
+    padding: 12px;
+  }
+  .adm-login-card-wrap {
+    padding: 20px 14px;
+  }
+  .adm-login-aside {
+    padding: 22px 18px;
+  }
+  .adm-otp .auth-otp {
+    gap: 5px;
+  }
+  .adm-otp .auth-otp input {
+    font-size: 18px;
+    border-radius: 10px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .adm-otp .auth-otp input {
+    transition: none;
+  }
+}

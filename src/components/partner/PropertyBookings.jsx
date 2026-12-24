@@ -36,6 +36,7 @@ import { downloadVoucherPdf } from '../../lib/utils/voucherPdf.js';
 import '../../styles/partner-properties.css';
 import { trackEvent } from '../../lib/analytics/monitoringTracker.js';
 import '../../styles/partner-bookings.css';
+import { toUserMessage } from '../../lib/api/userMessage.js';
 
 const actionKey = (action) => String(action).toUpperCase().replace(/-/g, '_');
 
@@ -558,7 +559,7 @@ export function PropertyBookings({ property }) {
       const next = await listPropertyBookings(property.id);
       if (requestId === loadRequestRef.current) setData(next);
     } catch (problem) {
-      if (requestId === loadRequestRef.current) setLoadError(problem.message);
+      if (requestId === loadRequestRef.current) setLoadError(toUserMessage(problem, { fallback: 'Could not load bookings. Please try again.' }));
     }
   }, [property.id]);
   useEffect(() => {
@@ -633,7 +634,7 @@ export function PropertyBookings({ property }) {
         actionName: `BOOKING_${actionKey(pending.action)}_FAILED`, moduleName: 'PARTNER_BOOKINGS', outcome: 'FAILURE',
         recordType: 'BOOKING', recordId: pending.booking.reference, metadata: { propertyId: property.id, status: problem?.status },
       });
-      setActionError(problem.message);
+      setActionError(toUserMessage(problem, { fallback: 'That did not work. Please try again.' }));
       if (problem.status === 409) load(); // changed meanwhile: show the current state
     } finally {
       setActing(false);

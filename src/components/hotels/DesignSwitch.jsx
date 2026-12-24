@@ -1,18 +1,22 @@
-// Classic / Luxe page design, shared by the hotels list and the hotel page. The guest's choice is
-// remembered in this browser (default: Luxe).
-import { useCallback, useState } from 'react';
+// Classic / Luxe page design, shared by the hotels list and the hotel page (default: Luxe).
+// A design toggle: the choice lives in memory for this visit only (nothing in browser storage).
+import { useCallback, useSyncExternalStore } from 'react';
 
-const DESIGN_KEY = 'triponx.hotelsDesign';
+let currentDesign = 'luxe';
+const listeners = new Set();
+const subscribe = (fn) => { listeners.add(fn); return () => listeners.delete(fn); };
+const getDesign = () => currentDesign;
 
-const readDesign = () => {
-  try { return window.localStorage.getItem(DESIGN_KEY) === 'classic' ? 'classic' : 'luxe'; } catch { return 'luxe'; }
-};
+// Remove the key older builds left in localStorage (once per load).
+try { window.localStorage.removeItem('triponx.hotelsDesign'); } catch { /* storage blocked */ }
 
 export function useDesign() {
-  const [design, setDesignState] = useState(readDesign);
+  const design = useSyncExternalStore(subscribe, getDesign, () => 'luxe');
   const setDesign = useCallback((next) => {
-    setDesignState(next);
-    try { window.localStorage.setItem(DESIGN_KEY, next); } catch { /* storage blocked: the choice lasts this visit */ }
+    const value = next === 'classic' ? 'classic' : 'luxe';
+    if (value === currentDesign) return;
+    currentDesign = value;
+    listeners.forEach((fn) => fn());
   }, []);
   return [design, setDesign];
 }

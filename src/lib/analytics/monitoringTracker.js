@@ -13,9 +13,9 @@
 // - Privacy & Security: NEVER reads <input>, <textarea>, <select>, password, OTP, or form values,
 //   and NEVER includes userId / partnerId / adminId in payloads (server derives actor from JWT).
 import { API_BASE } from '../api/client.js';
-import { getGuestId } from './guestId.js';
-
-export { getGuestId };
+// The guest id is an httpOnly cookie (tpx_gid) set by the API and sent with credentials; the tracker
+// never stores one. Only a pre-cookie id from an older build is forwarded (memory, this load) for migration.
+import { legacyGuestIdForMigration } from './guestId.js';
 
 export const DEFAULT_HEARTBEAT_INTERVAL_MS = 45_000;
 // How long a new visit waits for the restored sign-in token before it is sent as a guest visit.
@@ -670,9 +670,10 @@ class MonitoringTracker {
       idleDurationSec,
       maxScrollDepthPct: v.maxScrollDepthPct,
     };
-    // Sent for signed-in visitors too, so the server can link earlier guest visits to the account.
-    const guestId = getGuestId();
-    if (guestId) payload.guestId = guestId;
+    // The guest cookie goes with signed-in visits too, so the server can link earlier guest visits to
+    // the account. A legacy id is in the body only because sendBeacon cannot set headers.
+    const legacyGuestId = legacyGuestIdForMigration();
+    if (legacyGuestId) payload.guestId = legacyGuestId;
 
     this.#transmit(PAGE_VISIT_ENDPOINT, payload, { useKeepalive });
   }
@@ -681,8 +682,8 @@ class MonitoringTracker {
     if (this.eventQueue.length === 0) return;
     this.lastEventsFlushAt = Date.now();
     const batch = this.eventQueue.splice(0, this.eventBatchSize * 2);
-    const guestId = getGuestId();
-    this.#transmit(EVENTS_ENDPOINT, guestId ? { events: batch, guestId } : { events: batch }, { useKeepalive });
+    const legacyGuestId = legacyGuestIdForMigration();
+    this.#transmit(EVENTS_ENDPOINT, legacyGuestId ? { events: batch, guestId: legacyGuestId } : { events: batch }, { useKeepalive });
   }
 
   #transmit(url, payload, { useKeepalive = false } = {}) {
@@ -701,9 +702,9 @@ class MonitoringTracker {
 
     const headers = { 'Content-Type': 'application/json' };
     if (token) headers.Authorization = `Bearer ${token}`;
-    // sendBeacon cannot set headers, which is why the guest ID is also in the JSON body.
-    const guestId = getGuestId();
-    if (guestId) headers['X-Guest-Id'] = guestId;
+    // The tpx_gid cookie identifies the guest (credentials: 'include'); a legacy id is migration only.
+    const legacyGuestId = legacyGuestIdForMigration();
+    if (legacyGuestId) headers['X-Guest-Id'] = legacyGuestId;
 
     try {
       fetch(url, {

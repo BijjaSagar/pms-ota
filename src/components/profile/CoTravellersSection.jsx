@@ -14,6 +14,7 @@ import { SelectField, TextField } from '../Layout.jsx';
 import { PortalModal as Modal } from './PortalModal.jsx';
 import { SectionCard } from './SectionCard.jsx';
 import { revealFirstError } from '../../lib/utils/revealError.js';
+import { toUserMessage } from '../../lib/api/userMessage.js';
 
 const opts = (list) => list.map((o) => [o, o]);
 const isIndia = (draft) => (draft?.countryCode ?? '+91') === '+91';
@@ -100,7 +101,7 @@ export function CoTravellersSection({ travellers, error: loadError, onRetry, onS
       }
       setErrors(fieldErrs);
       if (Object.keys(fieldErrs).length) revealFirstError();
-      else setFormError(err.message || 'Could not save. Please try again.');
+      else setFormError(toUserMessage(err, { fallback: 'Could not save. Please try again.' }));
     } finally {
       setSaving(false);
     }
@@ -114,7 +115,7 @@ export function CoTravellersSection({ travellers, error: loadError, onRetry, onS
       await onRemove(removeTarget.id);
       setRemoveTarget(null);
     } catch (err) {
-      setRemoveError(err.message || 'Could not remove. Please try again.');
+      setRemoveError(toUserMessage(err, { fallback: 'Could not remove. Please try again.' }));
     } finally {
       setRemoving(false);
     }

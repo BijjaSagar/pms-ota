@@ -7,6 +7,7 @@ import { createPortal } from 'react-dom';
 import { ArrowLeft, ArrowRight, ChevronLeft, ChevronRight, Maximize2, Minimize2, X } from 'lucide-react';
 import { formatCurrency } from '../../lib/utils/pricing.js';
 import '../../styles/photo-gallery.css';
+import { SIZES, photoProps } from '../../lib/utils/photoSrc.js';
 
 const PREVIEW_LIMIT = 6;
 
@@ -271,7 +272,7 @@ export function PhotoGallery({ open, onClose, photos, hotelName, rooms = [], onP
                         onClick={() => (isMoreTile ? setExpanded((e) => ({ ...e, [c.name]: true })) : setViewing(index))}
                         aria-label={isMoreTile ? `Show ${hiddenCount} more photos in ${c.name}` : `Open photo: ${photo.caption || c.name}`}
                       >
-                        <img src={photo.url} alt="" loading="lazy" decoding="async" />
+                        <img alt="" {...photoProps(photo.url, { sizes: SIZES.tile, width: undefined, height: undefined })} />
                         {isMoreTile ? (
                           <span className="pj-more-overlay">+{hiddenCount} Photos</span>
                         ) : photo.caption ? (

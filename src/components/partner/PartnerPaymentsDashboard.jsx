@@ -23,6 +23,7 @@ import {
   downloadDetailedStatementPdf, downloadPaymentsPdf, downloadPayoutReportPdf, pdfMoney,
 } from '../../lib/utils/paymentPdf.js';
 import '../../styles/partner-payments.css';
+import { toUserMessage } from '../../lib/api/userMessage.js';
 
 function safeStayDate(iso) {
   if (!iso) return '—';
@@ -119,7 +120,7 @@ function formatApiError(err, fallback) {
     const wait = err.retryAfterSeconds ? ` Try again in ${err.retryAfterSeconds}s.` : ' Please wait a moment and try again.';
     return `Too many requests.${wait}`;
   }
-  return err?.message || fallback;
+  return toUserMessage(err, { fallback });
 }
 
 function visiblePages(current, total) {

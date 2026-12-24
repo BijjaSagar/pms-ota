@@ -26,6 +26,7 @@ import {
   resolveActor,
 } from './monitoringUtils.jsx';
 import { useLiveRefresh } from './useLiveRefresh.js';
+import { toUserMessage } from '../../../lib/api/userMessage.js';
 
 const PAGE_SIZE = 25;
 
@@ -89,7 +90,7 @@ export function SuspiciousAlertsView({ onOpenTimeline, onAlertCountChange }) {
         }
       } catch (err) {
         if (isStale() || err?.name === 'AbortError') return;
-        setError(err?.message || 'Unable to load suspicious activity alerts.');
+        setError(toUserMessage(err, { fallback: 'Unable to load suspicious activity alerts.' }));
       } finally {
         if (!isStale()) setLoading(false);
       }
@@ -152,7 +153,7 @@ export function SuspiciousAlertsView({ onOpenTimeline, onAlertCountChange }) {
       setActiveAlert(null);
       load();
     } catch (err) {
-      setSaveError(err?.message || 'Unable to update alert status.');
+      setSaveError(toUserMessage(err, { fallback: 'Unable to update alert status.' }));
     } finally {
       setSaving(false);
     }

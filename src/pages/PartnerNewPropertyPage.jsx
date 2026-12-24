@@ -13,6 +13,7 @@ import { PARTNER_PATHS } from '../components/partner/paths.js';
 import { createProperty, getProperty, loadMasters } from '../lib/api/properties.js';
 import { STATUS_INFO } from '../lib/data/propertyStatus.js';
 import '../styles/partner.css';
+import { toUserMessage } from '../lib/api/userMessage.js';
 
 function NewProperty({ initialType, onCreated }) {
   const [error, setError] = useState('');
@@ -25,7 +26,7 @@ function NewProperty({ initialType, onCreated }) {
       const property = await createProperty(type);
       if (mounted.current) onCreated(property.id); // left the page meanwhile: don't pull them back
     } catch (problem) {
-      if (mounted.current) setError(problem.message);
+      if (mounted.current) setError(toUserMessage(problem, { fallback: 'Could not start a new property. Please try again.' }));
     }
   };
   return <PropertyTypePicker cancelTo={PARTNER_PATHS.properties} initialType={initialType} onContinue={onContinue} error={error} />;
@@ -67,7 +68,7 @@ function ExistingProperty({ id }) {
     const missing = error.status === 404 || error.status === 400;
     return (
       <Message title={missing ? 'Property not found' : 'We could not load this property'}
-        text={missing ? 'It may have been deleted, or it belongs to another account.' : error.message}>
+        text={missing ? 'It may have been deleted, or it belongs to another account.' : toUserMessage(error, { fallback: 'Please try again in a moment.' })}>
         {!missing && <button type="button" className="btn btn-primary" onClick={() => setAttempt((n) => n + 1)}>Try again</button>}
       </Message>
     );

@@ -66,7 +66,8 @@
 .bk-filter.is-on { background: var(--ink); border-color: var(--ink); color: var(--bg); }
 .bk-filter:focus-visible { outline: 3px solid rgba(63, 107, 92, .35); outline-offset: 2px; }
 
-.bk-groups { display: grid; gap: 20px; }
+.bk-groups { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; min-width: 0; }
+.bk-group { min-width: 0; }
 .bk-group-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
 .bk-group-head h4 { margin: 0; font-size: 12px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-2); }
 .bk-group-head span { font-size: 12px; color: var(--muted); }

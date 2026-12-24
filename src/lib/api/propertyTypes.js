@@ -1,6 +1,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { partnerApi } from '../context/AuthProvider.jsx';
+import { toUserMessage } from './userMessage.js';
 
 /** -> [{ code, label, description, types: [{ code, label, description }] }], in the order to show them. */
 export async function fetchPropertyCategories() {
@@ -21,8 +22,9 @@ export function usePropertyTypes() {
       if (request === latest.current) setState({ categories, loading: false, error: '' });
     } catch (err) {
       if (request !== latest.current) return;
-      // 404 / 500 texts from the server are technical; offline and "too many requests" ones are useful.
-      const error = err?.status === 0 || err?.status === 429 ? err.message : 'We couldn’t load the property types. Please try again.';
+      // 404 / 500 texts from the server are technical; offline, timeout and "too many requests" ones are useful.
+      const fallback = 'We couldn’t load the property types. Please try again.';
+      const error = err?.status === 0 || err?.status === 429 ? toUserMessage(err, { fallback }) : fallback;
       setState({ categories: [], loading: false, error });
     }
   }, []);

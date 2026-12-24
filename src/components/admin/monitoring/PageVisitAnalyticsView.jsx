@@ -18,6 +18,7 @@ import {
 } from './monitoringUtils.jsx';
 import { ActorTabs, DEFAULT_ACTOR_TAB, VisitorFilter, useActorTabCounts } from './ActorTabs.jsx';
 import { useLiveRefresh } from './useLiveRefresh.js';
+import { toUserMessage } from '../../../lib/api/userMessage.js';
 
 const PAGE_SIZE = 25;
 
@@ -61,7 +62,7 @@ export function PageVisitAnalyticsView({ onOpenTimeline }) {
         setVisits({ items: parsed.items, total: parsed.total, totalPages: parsed.totalPages });
       } catch (err) {
         if (isStale() || err?.name === 'AbortError') return;
-        setError(err?.message || 'Unable to load page visit analytics.');
+        setError(toUserMessage(err, { fallback: 'Unable to load page visit analytics.' }));
       } finally {
         if (!isStale()) setLoading(false);
       }

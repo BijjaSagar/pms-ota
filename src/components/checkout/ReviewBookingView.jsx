@@ -25,6 +25,7 @@ import { formatDate, nightsBetween } from '../../lib/utils/date.js';
 import { formatCurrency } from '../../lib/utils/pricing.js';
 import { sanitizeMobileInput, upperAlnum } from '../../lib/utils/validation.js';
 import '../../styles/review-booking.css';
+import { toUserMessage } from '../../lib/api/userMessage.js';
 
 const TITLES = ['Mr', 'Mrs', 'Ms', 'Dr', 'Mx'];
 
@@ -113,7 +114,7 @@ export function ReviewBookingView({
       })
       .catch((err) => {
         if (controller.signal.aborted || err?.name === 'AbortError' || id !== reqIdRef.current) return;
-        setReviewError(err?.message || 'Unable to refresh booking review right now.');
+        setReviewError(toUserMessage(err, { fallback: 'Unable to refresh booking review right now.' }));
       })
       .finally(() => {
         if (!controller.signal.aborted && id === reqIdRef.current) setLoading(false);

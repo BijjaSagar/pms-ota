@@ -10,6 +10,8 @@ import {
   adminLogoutAll,
   adminMe,
   adminRefresh,
+  adminResendLoginCode,
+  adminVerifyLogin,
 } from '../api/adminAuth.js';
 import {
   adminApi,
@@ -31,8 +33,22 @@ const announceAdmin = (type) => {
 
 // Module-level single-flight restore so React 18 StrictMode double-effects never race on /refresh.
 let pendingAdminRestore = null;
+// Offline / timeout / 429 / 5xx (e.g. the API restarting during a deploy) say nothing about the
+// session: retry a few times before showing the sign-in page.
+const isTransient = (error) => !error?.status || error.status === 429 || error.status >= 500;
+async function refreshWithRetry() {
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      return await adminRefresh();
+    } catch (error) {
+      if (!isTransient(error) || attempt >= 2) throw error;
+      await new Promise((resolve) => { setTimeout(resolve, 800 * 2 ** attempt); });
+    }
+  }
+}
+
 function restoreAdminSession() {
-  pendingAdminRestore ??= adminRefresh()
+  pendingAdminRestore ??= refreshWithRetry()
     .then(async (data) => {
       if (data?.admin) return data.admin;
       const profile = await adminMe();
@@ -89,14 +105,29 @@ export function AdminAuthProvider({ children }) {
     return () => adminChannel.removeEventListener('message', onMessage);
   }, [restore]);
 
-  const login = useCallback(async ({ email, password }) => {
-    const result = await adminLogin({ email, password });
+  const finishSignIn = useCallback(async (result) => {
     const profile = result?.admin ?? (await adminMe().catch(() => null));
     setAdmin(profile);
     setAuthReady(true);
     announceAdmin('login');
     return profile;
   }, []);
+
+  // Step 1. Returns { twoFactorRequired: true, challengeId, destination, ... } when a code was emailed
+  // (the normal case), or { admin } when the backend signed in directly (automated tests only).
+  const login = useCallback(async ({ email, password }) => {
+    const result = await adminLogin({ email, password });
+    if (result?.twoFactorRequired) return result;
+    return { admin: await finishSignIn(result) };
+  }, [finishSignIn]);
+
+  // Step 2: the emailed 6-digit code.
+  const verifyLogin = useCallback(async ({ challengeId, code }) => {
+    const result = await adminVerifyLogin({ challengeId, code });
+    return finishSignIn(result);
+  }, [finishSignIn]);
+
+  const resendLoginCode = useCallback(({ challengeId }) => adminResendLoginCode({ challengeId }), []);
 
   const logout = useCallback(async () => {
     await adminLogout();
@@ -126,12 +157,14 @@ export function AdminAuthProvider({ children }) {
       authReady,
       isAuthenticated: Boolean(admin),
       login,
+      verifyLogin,
+      resendLoginCode,
       logout,
       logoutAll,
       refreshAdmin,
       getAccessToken: getAdminAccessToken,
     }),
-    [admin, authReady, login, logout, logoutAll, refreshAdmin],
+    [admin, authReady, login, verifyLogin, resendLoginCode, logout, logoutAll, refreshAdmin],
   );
 
   return <AdminAuthContext.Provider value={value}>{children}</AdminAuthContext.Provider>;

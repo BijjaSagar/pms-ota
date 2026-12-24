@@ -13,6 +13,8 @@ import { hotelDetailsUrl } from '../lib/utils/hotelUrls.js';
 import { formatCurrency } from '../lib/utils/pricing.js';
 import { trackEvent } from '../lib/analytics/monitoringTracker.js';
 import '../styles/account.css';
+import { toUserMessage } from '../lib/api/userMessage.js';
+import { SIZES, photoProps } from '../lib/utils/photoSrc.js';
 
 const filters = [
   { id: 'upcoming', label: 'Upcoming' },
@@ -48,7 +50,7 @@ function TripPass({ booking, onCancel, onReview }) {
   return (
     <article className="card trip-pass">
       <Link to={hotelDetailsUrl(hotel, search)} className="trip-pass-photo" aria-label={`View ${hotel.name}`}>
-        <img src={hotel.images?.[0] ?? room.image} alt={`${hotel.name} in ${hotel.location.city}`} loading="lazy" />
+        <img alt={`${hotel.name} in ${hotel.location.city}`} {...photoProps(hotel.images?.[0] ?? room.image, { sizes: SIZES.card, width: undefined, height: undefined })} />
         <Badge tone={tone}>{label}</Badge>
         <span className="trip-pass-price">{formatCurrency(price.total)} · {paymentLabel(booking)}</span>
       </Link>
@@ -164,7 +166,7 @@ export default function MyTripsPage() {
         actionName: 'BOOKING_CANCEL_FAILED', moduleName: 'TRIPS', recordType: 'BOOKING', recordId: bookingToCancel.reference,
         outcome: 'FAILURE', metadata: { status: problem?.status },
       });
-      setCancelError(problem.message);
+      setCancelError(toUserMessage(problem, { fallback: 'We couldn’t cancel this booking. Please try again.' }));
     } finally {
       setCancelling(false);
     }

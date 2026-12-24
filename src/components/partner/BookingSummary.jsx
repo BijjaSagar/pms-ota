@@ -71,6 +71,11 @@ function PropertyRow({ property: p }) {
           <span className="bs-id-foot">
             <span className={`pv-chip is-${status.tone}`}>{status.label}</span>
             <span className="ref-code">{p.reference}</span>
+            {p.hotelCode && (
+              <span className="ref-code ref-code-num" title="Hotel ID shown in the TriponX website links">
+                Hotel ID {p.hotelCode}
+              </span>
+            )}
             {p.isSample && <span className="bs-sample">Sample data</span>}
           </span>
         </div>

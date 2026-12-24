@@ -8,25 +8,26 @@ import { trackEvent, trackFormSubmit } from '../lib/analytics/monitoringTracker.
 import { DesignSwitch, useDesign } from '../components/hotels/DesignSwitch.jsx';
 import { isPriceChanged, newIdempotencyKey, saveBooking } from '../lib/api/bookings.js';
 import { useBooking } from '../lib/context/useBooking.js';
-import { useCatalogue } from '../lib/context/useCatalogue.js';
+import { useHotel } from '../lib/context/useHotel.js';
+import { AuthLoading } from '../components/auth/RequireAuth.jsx';
 import { useResolvedStay } from '../lib/context/useResolvedStay.js';
 import { useTrips } from '../lib/context/useTrips.js';
 import { createBooking } from '../lib/utils/booking.js';
 import { sanitizeSearch } from '../lib/utils/date.js';
-import { buildHotelReviewParams, parsePayMode, readSearchFromUrlParams } from '../lib/utils/hotelUrls.js';
+import { buildHotelReviewParams, parsePayMode, readSearchFromUrlParams, ratePlanForMtKey, toMmtQuery } from '../lib/utils/hotelUrls.js';
 import { isValidCurrency, useLocale } from '../lib/utils/locale.js';
 import { roomAtPlan } from '../lib/utils/ratePlans.js';
 import { sanitizeMobileInput } from '../lib/utils/validation.js';
 import { validateCheckout } from '../lib/utils/checkoutValidation.js';
 import { revealFirstError } from '../lib/utils/revealError.js';
 import '../styles/checkout.css';
+import { toUserMessage } from '../lib/api/userMessage.js';
 
 export default function CheckoutPage() {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const [locale, setLocale] = useLocale();
   const { search, guest, checkout, selectRoom, updateSearch, updateGuest, updateCheckout, setConfirmation } = useBooking();
-  const { getHotelBySlug, ready: catalogueReady } = useCatalogue();
   const { hotel: selectedHotel, room: selectedRoom, loading: stayLoading, unavailable, refresh: refreshCatalogue } = useResolvedStay();
   const attemptKeyRef = useRef(null);
   const { addBooking } = useTrips();
@@ -47,14 +48,21 @@ export default function CheckoutPage() {
   const [submitError, setSubmitError] = useState('');
 
   // Hydrate hotel, room, dates/guests, and currency when opened via a direct /hotels/hotel-review?hotelId=... link.
+  // The hotel in the link is loaded on demand (by hotel code or slug) only when it is not the stay already chosen.
+  const urlHotelId = searchParams.get('hotelId') ?? '';
+  const [urlStayPending] = useState(() => Boolean(urlHotelId) && !(selectedHotel && selectedRoom
+    && (selectedHotel.slug === urlHotelId || selectedHotel.hotelCode === urlHotelId)));
+  const urlHotel = useHotel(urlStayPending ? urlHotelId : '');
   const hydratedRef = useRef(false);
+  const [hydrated, setHydrated] = useState(!urlStayPending);
   useEffect(() => {
-    if (hydratedRef.current || !catalogueReady) return;
+    if (hydratedRef.current) return;
+    if (urlStayPending && urlHotel.loading) return;
+    hydratedRef.current = true;
     const parsed = readSearchFromUrlParams(searchParams);
     const code = String(parsed.currency ?? '').toUpperCase();
     if (isValidCurrency(code) && code !== locale.currency) setLocale({ currency: code });
-    const urlHotelId = searchParams.get('hotelId');
-    if (!urlHotelId) { hydratedRef.current = true; return; }
+    if (!urlHotelId) { setHydrated(true); return; }
     const hasSearchInUrl = Boolean(parsed.checkIn || parsed.checkOut || parsed.rooms || parsed.adults || parsed.kids);
     if (hasSearchInUrl) {
       updateSearch(sanitizeSearch({
@@ -66,19 +74,20 @@ export default function CheckoutPage() {
         kids: parsed.kids,
       }, search));
     }
-    if (!selectedHotel || !selectedRoom || selectedHotel.slug !== urlHotelId) {
-      const matchHotel = getHotelBySlug(urlHotelId);
-      if (matchHotel?.rooms?.length) {
-        const urlRoomId = parsed.roomId;
-        const urlPlan = parsed.ratePlan;
-        const baseRoom = (urlRoomId && matchHotel.rooms.find((r) => String(r.id) === urlRoomId)) || matchHotel.rooms[0];
-        const plan = urlPlan ? baseRoom.ratePlans?.find((p) => p.code === urlPlan) : null;
-        selectRoom(matchHotel, plan ? roomAtPlan(baseRoom, plan) : baseRoom);
-      }
+    const matchHotel = urlStayPending ? urlHotel.hotel : null;
+    if (matchHotel?.rooms?.length) {
+      const urlRoomId = parsed.roomId;
+      const urlPlan = parsed.ratePlan;
+      const baseRoom = (urlRoomId && matchHotel.rooms.find((r) => String(r.id) === urlRoomId || String(r.roomCode ?? '') === urlRoomId))
+        || matchHotel.rooms[0];
+      // MMT links carry an mtKey for the rate plan; older links carried the plan code.
+      const plan = (parsed.mtKey ? ratePlanForMtKey(baseRoom, parsed.mtKey) : null)
+        ?? (urlPlan ? baseRoom.ratePlans?.find((p) => p.code === urlPlan) : null);
+      selectRoom(matchHotel, plan ? roomAtPlan(baseRoom, plan) : baseRoom);
     }
-    hydratedRef.current = true;
+    setHydrated(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [catalogueReady]);
+  }, [urlHotel.loading]);
 
   // Keep the browser URL canonical & shareable in MMT style (/hotels/hotel-review?_uCurrency=...&checkin=...&hotelId=...).
   useEffect(() => {
@@ -89,7 +98,8 @@ export default function CheckoutPage() {
       rank: searchParams.get('rank') ?? undefined,
     });
     if (desired.toString() !== searchParams.toString()) {
-      setSearchParams(desired, { replace: true });
+      // MMT-style query (sorted keys, literal "~", %20); setSearchParams would re-encode it.
+      navigate({ search: `?${toMmtQuery(desired)}` }, { replace: true });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedHotel?.slug, selectedRoom?.id, selectedRoom?.ratePlan, search.checkIn, search.checkOut, search.rooms, search.adults, search.kids, search.destination, paymentMode, locale.currency]);
@@ -98,6 +108,15 @@ export default function CheckoutPage() {
     setReviewData(data);
   }, []);
 
+  if (!hydrated) return <AuthLoading label="Loading your stay…" />;
+  if (urlStayPending && urlHotel.error && !selectedHotel) {
+    return (
+      <EmptyBookingState
+        title="We couldn’t load this stay"
+        description={urlHotel.error}
+      />
+    );
+  }
   if (unavailable) {
     return (
       <EmptyBookingState
@@ -197,12 +216,9 @@ export default function CheckoutPage() {
 
 
 
-    if (paymentMode === 'now') {
-      trackCheckout(true, { reason: 'PAY_NOW' });
-      navigate('/payment');
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-      return;
-    }
+    // Pay now and pay at hotel both create the booking first: a pay-now booking
+    // holds the room for a short window (server side) while the guest pays on
+    // /payment/:reference. Opening /payment without a booking left nothing to pay.
 
 
     const local = createBooking({
@@ -228,7 +244,7 @@ export default function CheckoutPage() {
       attemptKeyRef.current ??= newIdempotencyKey();
       const booking = await saveBooking(local, { idempotencyKey: attemptKeyRef.current });
       attemptKeyRef.current = null;
-      trackCheckout(true, { reason: 'PAY_AT_PROPERTY', recordType: 'BOOKING', recordId: booking.reference });
+      trackCheckout(true, { reason: paymentMode === 'now' ? 'PAY_NOW' : 'PAY_AT_PROPERTY', recordType: 'BOOKING', recordId: booking.reference });
       setConfirmation(booking);
       addBooking(booking);
       if (paymentMode === 'now') {
@@ -245,10 +261,10 @@ export default function CheckoutPage() {
         setSubmitError(
           isPriceChanged(problem)
             ? 'The price of this stay has changed. We have updated the total — please check it and confirm again.'
-            : problem.message,
+            : toUserMessage(problem, { fallback: 'This room was just taken. Please choose another room or dates.' }),
         );
       } else {
-        setSubmitError(problem?.message || 'Unable to complete booking right now.');
+        setSubmitError(toUserMessage(problem, { fallback: 'Unable to complete booking right now.' }));
       }
     } finally {
       setSaving(false);

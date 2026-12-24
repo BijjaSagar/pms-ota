@@ -17,6 +17,7 @@ import { cachedProperties, listProperties } from '../lib/api/properties.js';
 import { useAuth } from '../lib/context/useAuth.js';
 import '../styles/partner.css';
 import '../styles/partner-properties.css';
+import { toUserMessage } from '../lib/api/userMessage.js';
 
 const VIEWS = [
   { key: 'overview', label: 'Overview' },
@@ -44,11 +45,12 @@ function PropertyDetails() {
     let active = true;
     listProperties(account)
       .then((found) => { if (active) { setItems(found); setError(''); } })
-      .catch((problem) => { if (active) setError(problem.message); });
+      .catch((problem) => { if (active) setError(toUserMessage(problem, { fallback: 'Could not load your properties.' })); });
     return () => { active = false; };
   }, [account]);
 
-  const property = items?.find((p) => p.id === propertyId);
+  // The URL carries the Hotel ID (older links: the internal id).
+  const property = items?.find((p) => p.id === propertyId || (p.hotelCode && p.hotelCode === propertyId));
   useEffect(() => { if (property) rememberProperty(property.id); }, [property]);
 
   const back = <Link to={PARTNER_PATHS.properties} className="pp-back"><ArrowLeft size={16} aria-hidden="true" />Your properties</Link>;
@@ -59,7 +61,7 @@ function PropertyDetails() {
     // Placeholder id (opened from Payments / More before any property) or a property that is gone: open the first one.
     const fallback = items[0];
     if (fallback && (propertyId === CURRENT_PROPERTY || propertyId === currentPropertyId())) {
-      return <Navigate replace to={`${PARTNER_PATHS.properties}/${encodeURIComponent(fallback.id)}?${params}`} />;
+      return <Navigate replace to={`${PARTNER_PATHS.properties}/${encodeURIComponent(fallback.hotelCode || fallback.id)}?${params}`} />;
     }
     return (
       <>{back}<div className="pv-empty">

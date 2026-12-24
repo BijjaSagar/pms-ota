@@ -401,3 +401,9 @@ body:has(.lx.is-docked) .site-header { transform: translateY(-110%); opacity: 0;
   .lx-ready { grid-template-columns: minmax(0, 1fr); }
   .lx-city { height: 40px; padding: 0 14px; }
 }
+
+/* ---------- sold out for the searched dates / stay total ---------- */
+.lx-card.is-soldout .lx-gallery { filter: grayscale(1); opacity: .72; }
+.lx-card.is-soldout .lx-name a { color: var(--lx-ink-2); }
+.lx-soldout { margin: 0; padding: 6px 12px; border-radius: 999px; background: var(--lx-gold-wash); color: var(--lx-gold-deep); font-size: 13px; font-weight: 700; }
+.lx-total { flex-basis: 100%; font-size: 12px; color: var(--lx-ink-2); }

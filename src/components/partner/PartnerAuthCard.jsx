@@ -15,6 +15,7 @@ import { PASSWORD_MAX, PASSWORD_MIN, PASSWORD_RULES, isStrongPassword } from '..
 import { revealFirstError } from '../../lib/utils/revealError.js';
 import { trackFormSubmit } from '../../lib/analytics/monitoringTracker.js';
 import '../../styles/auth.css';
+import { toUserMessage } from '../../lib/api/userMessage.js';
 
 const RESEND_SECONDS = 60;
 const PASSWORD_HINT = `Use ${PASSWORD_MIN}-${PASSWORD_MAX} characters with a letter, a number and a special character, and no spaces.`;
@@ -31,7 +32,7 @@ function formErrors(error, { passwordField = 'newPassword' } = {}) {
     if (!field) continue;
     out[field] = /^[A-Z]/.test(msg) ? msg : `${LABELS[field] ?? 'This'} ${msg}.`.replace(/\.\.$/, '.');
   }
-  if (!Object.keys(out).length) out.form = error?.message || 'Something went wrong. Please try again.';
+  if (!Object.keys(out).length) out.form = toUserMessage(error, { fallback: 'Something went wrong. Please try again.', context: 'auth' });
   return out;
 }
 
@@ -108,7 +109,7 @@ function OtpDialog({ purpose, destination, resendAfter, onVerify, onResend, onCl
       trackFormSubmit({ formName, moduleName: 'PARTNER_AUTH', success: true });
     } catch (err) {
       trackFormSubmit({ formName, moduleName: 'PARTNER_AUTH', success: false, errorCount: 1, reason: `API_${err?.status ?? 'ERROR'}` });
-      setError(err?.fieldErrors?.otp ? 'That code is wrong or has expired. Check it or ask for a new one.' : (err?.message || 'That code didn’t work. Please try again.'));
+      setError(err?.fieldErrors?.otp ? 'That code is wrong or has expired. Check it or ask for a new one.' : (toUserMessage(err, { fallback: 'That code didn’t work. Please try again.', context: 'auth' })));
       setBusy(false);
     }
   };
@@ -121,7 +122,7 @@ function OtpDialog({ purpose, destination, resendAfter, onVerify, onResend, onCl
       setCode(emptyOtp()); setError(''); setOtpKey((k) => k + 1);
       setResendIn(res?.resendAfterSeconds || RESEND_SECONDS);
     } catch (err) {
-      setError(err?.message || 'Could not send a new code. Please try again.');
+      setError(toUserMessage(err, { fallback: 'Could not send a new code. Please try again.', context: 'auth' }));
       if (err?.retryAfterSeconds) setResendIn(err.retryAfterSeconds);
     } finally {
       setBusy(false);
@@ -198,7 +199,7 @@ export function PartnerAuthCard() {
       });
     } catch (err) {
       // Same message for unknown email and wrong password (the API does the same), so accounts can't be probed.
-      fail(err.status === 401 || err.status === 400 ? { form: err.message || 'Incorrect email or password.' } : { form: err.message }, 'PARTNER_SIGN_IN', `API_${err?.status ?? 'ERROR'}`);
+      fail(err.status === 401 || err.status === 400 ? { form: toUserMessage(err, { fallback: 'Incorrect email or password.', context: 'auth' }) } : { form: toUserMessage(err, { context: 'auth' }) }, 'PARTNER_SIGN_IN', `API_${err?.status ?? 'ERROR'}`);
     } finally {
       setBusy(false);
     }

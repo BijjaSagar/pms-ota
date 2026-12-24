@@ -15,6 +15,7 @@ import {
 } from './paths.js';
 import '../../styles/partner-action-center.css';
 import '../../styles/partner.css';
+import { toUserMessage } from '../../lib/api/userMessage.js';
 
 const plural = (count, word) => `${count} ${word}${count === 1 ? '' : 's'}`;
 
@@ -103,7 +104,7 @@ export function ActionCenter() {
       listPropertyBookings(propertyId, { signal: controller.signal }),
     ]);
     if (stale()) return;
-    const message = (result, fallback) => (result.status === 'rejected' ? result.reason?.message || fallback : '');
+    const message = (result, fallback) => (result.status === 'rejected' ? toUserMessage(result.reason, { fallback }) : '');
     if (scoreResult.status === 'fulfilled') setScore(scoreResult.value);
     if (bookingsResult.status === 'fulfilled') setBookings(bookingsResult.value);
     setErrors({

@@ -15,8 +15,25 @@ export const moduleSoonPath = (id) => `/list-property/module/${id}`;
 export const IN_PROGRESS_TAB = 'in-progress';
 export const propertiesTab = (tab) => `${PARTNER_PATHS.properties}${tab ? `?tab=${tab}` : ''}`;
 
+// Property URLs carry the public numeric Hotel ID (as on the traveller site), not the
+// internal id. The partner's property list fills this two-way map.
+const codeOfId = new Map();
+const idOfCode = new Map();
+export function registerPartnerProperties(items = []) {
+  for (const p of items) {
+    if (p?.id && p?.hotelCode) {
+      codeOfId.set(p.id, String(p.hotelCode));
+      idOfCode.set(String(p.hotelCode), p.id);
+    }
+  }
+}
+/** Internal property id for a route param that may be the Hotel ID (older links: the id itself). */
+export const routePropertyId = (param) => (param && idOfCode.get(String(param))) || param;
+/** What goes in the URL for a property: its Hotel ID when known. */
+const urlKeyOf = (id) => (id && codeOfId.get(id)) || id;
+
 /** One property; view = overview | bookings | rates-inventory | check-ins | staying | check-outs | earnings | reviews | analytics */
-export const propertyDetailsPath = (id, view = 'overview') => `${PARTNER_PATHS.properties}/${encodeURIComponent(id)}?view=${view}`;
+export const propertyDetailsPath = (id, view = 'overview') => `${PARTNER_PATHS.properties}/${encodeURIComponent(urlKeyOf(id))}?view=${view}`;
 
 /** Overview of one property — the Home icon in the partner module row. */
 export const propertyOverviewPath = (id) => propertyDetailsPath(id, 'overview');
@@ -24,16 +41,15 @@ export const propertyOverviewPath = (id) => propertyDetailsPath(id, 'overview');
 // Pages without a property in the URL (Payments, More, …) link to the last property opened;
 // before any is opened they use CURRENT_PROPERTY, which the property page swaps for the first property.
 export const CURRENT_PROPERTY = 'current';
-const LAST_PROPERTY_KEY = 'triponx.partner.lastProperty';
+// Kept in module memory only (nothing in browser storage): the URL already carries the property,
+// and after a reload the property page falls back to the first property.
+let lastPropertyId = null;
+try { window.sessionStorage.removeItem('triponx.partner.lastProperty'); } catch { /* older builds kept it here */ }
 export function rememberProperty(id) {
-  try {
-    if (id) window.sessionStorage.setItem(LAST_PROPERTY_KEY, id);
-    else window.sessionStorage.removeItem(LAST_PROPERTY_KEY);
-  } catch { /* storage blocked */ }
+  lastPropertyId = id ? String(id) : null;
 }
 export function currentPropertyId(id) {
-  if (id) return id;
-  try { return window.sessionStorage.getItem(LAST_PROPERTY_KEY) || CURRENT_PROPERTY; } catch { return CURRENT_PROPERTY; }
+  return id || lastPropertyId || CURRENT_PROPERTY;
 }
 
 export const propertyRatesSectionPath = (id, section) => `${propertyDetailsPath(id, 'rates-inventory')}&section=${encodeURIComponent(section)}`;

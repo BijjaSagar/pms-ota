@@ -14,6 +14,7 @@ import { CURRENT_PROPERTY, PARTNER_PATHS, currentPropertyId } from './paths.js';
 import '../../styles/partner.css';
 import { trackFormSubmit } from '../../lib/analytics/monitoringTracker.js';
 import '../../styles/partner-offers.css';
+import { toUserMessage } from '../../lib/api/userMessage.js';
 
 const QUICK_PERCENTS = [10, 15, 20, 25];
 const STATE_LABELS = { live: 'Live', scheduled: 'Scheduled', paused: 'Paused', ended: 'Ended' };
@@ -221,7 +222,7 @@ function OfferEditor({ data, editing, saving, serverError, onCancel, onSave }) {
       </div>
 
       {serverError && !Object.keys(serverError.fieldErrors ?? {}).length ? (
-        <div className="pi-notice is-error" role="alert"><AlertCircle size={16} aria-hidden="true" /><span>{serverError.message}</span></div>
+        <div className="pi-notice is-error" role="alert"><AlertCircle size={16} aria-hidden="true" /><span>{toUserMessage(serverError, { fallback: 'Could not save the offer. Please try again.' })}</span></div>
       ) : null}
 
       <div className="mo-editor-actions">
@@ -313,7 +314,7 @@ export function MarginOffers() {
     let active = true;
     listProperties(account)
       .then((found) => { if (active) { setProperties(found ?? []); setPropertiesError(''); } })
-      .catch((problem) => { if (active) setPropertiesError(problem?.message || 'Could not load your properties.'); });
+      .catch((problem) => { if (active) setPropertiesError(toUserMessage(problem, { fallback: 'Could not load your properties.' })); });
     return () => { active = false; };
   }, [account]);
 
@@ -326,7 +327,7 @@ export function MarginOffers() {
       const result = await listOffers(propertyId);
       if (id === loadRef.current) setData(result);
     } catch (problem) {
-      if (id === loadRef.current) setLoadError(problem?.message || 'Could not load your offers.');
+      if (id === loadRef.current) setLoadError(toUserMessage(problem, { fallback: 'Could not load your offers.' }));
     } finally {
       if (id === loadRef.current) setLoading(false);
     }
@@ -366,7 +367,7 @@ export function MarginOffers() {
       setNotice(offer.status === 'PAUSED' ? `“${offer.name}” resumed.` : `“${offer.name}” paused. Guests no longer get it.`);
       await load();
     } catch (problem) {
-      setLoadError(problem?.message || 'Could not change the offer.');
+      setLoadError(toUserMessage(problem, { fallback: 'Could not change the offer.' }));
     } finally {
       setBusyId('');
     }
@@ -380,7 +381,7 @@ export function MarginOffers() {
       setNotice(`“${offer.name}” deleted. Bookings already made keep their price.`);
       await load();
     } catch (problem) {
-      setLoadError(problem?.message || 'Could not delete the offer.');
+      setLoadError(toUserMessage(problem, { fallback: 'Could not delete the offer.' }));
     } finally {
       setBusyId('');
     }

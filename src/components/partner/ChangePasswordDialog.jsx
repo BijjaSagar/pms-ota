@@ -10,6 +10,7 @@ import { useAuth } from '../../lib/context/useAuth.js';
 import { PASSWORD_MAX, PASSWORD_MIN, isStrongPassword } from '../../lib/utils/password.js';
 import { trackFormSubmit } from '../../lib/analytics/monitoringTracker.js';
 import '../../styles/auth.css';
+import { toUserMessage } from '../../lib/api/userMessage.js';
 
 const FORM = 'PARTNER_CHANGE_PASSWORD';
 const API_FIELDS = { currentPassword: 'current', password: 'next', confirmPassword: 'confirm' };
@@ -36,7 +37,7 @@ function fromApi(error) {
   if (!Object.keys(out).length) {
     out.form = error?.status === 429
       ? 'Too many attempts. Please wait a minute and try again.'
-      : error?.message || 'Something went wrong. Please try again.';
+      : toUserMessage(error, { fallback: 'Something went wrong. Please try again.', context: 'auth' });
   }
   return out;
 }

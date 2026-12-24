@@ -1,7 +1,10 @@
 // Isolated HTTP client for Super Admin Monitoring (/api/v1/admin/*).
 // Uses its own refresh endpoint (/admin/auth/refresh with httpOnly tpx_admin_rt cookie)
 // and in-memory access token — completely separated from Traveller and Partner auth.
+// Built on createSession(), so it shares the error contract (ApiError: code, requestId, fieldErrors),
+// request timeouts (15 s default, `timeoutMs` per call), the GET-only 503 retry and the 401 refresh + retry.
 import { createSession } from './client.js';
+import { provideAdminToken } from './adminTokenSlot.js';
 
 const REFRESH_EARLY_MS = 30 * 1000;
 
@@ -56,6 +59,9 @@ export function getAdminAccessToken() {
   if (currentExpiresAt && Date.now() >= currentExpiresAt) return null;
   return currentAccessToken;
 }
+
+// Let site-wide code (activity tracking) read the token without importing this module.
+provideAdminToken(getAdminAccessToken);
 
 /**
  * Ensures a fresh Super Admin access token is available (refreshing if nearing expiry).

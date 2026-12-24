@@ -23,6 +23,7 @@ import { LocationMap } from './LocationMap.jsx';
 import { PendingChangesBanner } from './PendingChangesBanner.jsx';
 import { ResponsiveSelectField } from './ResponsiveSelectField.jsx';
 import '../../styles/partner-basic-information.css';
+import { toUserMessage } from '../../lib/api/userMessage.js';
 
 const splitList = (value) => String(value ?? '').split(',').map((item) => item.trim()).filter(Boolean);
 /** Comma-separated mobiles while typing: digits only, each at most 10, at most 5 numbers. */
@@ -220,7 +221,7 @@ function ContactVerify({ propertyId, field, value, onVerified }) {
     } catch (problem) {
       if (valueRef.current !== sentFor) return;
       setStep('idle');
-      setMessage(problem?.fieldErrors?.[field] ? `This ${label} ${problem.fieldErrors[field]}.` : problem?.message || 'Could not send the code.');
+      setMessage(problem?.fieldErrors?.[field] ? (/^[A-Z]/.test(problem.fieldErrors[field]) ? problem.fieldErrors[field] : `This ${label} ${problem.fieldErrors[field]}.`) : toUserMessage(problem, { fallback: 'Could not send the code.', context: 'auth' }));
     }
   };
 
@@ -238,7 +239,7 @@ function ContactVerify({ propertyId, field, value, onVerified }) {
     } catch (problem) {
       if (valueRef.current !== sentFor) return;
       setStep('code');
-      setMessage(problem?.message || 'The code is wrong or has expired.');
+      setMessage(toUserMessage(problem, { fallback: 'The code is wrong or has expired.', context: 'auth' }));
     }
   };
 
@@ -463,7 +464,7 @@ export function BasicInformationEditor({ property, information, onInformationCha
     } catch (problem) {
       const fieldErrors = fieldErrorsOf(problem);
       setErrors(fieldErrors);
-      setStatus({ type: 'error', message: Object.keys(fieldErrors).length ? 'Fix the highlighted fields, then save again.' : problem?.message || 'Could not save changes. Please try again.' });
+      setStatus({ type: 'error', message: Object.keys(fieldErrors).length ? 'Fix the highlighted fields, then save again.' : toUserMessage(problem, { fallback: 'Could not save changes. Please try again.' }) });
     } finally {
       setSaving(false);
     }
@@ -494,7 +495,7 @@ export function BasicInformationEditor({ property, information, onInformationCha
       setDialog(null);
       setStatus({ type: 'success', message: 'Location report sent to the TriponX team.' });
     } catch (problem) {
-      setStatus({ type: 'error', message: problem?.message || 'Could not send the report.' });
+      setStatus({ type: 'error', message: toUserMessage(problem, { fallback: 'Could not send the report.' }) });
     } finally {
       setReporting(false);
     }

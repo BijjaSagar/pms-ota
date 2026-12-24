@@ -3,11 +3,11 @@ import { Navigate, Outlet, Route, Routes, useLocation, useParams, useSearchParam
 import { Header, Footer } from './components/Layout.jsx';
 import MobileNav from './components/MobileNav.jsx';
 import { MonitoringTrackerBridge } from './components/analytics/MonitoringTrackerBridge.jsx';
-import { AdminAuthProvider } from './lib/context/AdminAuthContext.jsx';
 import { PARTNER_PATH, partnerApi, travellerApi } from './lib/context/AuthProvider.jsx';
-import { getAdminAccessToken } from './lib/api/adminClient.js';
+import { readAdminToken } from './lib/api/adminTokenSlot.js';
 import { RequireAuth } from './components/auth/RequireAuth.jsx';
 import { ErrorBoundary } from './components/ErrorBoundary.jsx';
+import { RouteLoading } from './components/AppStatus.jsx';
 
 // Route-level code splitting keeps Traveller, Partner Hub, and Super Admin bundles isolated:
 // guests never download Partner Hub or Super Admin Monitoring code, and /admin/login never
@@ -39,13 +39,8 @@ const NotFoundPage = lazy(() => import('./pages/NotFoundPage.jsx'));
 const ADMIN_PATH = '/admin';
 const isAdminPath = (pathname = '') => pathname === ADMIN_PATH || pathname.startsWith(`${ADMIN_PATH}/`);
 
-function AdminDomain() {
-  return (
-    <AdminAuthProvider>
-      <Outlet />
-    </AdminAuthProvider>
-  );
-}
+// The admin auth provider + client load only when an /admin page is opened (own chunk).
+const AdminDomain = lazy(() => import('./pages/admin/AdminDomain.jsx'));
 
 // Booking and personal pages need an account; signed-out visitors see a sign-in card (no auto popup).
 function Protected() {
@@ -57,12 +52,23 @@ function Protected() {
 }
 
 // Scroll to a #section when the link has one, otherwise to the top (from pms-ota).
+// Query params that switch to a different screen on the same path (Partner Hub tabs:
+// ?view=overview|bookings|rates-inventory…, and &section= inside Rates / Property Information).
+// Other params (search filters, sort, dates) only refine the current screen and keep the scroll.
+const SCREEN_PARAMS = ['view', 'section'];
+
+function screenKeyOf(search) {
+  const params = new URLSearchParams(search);
+  return SCREEN_PARAMS.map((name) => params.get(name) ?? '').join('|');
+}
+
 function ScrollToTop() {
-  const { pathname, hash, key } = useLocation();
-  // New page: start at the top (unless the link points at a section).
+  const { pathname, search, hash, key } = useLocation();
+  const screenKey = screenKeyOf(search);
+  // New page or new tab/section: start at the top (unless the link points at a section).
   useEffect(() => {
     if (!hash) window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
-  }, [pathname, hash]);
+  }, [pathname, screenKey, hash]);
   // Section links (/#offers): scroll every time they are clicked, even if the hash is unchanged.
   useEffect(() => {
     if (!hash) return;
@@ -89,7 +95,7 @@ function AppLayout() {
   const siteChrome = !isHome && !isPartner && !isAdmin;
   const resolveAccessToken = useCallback(() => {
     const path = typeof window !== 'undefined' ? window.location.pathname : pathname;
-    if (isAdminPath(path)) return getAdminAccessToken();
+    if (isAdminPath(path)) return readAdminToken();
     if (path === PARTNER_PATH || path.startsWith(`${PARTNER_PATH}/`)) return partnerApi.getToken();
     return travellerApi.getToken();
   }, [pathname]);
@@ -101,7 +107,7 @@ function AppLayout() {
       <main key={pathname} className="page-main">
         {/* One boundary per page: main is keyed by pathname, so a crash resets when the visitor moves on. */}
         <ErrorBoundary>
-          <Suspense fallback={null}>
+          <Suspense fallback={<RouteLoading />}>
             <Outlet />
           </Suspense>
         </ErrorBoundary>
@@ -171,7 +177,7 @@ export default function App() {
         <Route path="list-property/module/:moduleId" element={<PartnerModuleSoonPage />} />
         <Route path="list-property/dashboard" element={<Navigate replace to="/list-property/properties" />} />
         {/* Isolated Super Admin Console (separate auth, sessions, and monitoring dashboard) */}
-        <Route path="admin" element={<AdminDomain />}>
+        <Route path="admin" element={<Suspense fallback={<RouteLoading />}><AdminDomain /></Suspense>}>
           <Route index element={<Navigate replace to="/admin/monitoring/overview" />} />
           <Route path="login" element={<AdminLoginPage />} />
           <Route path="monitoring" element={<AdminMonitoringPage />} />

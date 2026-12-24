@@ -17,6 +17,7 @@ import { SelectField, TextField } from '../Layout.jsx';
 import { PortalModal as Modal } from './PortalModal.jsx';
 import { SectionCard } from './SectionCard.jsx';
 import { trackFormSubmit } from '../../lib/analytics/monitoringTracker.js';
+import { toUserMessage } from '../../lib/api/userMessage.js';
 
 const opts = (list) => [['', 'Select'], ...list.map((o) => [o, o])];
 const initials = (f, l) => `${(f || '').charAt(0)}${(l || '').charAt(0)}`.toUpperCase() || 'TX';
@@ -66,7 +67,7 @@ function ContactDialog({ kind, current, onSaved, onClose }) {
   };
   const failed = (err, fallback) => {
     if (isStepUpRequired(err)) { restartStepUp('For your security, confirm it’s you again before changing your contact details.'); return; }
-    setError(err?.message || fallback);
+    setError(toUserMessage(err, { fallback }));
   };
 
   // ----- step 1: confirm it's you -----
@@ -82,7 +83,7 @@ function ContactDialog({ kind, current, onSaved, onClose }) {
       setCode(emptyOtp()); setCodeKey((k) => k + 1);
       setStep('confirm-code');
     } catch (err) {
-      setError(err?.message || 'We could not send the code. Please try again.');
+      setError(toUserMessage(err, { fallback: 'We could not send the code. Please try again.', context: 'auth' }));
     } finally {
       setBusy(false);
     }
@@ -101,7 +102,7 @@ function ContactDialog({ kind, current, onSaved, onClose }) {
     } catch (err) {
       setError(err?.fieldErrors?.otp || err?.status === 400 || err?.status === 401
         ? 'That code is wrong or has expired. Check it or ask for a new one.'
-        : err?.message || 'We could not check the code. Please try again.');
+        : toUserMessage(err, { fallback: 'We could not check the code. Please try again.', context: 'auth' }));
     } finally {
       setBusy(false);
     }
@@ -239,7 +240,7 @@ export function MyProfileSection({ profile, photoSrc, displayName, onChange, onS
     try {
       await onPhotoChange(file);
     } catch (err) {
-      setPhotoError(err.message || 'Could not upload the photo. Please try again.');
+      setPhotoError(toUserMessage(err, { fallback: 'Could not upload the photo. Please try again.' }));
     } finally {
       setPhotoBusy(false);
     }
@@ -279,7 +280,7 @@ export function MyProfileSection({ profile, photoSrc, displayName, onChange, onS
       });
       setErrors(fieldErrs);
       if (Object.keys(fieldErrs).length) revealFirstError(formRef.current);
-      else setFormError(err.message || 'Could not save your profile. Please try again.');
+      else setFormError(toUserMessage(err, { fallback: 'Could not save your profile. Please try again.' }));
     } finally {
       setSaving(false);
     }

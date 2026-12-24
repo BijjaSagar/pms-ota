@@ -8,6 +8,7 @@ import {
 import { getContentScore } from '../../lib/api/properties.js';
 import { propertyInformationSectionPath } from './paths.js';
 import '../../styles/partner-content-score.css';
+import { toUserMessage } from '../../lib/api/userMessage.js';
 
 // Content Score, calculated by the server from the saved listing. Every
 // point comes from one check; an unmet check is a task that links to the
@@ -50,7 +51,7 @@ export default function ContentScoreDashboard({ property }) {
       const next = await getContentScore(property.id);
       if (!stale()) setScore(next);
     } catch (problem) {
-      if (!stale()) setError(problem?.message || 'The content score could not be loaded.');
+      if (!stale()) setError(toUserMessage(problem, { fallback: 'The content score could not be loaded.' }));
     } finally {
       if (!stale()) setLoading(false);
     }

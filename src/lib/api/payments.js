@@ -20,8 +20,9 @@ function buildQuery(params = {}) {
 export const listPartnerEarnings = (params, opts) =>
   partnerApi.get(`/partner/payments/earnings${buildQuery(params)}`, opts);
 
+// Exports can take a while on the server: allow 60 s instead of the default 15 s.
 export const exportPartnerEarnings = (params, opts) =>
-  partnerApi.get(`/partner/payments/earnings/export${buildQuery(params)}`, opts);
+  partnerApi.get(`/partner/payments/earnings/export${buildQuery(params)}`, { timeoutMs: 60_000, ...opts });
 
 export const listPartnerPayouts = (params, opts) =>
   partnerApi.get(`/partner/payments/payouts${buildQuery(params)}`, opts);

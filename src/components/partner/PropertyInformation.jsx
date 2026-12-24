@@ -27,6 +27,7 @@ import '../../styles/partner-content-score.css';
 import '../../styles/partner-financial-bank-details.css';
 import '../../styles/partner-property-settings.css';
 import '../../styles/partner-pending-changes.css';
+import { toUserMessage } from '../../lib/api/userMessage.js';
 
 /**
  * Loads the whole property (the list only has a summary) and its Property
@@ -42,7 +43,7 @@ function usePropertyInformation(propertyId) {
       const [detail, information] = await Promise.all([getProperty(propertyId), getInformation(propertyId)]);
       setState({ detail, information, error: '', loading: false });
     } catch (problem) {
-      setState((current) => ({ ...current, loading: false, error: problem?.message || 'We could not load this property.' }));
+      setState((current) => ({ ...current, loading: false, error: toUserMessage(problem, { fallback: 'We could not load this property.' }) }));
     }
   }, [propertyId]);
 

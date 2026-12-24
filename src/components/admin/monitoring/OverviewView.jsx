@@ -23,6 +23,7 @@ import {
   resolveActor,
 } from './monitoringUtils.jsx';
 import { useLiveRefresh } from './useLiveRefresh.js';
+import { toUserMessage } from '../../../lib/api/userMessage.js';
 
 const RANGE_PRESETS = [
   { id: '1', label: 'Today', days: 1 },
@@ -71,7 +72,7 @@ export function OverviewView({ onNavigateView, onAlertCountChange }) {
         }
       } catch (err) {
         if (isStale() || err?.name === 'AbortError') return;
-        setError(err?.message || 'Unable to load monitoring overview.');
+        setError(toUserMessage(err, { fallback: 'Unable to load monitoring overview.' }));
       } finally {
         if (!isStale()) setLoading(false);
       }
