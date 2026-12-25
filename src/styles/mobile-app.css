@@ -1200,3 +1200,76 @@
     animation: none !important;
   }
 }
+
+/* ==========================================================
+   2026-12-25 polish
+   ========================================================== */
+
+/* Bottom tab bar: icon + name under it (Home, Hotels, Wishlist, Trips, Profile) */
+@media (max-width: 1024px) {
+  .mobile-nav a.mobile-nav-tab {
+    flex-direction: column !important;
+    gap: 3px !important;
+    height: 50px !important;
+  }
+  .mobile-nav a.mobile-nav-tab .mobile-nav-icon-wrap {
+    width: 46px;
+    height: 28px;
+  }
+  .mobile-nav a.mobile-nav-tab .mobile-nav-icon-wrap svg {
+    width: 21px;
+    height: 21px;
+  }
+  .mobile-nav a.mobile-nav-tab .mobile-nav-label {
+    display: block !important;
+    max-width: 100%;
+    font-size: 10.5px;
+    font-weight: 700;
+    letter-spacing: 0.01em;
+    line-height: 1.1;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .mobile-nav a.mobile-nav-tab.is-active .mobile-nav-label {
+    font-weight: 800;
+    color: var(--accent-dark);
+  }
+  .mobile-nav a.mobile-nav-tab .mobile-nav-badge {
+    top: -3px;
+    right: 2px;
+  }
+}
+
+/* Header over the hero photo (home, not scrolled): readable logo and buttons on any photo */
+@media (max-width: 767px) {
+  .site-header.is-overlay:not(.is-scrolled) .brand-x {
+    color: #A8E2C9;
+  }
+  .site-header.is-overlay:not(.is-scrolled) .header-actions .menu-btn,
+  .site-header.is-overlay:not(.is-scrolled) .header-actions .icon-btn,
+  .site-header.is-overlay:not(.is-scrolled) .header-actions .account-btn,
+  .site-header.is-overlay:not(.is-scrolled) .header-actions .nav-signin {
+    background: rgba(255, 255, 255, 0.92);
+    border: 1px solid rgba(255, 255, 255, 0.95);
+    color: var(--ink);
+    box-shadow: 0 8px 20px -12px rgba(0, 0, 0, 0.45);
+    -webkit-backdrop-filter: blur(12px);
+    backdrop-filter: blur(12px);
+  }
+  .site-header.is-overlay:not(.is-scrolled) .header-actions .menu-btn svg,
+  .site-header.is-overlay:not(.is-scrolled) .header-actions .account-btn svg {
+    color: var(--ink);
+  }
+}
+
+/* Account + menu buttons match on phones (light, outlined) once the header has its own background */
+@media (max-width: 767px) {
+  .site-header .header-actions .account-btn {
+    background: #fff;
+    border: 1px solid rgba(28, 43, 45, 0.12);
+    color: var(--ink);
+    box-shadow: none;
+  }
+  .site-header .header-actions .account-btn svg { color: var(--ink); }
+}
