@@ -18,6 +18,7 @@ import {
   getAdminAccessToken,
   subscribeAdminSession,
 } from '../api/adminClient.js';
+import { clearActive, isIdle, markActive, noteIdleSignOut, useIdleSignOut } from '../auth/idleSignOut.js';
 
 const AdminAuthContext = createContext(null);
 
@@ -71,7 +72,15 @@ export function AdminAuthProvider({ children }) {
   const restore = useCallback(async () => {
     if (restoringRef.current) return;
     restoringRef.current = true;
-    const found = await restoreAdminSession();
+    let found = await restoreAdminSession();
+    if (found && isIdle('admin')) {
+      // Restored, but unused for longer than the idle limit (slept laptop, closed browser): end it.
+      noteIdleSignOut('admin');
+      await adminLogout();
+      announceAdmin('logout');
+      found = null;
+    }
+    if (!found) clearActive('admin');
     setAdmin(found);
     setAuthReady(true);
     restoringRef.current = false;
@@ -84,6 +93,7 @@ export function AdminAuthProvider({ children }) {
   useEffect(() => {
     return subscribeAdminSession((event) => {
       if (event.type === 'lost') {
+        clearActive('admin');
         setAdmin(null);
       } else if (event.type === 'refreshed' && event.data?.admin) {
         setAdmin(event.data.admin);
@@ -107,6 +117,7 @@ export function AdminAuthProvider({ children }) {
 
   const finishSignIn = useCallback(async (result) => {
     const profile = result?.admin ?? (await adminMe().catch(() => null));
+    if (profile) markActive('admin');
     setAdmin(profile);
     setAuthReady(true);
     announceAdmin('login');
@@ -130,12 +141,20 @@ export function AdminAuthProvider({ children }) {
   const resendLoginCode = useCallback(({ challengeId }) => adminResendLoginCode({ challengeId }), []);
 
   const logout = useCallback(async () => {
-    await adminLogout();
-    setAdmin(null);
-    announceAdmin('logout');
+    clearActive('admin');
+    try {
+      await adminLogout();
+    } finally {
+      setAdmin(null);
+      announceAdmin('logout');
+    }
   }, []);
 
+  // Sign out after inactivity (the sign-in page then says why).
+  useIdleSignOut('admin', Boolean(admin), logout);
+
   const logoutAll = useCallback(async () => {
+    clearActive('admin');
     try {
       await adminLogoutAll();
     } finally {

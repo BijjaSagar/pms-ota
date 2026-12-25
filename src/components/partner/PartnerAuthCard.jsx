@@ -11,11 +11,12 @@ import { OtpInput, emptyOtp } from '../auth/OtpInput.jsx';
 import { useAuth } from '../../lib/context/useAuth.js';
 import { OTP_LENGTH } from '../../lib/utils/otp.js';
 import { EMAIL_MAX, OTP_RE, isValidEmail } from '../../lib/utils/validation.js';
-import { PASSWORD_MAX, PASSWORD_MIN, PASSWORD_RULES, isStrongPassword } from '../../lib/utils/password.js';
+import { PASSWORD_INPUT_MAX, PASSWORD_MAX, PASSWORD_MIN, PASSWORD_RULES, isStrongPassword } from '../../lib/utils/password.js';
 import { revealFirstError } from '../../lib/utils/revealError.js';
 import { trackFormSubmit } from '../../lib/analytics/monitoringTracker.js';
 import '../../styles/auth.css';
 import { toUserMessage } from '../../lib/api/userMessage.js';
+import { dismissIdleNotice, readIdleNotice } from '../../lib/auth/idleSignOut.js';
 
 const RESEND_SECONDS = 60;
 const PASSWORD_HINT = `Use ${PASSWORD_MIN}-${PASSWORD_MAX} characters with a letter, a number and a special character, and no spaces.`;
@@ -44,7 +45,7 @@ export function PasswordField({ label, value, onChange, error, placeholder, auto
       {label}
       <span className="pw-field">
         <input type={show ? 'text' : 'password'} value={value} onChange={onChange} placeholder={placeholder}
-          autoComplete={autoComplete} maxLength={PASSWORD_MAX + 16} aria-invalid={Boolean(error)} />
+          autoComplete={autoComplete} maxLength={PASSWORD_INPUT_MAX} aria-invalid={Boolean(error)} />
         <button type="button" className="pw-toggle" onClick={() => setShow((s) => !s)}
           aria-label={show ? 'Hide password' : 'Show password'}>
           {show ? <EyeOff size={18} aria-hidden="true" /> : <Eye size={18} aria-hidden="true" />}
@@ -155,7 +156,9 @@ export function PartnerAuthCard() {
   const [view, setView] = useState('signin'); // 'signin' | 'signup' | 'forgot' | 'reset'
   const [form, setForm] = useState({ identifier: '', password: '', name: '', email: '', newPassword: '', confirm: '' });
   const [errors, setErrors] = useState({});
-  const [notice, setNotice] = useState('');
+  // Signed out after inactivity: say so on the sign-in card.
+  const [notice, setNotice] = useState(() => readIdleNotice('partner'));
+  useEffect(() => { dismissIdleNotice('partner'); }, []);
   const [busy, setBusy] = useState(false);
   const [otp, setOtp] = useState(null); // { purpose, destination, resendAfter, onVerify, onResend }
   const [resetToken, setResetToken] = useState(null);
