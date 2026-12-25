@@ -1,7 +1,8 @@
 import { Fragment, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { SIZES, photoProps } from '../lib/utils/photoSrc.js';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
-import { BadgePercent, Briefcase, Building2, Headphones, ChevronDown, CreditCard, Heart, Info, Globe, Hotel, House, Lock, LogIn, LogOut, Menu, UserRound, X } from 'lucide-react';
+import { ArrowLeft, BadgePercent, Briefcase, Building2, Headphones, ChevronDown, CreditCard, Heart, Info, Globe, Hotel, House, Lock, LogIn, LogOut, Menu, UserRound, X } from 'lucide-react';
 import { Logo } from './Icons.jsx';
 import { useWishlist } from '../lib/context/useWishlist.js';
 import { useAuth } from '../lib/context/useAuth.js';
@@ -84,6 +85,21 @@ function useDismiss(open, setOpen, ref) {
   }, [open, setOpen, ref]);
 }
 
+function mobileRouteMeta(pathname) {
+  if (pathname.startsWith('/hotels/hotel-review')) return { title: 'Review Booking', backTo: -1 };
+  if (pathname.startsWith('/hotels/') && pathname.endsWith('/photos')) return { title: 'Photo Gallery', backTo: pathname.replace(/\/photos$/, '') };
+  if (pathname.startsWith('/hotels/')) return { title: 'Stay Details', backTo: '/hotels' };
+  if (pathname.startsWith('/checkout')) return { title: 'Review Booking', backTo: -1 };
+  if (pathname.startsWith('/payment')) return { title: 'Secure Payment', backTo: '/checkout' };
+  if (pathname.startsWith('/confirmation')) return { title: 'Booking Confirmed', backTo: '/trips' };
+  if (pathname.startsWith('/make-a-payment')) return { title: 'Make a Payment', backTo: -1 };
+  if (pathname === '/hotels') return { title: 'Explore Stays', backTo: null };
+  if (pathname === '/wishlist') return { title: 'Saved Stays', backTo: null };
+  if (pathname === '/trips') return { title: 'My Trips', backTo: null };
+  if (pathname === '/profile') return { title: 'Profile', backTo: null };
+  return { title: null, backTo: null };
+}
+
 export function Header({ children, overlay = false }) {
   const scrolled = useScrolled();
   const { pathname } = useLocation();
@@ -104,14 +120,28 @@ export function Header({ children, overlay = false }) {
   // Signed-in travellers: their saved currency / language is applied, and picker changes are saved.
   useAccountLocaleSync(travellerId);
   const accountRef = useRef(null);
+  const routeMeta = mobileRouteMeta(pathname);
+  const handleMobileBack = () => {
+    if (routeMeta.backTo === -1) navigate(-1);
+    else if (routeMeta.backTo) navigate(routeMeta.backTo);
+    else navigate(-1);
+  };
   useDismiss(accountOpen, setAccountOpen, accountRef);
   useEffect(() => { setMenuOpen(false); setAccountOpen(false); }, [pathname]);
 
   return (
-    <header className={`site-header ${overlay ? 'is-overlay' : ''} ${scrolled ? 'is-scrolled' : ''}`}>
+    <header className={`site-header ${overlay ? 'is-overlay' : ''} ${scrolled ? 'is-scrolled' : ''} ${routeMeta.backTo ? 'is-detail-route' : ''}`}>
       <div className="container">
         <div className="glass-nav">
+          {routeMeta.backTo ? (
+            <button type="button" className="mobile-app-back" aria-label="Go back" onClick={handleMobileBack}>
+              <ArrowLeft size={20} aria-hidden="true" />
+            </button>
+          ) : null}
           <Brand />
+          {routeMeta.title && (
+            <span className="mobile-app-title" aria-hidden="true">{routeMeta.title}</span>
+          )}
           {children ?? (
             <nav aria-label="Main navigation" className="primary-nav">
               {NAV_LINKS.map((l) => <NavItem key={l.label} l={l} />)}
@@ -163,25 +193,45 @@ export function Header({ children, overlay = false }) {
         </div>
 
         {menuOpen && (
-          <div className="mobile-menu glass-pop">
-            <nav aria-label="Mobile navigation">
-              {NAV_LINKS.map(({ label, to, Icon }) => <Link key={label} to={to} className="mobile-menu-link" data-track-action="NAV_CLICK" data-track-module="NAVIGATION" data-track-label={label}><Icon size={16} />{label}</Link>)}
-            </nav>
-            <nav aria-label="Account navigation" className="mobile-menu-account">
-              {ACCOUNT_LINKS.map(({ label, to, Icon }) => <Link key={label} to={to} className="mobile-menu-link" data-track-action="NAV_CLICK" data-track-module="NAVIGATION" data-track-label={label}><Icon size={16} />{label}</Link>)}
-            </nav>
-            <Link to="/list-property" target="_blank" rel="noopener noreferrer" className="btn btn-dark btn-sm" data-track-action="LIST_YOUR_PROPERTY" data-track-module="NAVIGATION" data-track-label="List your property" onClick={() => setMenuOpen(false)}>
-              <Building2 size={16} />List your property
-            </Link>
-            <button type="button" className="btn glass-chip btn-sm" data-track-action="OPEN_LOCALE_SETTINGS" data-track-module="NAVIGATION" onClick={() => { setMenuOpen(false); setLocaleOpen(true); }}>
-              {flagOf(locale.country)} {locale.currency} · {locale.language.toUpperCase()}
-            </button>
-            {user ? (
-              <button type="button" className="btn btn-outline btn-sm" data-track-action="LOGOUT" data-track-module="AUTH" data-track-label="Log out" onClick={handleLogout}><LogOut size={16} />Log out</button>
-            ) : (
-              <button type="button" className="btn btn-primary btn-sm" data-track-action="OPEN_SIGN_IN" data-track-module="AUTH" data-track-label="Sign in" onClick={() => { setMenuOpen(false); openAuth('login'); }}><LogIn size={16} />Sign in</button>
-            )}
-          </div>
+          <>
+            <div className="mobile-sheet-backdrop" aria-hidden="true" onClick={() => setMenuOpen(false)} />
+            <div className="mobile-menu glass-pop" role="dialog" aria-label="App menu">
+              <div className="mobile-sheet-handle" aria-hidden="true" />
+              <div className="mobile-sheet-head">
+                <strong>{user ? `Hi, ${firstName}` : 'TriponX'}</strong>
+                <button type="button" className="icon-btn" aria-label="Close menu" onClick={() => setMenuOpen(false)}>
+                  <X size={16} />
+                </button>
+              </div>
+              <nav aria-label="Mobile navigation">
+                {NAV_LINKS.map(({ label, to, Icon }) => (
+                  <Link key={label} to={to} className="mobile-menu-link" data-track-action="NAV_CLICK" data-track-module="NAVIGATION" data-track-label={label}>
+                    <Icon size={17} />{label}
+                  </Link>
+                ))}
+              </nav>
+              <nav aria-label="Account navigation" className="mobile-menu-account">
+                {ACCOUNT_LINKS.map(({ label, to, Icon }) => (
+                  <Link key={label} to={to} className="mobile-menu-link" data-track-action="NAV_CLICK" data-track-module="NAVIGATION" data-track-label={label}>
+                    <Icon size={17} />{label}
+                  </Link>
+                ))}
+              </nav>
+              <div className="mobile-sheet-actions">
+                <Link to="/list-property" target="_blank" rel="noopener noreferrer" className="btn btn-dark btn-sm" data-track-action="LIST_YOUR_PROPERTY" data-track-module="NAVIGATION" data-track-label="List your property" onClick={() => setMenuOpen(false)}>
+                  <Building2 size={16} />List your property
+                </Link>
+                <button type="button" className="btn glass-chip btn-sm" data-track-action="OPEN_LOCALE_SETTINGS" data-track-module="NAVIGATION" onClick={() => { setMenuOpen(false); setLocaleOpen(true); }}>
+                  {flagOf(locale.country)} {locale.currency} · {locale.language.toUpperCase()}
+                </button>
+                {user ? (
+                  <button type="button" className="btn btn-outline btn-sm" data-track-action="LOGOUT" data-track-module="AUTH" data-track-label="Log out" onClick={handleLogout}><LogOut size={16} />Log out</button>
+                ) : (
+                  <button type="button" className="btn btn-primary btn-sm" data-track-action="OPEN_SIGN_IN" data-track-module="AUTH" data-track-label="Sign in" onClick={() => { setMenuOpen(false); openAuth('login'); }}><LogIn size={16} />Sign in</button>
+                )}
+              </div>
+            </div>
+          </>
         )}
       </div>
 
@@ -223,7 +273,7 @@ export function Modal({ title, onClose, children, wide = false }) {
     boxRef.current?.focus();
     return () => { document.removeEventListener('keydown', onKey); document.body.style.overflow = prev; };
   }, []);
-  return (
+  const content = (
     <div className="modal-backdrop" onMouseDown={onClose}>
       <div className={`modal glass-pop ${wide ? 'modal-wide' : ''}`} role="dialog" aria-modal="true" aria-label={title}
         tabIndex={-1} ref={boxRef} onMouseDown={(e) => e.stopPropagation()}>
@@ -235,6 +285,7 @@ export function Modal({ title, onClose, children, wide = false }) {
       </div>
     </div>
   );
+  return typeof document !== 'undefined' ? createPortal(content, document.body) : content;
 }
 
 export function SelectField({ label, value, onChange, options, error }) {

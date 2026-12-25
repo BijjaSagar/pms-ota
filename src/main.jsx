@@ -11,6 +11,7 @@ import { WishlistProvider } from './lib/context/WishlistProvider.jsx';
 import { TripsProvider } from './lib/context/TripsProvider.jsx';
 import { AuthProvider } from './lib/context/AuthProvider.jsx';
 import './styles.css';
+import './styles/mobile-app.css';
 
 // Remove the one-time "reloaded for a new build" flag from the URL before the router reads it.
 consumeReloadFlag();
