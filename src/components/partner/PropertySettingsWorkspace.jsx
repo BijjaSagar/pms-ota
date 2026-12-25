@@ -45,7 +45,7 @@ import '../../styles/partner-property-settings.css';
 import { PageHeadAside } from './PageHeadAside.jsx';
 import { toUserMessage } from '../../lib/api/userMessage.js';
 
-const PASSWORD_HINT = 'Use 8-64 characters with a letter, number and special character, with no spaces.';
+const PASSWORD_HINT = 'Use 8-15 characters with a letter, number and special character, with no spaces.';
 
 function PasswordField({ label, value, onChange, error, autoComplete }) {
   const [shown, setShown] = useState(false);
@@ -53,7 +53,7 @@ function PasswordField({ label, value, onChange, error, autoComplete }) {
     <div className={`pset-field ${error ? 'has-error' : ''}`}>
       <span>{label}</span>
       <div className="pset-password-control">
-        <input aria-label={label} type={shown ? 'text' : 'password'} value={value} onChange={(event) => onChange(event.target.value)} autoComplete={autoComplete} maxLength={64} />
+        <input aria-label={label} type={shown ? 'text' : 'password'} value={value} onChange={(event) => onChange(event.target.value)} autoComplete={autoComplete} maxLength={128} />
         <button type="button" onClick={() => setShown((current) => !current)} aria-label={shown ? `Hide ${label}` : `Show ${label}`}>
           {shown ? <EyeOff size={15} aria-hidden="true" /> : <Eye size={15} aria-hidden="true" />}
         </button>

@@ -60,6 +60,9 @@ export function SearchBar({
   destinationLabel = 'Where are you going?',
   destinationPlaceholder = 'Where to?',
   submitLabel = 'Search hotels',
+  // Listing pages: emptying the destination and leaving the box shows all stays again, so the
+  // box never reads empty while the results are still for the old place.
+  searchOnClear = false,
 }) {
   const [search, setSearch] = useState(initial);
   const navigate = useNavigate();
@@ -147,6 +150,10 @@ export function SearchBar({
                 setField('destination', item.type === 'city' ? (item.city || item.label) : item.label);
               }}
               placeholder={destinationPlaceholder}
+              onBlur={() => {
+                if (searchOnClear && !String(search.destination ?? '').trim() && String(initial.destination ?? '').trim()
+                  && search.checkOut > search.checkIn) onSearch({ ...search, destination: '' });
+              }}
             />
           </div>
         </div>

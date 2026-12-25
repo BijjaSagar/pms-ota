@@ -224,6 +224,8 @@
   box-shadow: 0 24px 48px -24px rgba(28, 43, 45, 0.4);
   animation: pop-in .16s var(--ease) both; text-align: left;
 }
+/* Solid, not see-through glass: text behind the list (sort labels, cards) must not show through. */
+.dc-list.glass-pop { background: #fff; }
 .dc-list[hidden] { display: none; }
 .dc-list.is-up { top: auto; bottom: calc(100% + 8px); }
 .dc-option {

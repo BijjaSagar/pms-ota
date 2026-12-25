@@ -11,6 +11,7 @@ import { AuthContext } from './auth-context';
 import { AuthModal } from '../../components/auth/AuthModal.jsx';
 import { createSession, publicApi } from '../api/client.js';
 import { announceTravellerSignedOut } from './auth-events.js';
+import { clearActive, isIdle, markActive, noteIdleSignOut, takeIdleNotice, useIdleSignOut } from '../auth/idleSignOut.js';
 
 export const PARTNER_PATH = '/list-property';
 export const isPartnerPath = (pathname = '') => pathname === PARTNER_PATH || pathname.startsWith(PARTNER_PATH + '/');
@@ -105,6 +106,20 @@ const restorePartner = () => {
   return partnerRestore;
 };
 
+/** Ends one area's session on the server and in memory, and tells the other tabs. */
+async function endSession(which) {
+  if (which === 'partner') {
+    partnerApi.clear();
+    try { await publicApi.post('/partner/auth/logout'); } catch { /* cookie cleared anyway on next refresh failure */ }
+  } else {
+    travellerApi.clear(); // drop the in-memory access token at once
+    // Always tell the server, even without a token: it ends the session from the refresh cookie
+    // and deletes the tpx_rt cookie (DevTools > Application > Cookies).
+    try { await publicApi.post('/auth/logout'); } catch { /* offline: the session still ends when it expires */ }
+  }
+  announce(which, 'logout');
+}
+
 function AuthProvider({ children }) {
   const [guestUser, setGuestUser] = useState(null);
   const [partnerUser, setPartnerUser] = useState(null);
@@ -120,9 +135,9 @@ function AuthProvider({ children }) {
 
   // Session events from the API client (token refreshed with new details, or the session was lost).
   useEffect(() => {
-    const onTraveller = (e) => { if (e.type === 'lost') { setGuestUser(null); announceTravellerSignedOut(); } };
+    const onTraveller = (e) => { if (e.type === 'lost') { clearActive('traveller'); setGuestUser(null); announceTravellerSignedOut(); } };
     const onPartner = (e) => {
-      if (e.type === 'lost') setPartnerUser(null);
+      if (e.type === 'lost') { clearActive('partner'); setPartnerUser(null); }
       if (e.type === 'user' && e.user) setPartnerUser(e.user);
     };
     listeners.traveller.add(onTraveller);
@@ -135,7 +150,7 @@ function AuthProvider({ children }) {
   const restore = useCallback(async (which) => {
     if (restoring.current[which]) return;
     restoring.current[which] = true;
-    const found = await (which === 'partner' ? restorePartner() : restoreTraveller());
+    let found = await (which === 'partner' ? restorePartner() : restoreTraveller());
     if (found === TRANSIENT) {
       // Couldn't tell (offline / API restarting): show the signed-out view for now but keep everything,
       // and try again when the connection is back or in a few seconds.
@@ -146,6 +161,14 @@ function AuthProvider({ children }) {
       setTimeout(again, 10_000);
       return;
     }
+    if (found && isIdle(which)) {
+      // Restored, but nobody used it for longer than the idle limit (slept laptop, closed browser): end it.
+      noteIdleSignOut(which);
+      await endSession(which);
+      found = null;
+      if (which === 'traveller') setModal({ open: true, mode: 'login', message: takeIdleNotice('traveller') });
+    }
+    if (!found) clearActive(which);
     if (which === 'partner') setPartnerUser(found);
     else {
       setGuestUser(found);
@@ -178,6 +201,7 @@ function AuthProvider({ children }) {
   // ---------- Traveller (main site): one-time codes ----------
   const signedInTraveller = useCallback((result) => {
     travellerApi.set(result);
+    markActive('traveller');
     const u = travellerFromApi(result.user);
     setGuestUser(u);
     setReady((r) => ({ ...r, traveller: true }));
@@ -221,6 +245,7 @@ function AuthProvider({ children }) {
   // ---------- Partner Hub: email + password, then a code ----------
   const signedInPartner = useCallback((result) => {
     partnerApi.set(result);
+    markActive('partner');
     const p = partnerFromApi(result.partner);
     setPartnerUser(p);
     setReady((r) => ({ ...r, partner: true }));
@@ -248,22 +273,26 @@ function AuthProvider({ children }) {
   }), [signedInPartner]);
 
   // ---------- Sign out (the area on screen) ----------
-  const logout = useCallback(async () => {
-    if (isPartner) {
-      setPartnerUser(null);
-      partnerApi.clear();
-      try { await publicApi.post('/partner/auth/logout'); } catch { /* cookie cleared anyway on next refresh failure */ }
-      announce('partner', 'logout');
-    } else {
+  const signOut = useCallback(async (which) => {
+    clearActive(which);
+    if (which === 'partner') setPartnerUser(null);
+    else {
       setGuestUser(null);
       announceTravellerSignedOut(); // booking details are cleared; trips are hidden until this account signs in again
-      travellerApi.clear(); // drop the in-memory access token at once
-      // Always tell the server, even without a token: it ends the session from the refresh cookie
-      // and deletes the tpx_rt cookie (DevTools > Application > Cookies).
-      try { await publicApi.post('/auth/logout'); } catch { /* offline: the session still ends when it expires */ }
-      announce('traveller', 'logout');
     }
-  }, [isPartner]);
+    await endSession(which);
+  }, []);
+  const logout = useCallback(() => signOut(isPartner ? 'partner' : 'traveller'), [isPartner, signOut]);
+
+  // ---------- Sign out after inactivity (each area on its own) ----------
+  const areaRef = useRef(area);
+  useEffect(() => { areaRef.current = area; }, [area]);
+  useIdleSignOut('traveller', Boolean(guestUser), () => {
+    signOut('traveller');
+    // On the main site, say why at once (Partner Hub shows its own note on its sign-in card).
+    if (areaRef.current === 'traveller') setModal({ open: true, mode: 'login', message: takeIdleNotice('traveller') });
+  });
+  useIdleSignOut('partner', Boolean(partnerUser), () => { signOut('partner'); });
 
   // mode: 'login' (default) opens Sign in, 'register' opens Sign up.
   const openAuth = useCallback((mode = 'login', message = '') => {

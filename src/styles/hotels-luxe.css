@@ -56,7 +56,8 @@ body:has(.lx) .site-header:not(.is-overlay)::before {
   position: sticky; top: var(--lx-top, 72px); z-index: 8; background: var(--lx-ivory);
   transition: top .3s var(--lx-ease), box-shadow .3s;
 }
-.lx-dock-search { padding: 8px 0 18px; transition: padding .3s var(--lx-ease); }
+/* Above the sort bar below it, so the destination suggestions open over the sort labels. */
+.lx-dock-search { position: relative; z-index: 2; padding: 8px 0 18px; transition: padding .3s var(--lx-ease); }
 .lx-dock-inner { max-width: var(--lx-max); margin: 0 auto; padding: 0 var(--lx-gutter); }
 .lx-dock-search .sb { box-shadow: 0 24px 50px -36px rgba(28, 43, 45, .45); }
 .lx.is-docked .lx-dock { top: 0; box-shadow: 0 14px 30px -24px rgba(28, 43, 45, .35); }

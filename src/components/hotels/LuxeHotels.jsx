@@ -375,6 +375,7 @@ export function LuxeHotels({
             key={`${query.destination}-${query.checkIn}-${query.checkOut}-${query.guests}-${query.rooms}-${query.adults}-${query.kids}`}
             initial={query}
             onSearch={handleSearch}
+            searchOnClear
             variant="compact"
           />
         </div>

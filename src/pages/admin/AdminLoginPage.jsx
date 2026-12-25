@@ -11,6 +11,7 @@ import { OTP_LENGTH } from '../../lib/utils/otp.js';
 import '../../styles/admin-monitoring.css';
 import './adminLogin.css';
 import { toUserMessage } from '../../lib/api/userMessage.js';
+import { dismissIdleNotice, readIdleNotice } from '../../lib/auth/idleSignOut.js';
 
 const DEFAULT_RESEND_SECONDS = 60;
 
@@ -44,7 +45,9 @@ export default function AdminLoginPage() {
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState(null);
+  // Signed out after inactivity: say so on the sign-in form.
+  const [error, setError] = useState(() => { const m = readIdleNotice('admin'); return m ? { message: m } : null; });
+  useEffect(() => { dismissIdleNotice('admin'); }, []);
 
   const [challenge, setChallenge] = useState(null);
   const [code, setCode] = useState(emptyOtp);

@@ -30,7 +30,7 @@ function Highlight({ text, term }) {
 }
 
 export function DestinationCombobox({
-  id, value, onChange, onPick, placeholder, inputClassName = 'sb-input', placement = 'down', onFocus,
+  id, value, onChange, onPick, placeholder, inputClassName = 'sb-input', placement = 'down', onFocus, onBlur,
 }) {
   const listId = `${useId()}-list`;
   const [open, setOpen] = useState(false);
@@ -105,7 +105,7 @@ export function DestinationCombobox({
         onChange={(e) => { typed.current = true; setOpen(true); onChange(e.target.value); }}
         onKeyDown={onKeyDown}
         onFocus={(e) => { if (items.length) setOpen(true); onFocus?.(e); }}
-        onBlur={() => setOpen(false)}
+        onBlur={(e) => { setOpen(false); onBlur?.(e); }}
         placeholder={placeholder}
         className={inputClassName}
         autoComplete="off"
