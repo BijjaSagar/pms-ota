@@ -2,7 +2,7 @@
 //
 // Signed out -> no trips in memory or on screen.
 // Signed in  -> the account's bookings load from the API; a new booking (already saved by checkout) is added
-//               at once; cancelling asks the API first and only then removes it from the list.
+//               at once; cancelling asks the API first and then marks it cancelled in the list.
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { cancelMyBooking, listMyBookings } from "../api/bookings.js";
 import { TripsContext } from "./trips-context";
@@ -41,10 +41,16 @@ function TripsProvider({ children }) {
       ? current
       : { ...current, bookings: [booking, ...current.bookings] }));
   }, []);
-  /** Cancels on the server; throws (with the API's message) if it can't be cancelled. */
+  /** Cancels on the server, then keeps the booking as cancelled (My trips' Cancelled tab); throws if it can't. */
   const cancelBooking = useCallback(async (reference) => {
-    await cancelMyBooking(reference);
-    setStore((current) => ({ ...current, bookings: current.bookings.filter((booking) => booking.reference !== reference) }));
+    const cancelled = await cancelMyBooking(reference);
+    setStore((current) => ({
+      ...current,
+      bookings: current.bookings.map((booking) => (booking.reference === reference
+        ? { ...booking, ...(cancelled?.reference ? cancelled : { status: 'cancelled' }) }
+        : booking)),
+    }));
+    return cancelled;
   }, []);
   const value = useMemo(
     () => ({ bookings, loading, error, reload: load, getBooking, addBooking, cancelBooking }),

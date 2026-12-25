@@ -7,6 +7,7 @@ import { ReviewBookingView } from '../components/checkout/ReviewBookingView.jsx'
 import { trackEvent, trackFormSubmit } from '../lib/analytics/monitoringTracker.js';
 import { DesignSwitch, useDesign } from '../components/hotels/DesignSwitch.jsx';
 import { isPriceChanged, newIdempotencyKey, saveBooking } from '../lib/api/bookings.js';
+import { useAuth } from '../lib/context/useAuth.js';
 import { useBooking } from '../lib/context/useBooking.js';
 import { useHotel } from '../lib/context/useHotel.js';
 import { AuthLoading } from '../components/auth/RequireAuth.jsx';
@@ -32,20 +33,29 @@ export default function CheckoutPage() {
   const attemptKeyRef = useRef(null);
   const { addBooking } = useTrips();
   const [design, setDesign] = useDesign();
+  const { user } = useAuth();
 
   const [form, setForm] = useState(() => ({ ...guest, phone: sanitizeMobileInput(guest.phone) }));
   const [errors, setErrors] = useState({});
   const [wantsGst, setWantsGst] = useState(Boolean(guest.gstNumber || guest.gstBusinessName));
   const [paymentMode, setPaymentMode] = useState(() => parsePayMode(searchParams.get('payMode')) ?? (checkout.paymentMode || 'now'));
   const [addBreakfast, setAddBreakfast] = useState(Boolean(checkout.addBreakfast));
-  const [tripSecure, setTripSecure] = useState(Boolean(checkout.tripSecure));
-  const [redeemRewards, setRedeemRewards] = useState(Boolean(checkout.redeemRewards));
+  // Trip Secure is no longer offered at checkout: always off, even for an older saved checkout.
+  const [tripSecure, setTripSecure] = useState(false);
+  // Extra beds asked on the review page (the property's Extra Beds answers; one per room).
+  const [extraBeds, setExtraBeds] = useState(() => ({
+    adults: Number(checkout.extraBedsAdults) || 0,
+    children: Number(checkout.extraBedsChildren) || 0,
+  }));
+  const [redeemRewards, setRedeemRewards] = useState(false); // Rewards card is not shown on the review page, so never redeem here.
   const [termsAccepted, setTermsAccepted] = useState(Boolean(checkout.termsAccepted));
   const [couponCode, setCouponCode] = useState(checkout.couponCode || '');
   const [skipAutoCoupon, setSkipAutoCoupon] = useState(false);
   const [reviewData, setReviewData] = useState(null);
   const [saving, setSaving] = useState(false);
   const [submitError, setSubmitError] = useState('');
+  // The booking error itself, so a sold-out room shows the full notice, not one line.
+  const [submitProblem, setSubmitProblem] = useState(null);
 
   // Hydrate hotel, room, dates/guests, and currency when opened via a direct /hotels/hotel-review?hotelId=... link.
   // The hotel in the link is loaded on demand (by hotel code or slug) only when it is not the stay already chosen.
@@ -103,6 +113,29 @@ export default function CheckoutPage() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedHotel?.slug, selectedRoom?.id, selectedRoom?.ratePlan, search.checkIn, search.checkOut, search.rooms, search.adults, search.kids, search.destination, paymentMode, locale.currency]);
+
+  // "Myself": fill the guest's own details from the signed-in account (only empty fields, never what was typed).
+  // "Someone else": clear only the values that came from the account.
+  const accountGuest = {
+    firstName: String(user?.firstName ?? '').trim(),
+    lastName: String(user?.lastName ?? '').trim(),
+    email: String(user?.email ?? '').trim(),
+    phone: sanitizeMobileInput(user?.mobile ?? user?.phone ?? ''),
+  };
+  useEffect(() => {
+    if (!user) return;
+    setForm((c) => {
+      const next = { ...c };
+      let changed = false;
+      Object.entries(accountGuest).forEach(([key, value]) => {
+        if (!value) return;
+        if (c.guestType === 'self' && !String(c[key] ?? '').trim()) { next[key] = value; changed = true; }
+        if (c.guestType !== 'self' && c[key] === value) { next[key] = ''; changed = true; }
+      });
+      return changed ? next : c;
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user?.id, user?.firstName, user?.lastName, user?.email, user?.mobile, form.guestType]);
 
   const handleReviewLoaded = useCallback((data) => {
     setReviewData(data);
@@ -189,6 +222,7 @@ export default function CheckoutPage() {
     event?.preventDefault();
     if (saving || stayLoading) return;
     setSubmitError('');
+    setSubmitProblem(null);
     const errorCount = validate();
     if (errorCount > 0) {
       trackCheckout(false, { errorCount, reason: 'VALIDATION' });
@@ -207,6 +241,8 @@ export default function CheckoutPage() {
       lateCheckOut: Boolean(checkout.lateCheckOut),
       addBreakfast,
       tripSecure,
+      extraBedsAdults: reviewData?.extraBeds?.adults?.selected ?? 0,
+      extraBedsChildren: reviewData?.extraBeds?.children?.selected ?? 0,
       redeemRewards: effectiveRedeemed,
       termsAccepted,
       couponCode: effectiveCoupon,
@@ -233,6 +269,9 @@ export default function CheckoutPage() {
       lateCheckOut: Boolean(checkout.lateCheckOut),
       addBreakfast,
       tripSecure,
+      // What the server priced on the review page, so the totals match.
+      extraBedsAdults: reviewData?.extraBeds?.adults?.selected ?? 0,
+      extraBedsChildren: reviewData?.extraBeds?.children?.selected ?? 0,
       redeemRewards: effectiveRedeemed,
       termsAccepted,
       couponCode: effectiveCoupon,
@@ -255,6 +294,7 @@ export default function CheckoutPage() {
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (problem) {
       trackCheckout(false, { reason: `API_${problem?.status ?? 'ERROR'}` });
+      setSubmitProblem(problem);
       if (problem?.status === 409) {
         attemptKeyRef.current = null;
         refreshCatalogue();
@@ -294,6 +334,8 @@ export default function CheckoutPage() {
       setAddBreakfast={setAddBreakfast}
       tripSecure={tripSecure}
       setTripSecure={setTripSecure}
+      extraBeds={extraBeds}
+      setExtraBeds={setExtraBeds}
       redeemRewards={redeemRewards}
       setRedeemRewards={setRedeemRewards}
       termsAccepted={termsAccepted}
@@ -308,6 +350,7 @@ export default function CheckoutPage() {
       onReviewLoaded={handleReviewLoaded}
       saving={saving}
       submitError={submitError}
+      submitProblem={submitProblem}
       onSubmit={submit}
     />
   );

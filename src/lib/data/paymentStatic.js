@@ -19,12 +19,11 @@ export const STATIC_PAYMENT_BOOKING = {
 };
 
 export const STATIC_PRICE_BREAKUP = {
-  totalDue: 5016,
+  totalDue: 4858,
   items: [
     { id: 'fare', label: 'Hotel Fare', amount: 4513, type: 'charge' },
     { id: 'fees', label: 'Service Fees', amount: 406, type: 'charge' },
     { id: 'taxes', label: 'Taxes', amount: 226, type: 'charge' },
-    { id: 'secure', label: 'Trip Secure', amount: 158, type: 'charge' },
     { id: 'deal', label: 'TRIPONXDEAL', amount: 287, type: 'discount' },
   ],
 };

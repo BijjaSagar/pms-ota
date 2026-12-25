@@ -96,6 +96,7 @@
 /* Centred: tick, heading, message, reference and buttons all on the card's centre line. */
 .card.co-hero-text { padding: 36px 36px 32px; display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; }
 .co-hero-text .confirm-icon { margin: 0 auto 18px; width: 64px; height: 64px; }
+.confirm-icon.is-cancelled { background: #FBEDEA; }
 .co-hero-text .h1-lg { margin: 0; line-height: 1.1; }
 .confirm.co-confirm .co-hero-text .lead { max-width: 520px; margin: 14px auto 22px; font-size: 16px; line-height: 1.6; text-align: center; }
 .co-hero-text .co-ref { align-self: center; }

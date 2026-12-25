@@ -6,6 +6,7 @@
 // Photo fields arrive as API paths and are turned into full URLs here.
 // The whole catalogue is never downloaded: every page asks only for what it shows.
 import { API_BASE, publicApi } from './client.js';
+import { displayName } from '../utils/displayName.js';
 
 const toUrl = (path) => {
   if (!path) return null;
@@ -18,12 +19,14 @@ export function withUrls(hotel) {
   const images = (hotel.images ?? []).map(toUrl).filter(Boolean);
   return {
     ...hotel,
+    name: displayName(hotel.name),
     images,
     // The same photos with their category (room name / tag) for the guest gallery.
     photos: (hotel.photos ?? images.map((url) => ({ url, category: 'Property', caption: null })))
-      .map((photo) => ({ ...photo, url: toUrl(photo.url) })),
+      .map((photo) => ({ ...photo, url: toUrl(photo.url), category: displayName(photo.category) || photo.category })),
     rooms: (hotel.rooms ?? []).map((room) => ({
       ...room,
+      name: displayName(room.name),
       image: toUrl(room.image) ?? images[0] ?? null,
       images: (room.images ?? []).map(toUrl),
     })),
@@ -39,6 +42,7 @@ export function cardWithUrls(card) {
   const image = toUrl(card.image) ?? images[0] ?? null;
   return {
     ...card,
+    name: displayName(card.name),
     isCard: true,
     image,
     images: images.length ? images : (image ? [image] : []),
@@ -102,4 +106,12 @@ export async function fetchHotelCards(ids, { signal } = {}) {
 export async function fetchHotel(slugOrCode, { signal, fresh = false } = {}) {
   const key = String(slugOrCode ?? '').trim();
   return withUrls(await publicApi.get(`/hotels/${encodeURIComponent(key)}`, { signal, ...(fresh ? { cache: 'no-store' } : {}) }));
+}
+
+/**
+ * The server's price of a stay (POST /hotels/:slug/quote): night by night, so
+ * weekend and calendar rates, extra guests, offers and taxes match checkout.
+ */
+export async function fetchStayQuote(slug, body, { signal } = {}) {
+  return publicApi.post(`/hotels/${encodeURIComponent(slug)}/quote`, body, { signal });
 }

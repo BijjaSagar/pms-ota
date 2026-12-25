@@ -52,7 +52,12 @@ const LABELS = {
   extraBedForKids: 'Do you provide an extra bed for children?',
   kidExtraBedType: 'Child extra bed type',
   childMattressCharge: 'Child extra bed charge (₹ per night)',
+  breakfastPrice: 'Breakfast (₹ per room / night)',
+  lunchPrice: 'Lunch (₹ per room / night)',
+  dinnerPrice: 'Dinner (₹ per room / night)',
 };
+const MEAL_PRICES = ['breakfastPrice', 'lunchPrice', 'dinnerPrice'];
+const MEAL_MONEY = /^\d{1,8}(\.\d{1,2})?$/;
 
 const SECTIONS = [
   { id: 'guest-profile', label: 'Guest Profile', fields: ['unmarriedCouples', 'below18', 'maleGroupOnly'] },
@@ -62,6 +67,12 @@ const SECTIONS = [
   { id: 'checkin', label: 'Check-in', fields: ['has24HourPolicy'] },
   { id: 'infant', label: 'Infant Policy', fields: ['includeInfant', 'infantCountedInOccupancy', 'infantFoodProvided', 'infantFoodOptions'] },
   { id: 'extra-bed', label: 'Extra Beds', fields: ['extraBedIncluded', 'extraBedInclusion', 'extraBedForAdults', 'adultExtraBedType', 'adultMattressCharge', 'extraBedForKids', 'kidExtraBedType', 'childMattressCharge'] },
+  {
+    id: 'meal-prices',
+    label: 'Meal Prices (per room)',
+    hint: 'One price per room per night, for everyone in the room (never per guest). Breakfast is used when a room has no breakfast plan; plan default rates that follow these prices update when you save.',
+    fields: MEAL_PRICES,
+  },
 ];
 
 const yesNo = (value) => (value === true ? 'yes' : value === false ? 'no' : '');
@@ -113,6 +124,7 @@ export function checkRulesForm(form) {
     if (['petChargeAmount', 'adultMattressCharge', 'childMattressCharge'].includes(field) && (!MONEY.test(value) || Number(value) > 100000)) errors[field] = 'Enter an amount in rupees (0 to 1,00,000).';
     if (['adultExtraBedType', 'kidExtraBedType', 'extraBedInclusion', 'petChargeFrequency'].includes(field) && !value) errors[field] = 'Choose one.';
     if (field === 'maxPets' && !(Number.isInteger(Number(value)) && Number(value) >= 1 && Number(value) <= 10)) errors[field] = 'Enter 1 to 10.';
+    if (MEAL_PRICES.includes(field) && (!MEAL_MONEY.test(value) || Number(value) < 1)) errors[field] = 'Enter a price per room per night, from ₹1.';
   });
   return errors;
 }
@@ -124,7 +136,7 @@ export function formToBody(form) {
     const value = form[field];
     if (YES_NO.includes(field)) body[field] = value === 'yes';
     else if (LISTS.includes(field)) body[field] = value;
-    else if (['petChargeAmount', 'adultMattressCharge', 'childMattressCharge', 'maxPets'].includes(field)) body[field] = Number(value);
+    else if (['petChargeAmount', 'adultMattressCharge', 'childMattressCharge', 'maxPets', ...MEAL_PRICES].includes(field)) body[field] = Number(value);
     else body[field] = value;
   });
   return body;
@@ -189,6 +201,7 @@ export default function RulesPropertyRulesTab({ form, errors, dirty, onChange, o
     else if (field === 'extraBedInclusion') control = <select value={value} aria-invalid={Boolean(error)} onChange={(event) => onChange(field, event.target.value)}><option value="">Choose</option>{EXTRA_BED_INCLUSION.map(([code, text]) => <option key={code} value={code}>{text}</option>)}</select>;
     else if (field === 'adultExtraBedType' || field === 'kidExtraBedType') control = <select value={value} aria-invalid={Boolean(error)} onChange={(event) => onChange(field, event.target.value)}><option value="">Choose a bed type</option>{masters('extraBedType').map(([code, text]) => <option key={code} value={code}>{text}</option>)}</select>;
     else if (field === 'maxPets') control = <input type="number" min="1" max="10" step="1" inputMode="numeric" value={value} aria-invalid={Boolean(error)} onChange={(event) => onChange(field, event.target.value)} />;
+    else if (MEAL_PRICES.includes(field)) control = <input type="number" min="1" step="0.01" inputMode="decimal" value={value} aria-invalid={Boolean(error)} onChange={(event) => onChange(field, event.target.value)} placeholder="e.g. 250" />;
     else control = <input type="number" min="0" max="100000" step="0.01" inputMode="decimal" value={value} aria-invalid={Boolean(error)} onChange={(event) => onChange(field, event.target.value)} placeholder="0" />;
     return (
       <div className={`rpw-rule-field ${error ? 'has-error' : ''}`} key={field} id={`rule-${field}`}>
@@ -205,7 +218,7 @@ export default function RulesPropertyRulesTab({ form, errors, dirty, onChange, o
         <div className="rpw-card-head">
           <div>
             <h3>Property Rules</h3>
-            <p>Guest eligibility, identity checks, restrictions, pets, infants and extra beds.</p>
+            <p>Guest eligibility, identity checks, restrictions, pets, infants, extra beds and meal prices.</p>
           </div>
           <label className="rpw-search">
             <Search size={15} aria-hidden="true" />
@@ -223,7 +236,12 @@ export default function RulesPropertyRulesTab({ form, errors, dirty, onChange, o
               <strong>{section.label}</strong>
               <small>{section.done}/{section.total} answered</small>
             </button>
-            {isCollapsed ? null : <div className="rpw-rule-section-body">{section.fields.map(renderField)}</div>}
+            {isCollapsed ? null : (
+              <>
+                {section.hint ? <p className="rpw-rule-section-hint">{section.hint}</p> : null}
+                <div className="rpw-rule-section-body">{section.fields.map(renderField)}</div>
+              </>
+            )}
           </section>
         );
       })}

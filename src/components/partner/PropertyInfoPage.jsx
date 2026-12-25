@@ -41,7 +41,7 @@ const FIELD_LABELS = {
   apartmentName: 'Building name', area: 'Area', pincode: 'Pincode', country: 'Country', state: 'State', city: 'City',
   addressConfirmed: 'Address', roomType: 'Room type', roomView: 'Room view', roomSize: 'Room size', roomSizeUnit: 'Size unit',
   roomName: 'Room name', roomCount: 'Number of rooms', bedType: 'Bed type', maxGuests: 'Max guests',
-  bathroomCount: 'Number of bathrooms', mealOption: 'Meal option', pricePerGuest: 'Price', checkInTime: 'Check-in time',
+  bathroomCount: 'Number of bathrooms', mealOption: 'Meal option', pricePerGuest: 'Room-only price per room', checkInTime: 'Check-in time',
   checkOutTime: 'Check-out time', cancellationPolicy: 'Cancellation policy', identityProofs: 'Identity proof',
   infantFoodItems: 'Food items', adultExtraBedType: 'Extra bed type', breakfastPrice: 'Breakfast price',
   lunchPrice: 'Lunch price', dinnerPrice: 'Dinner price', coverImage: 'Cover image',
@@ -1502,7 +1502,7 @@ export function PropertyInfoPage({ property, onPropertyChange }) {
                       <strong>{room.roomName}</strong>
                       <small>
                         {ROOM_TYPE_OPTIONS.find(([v]) => v === room.roomType)?.[1] ?? room.roomType}
-                        {` · ${room.roomCount} room${room.roomCount === 1 ? '' : 's'} · up to ${room.maxGuests} guest${room.maxGuests === 1 ? '' : 's'} · ₹${room.pricePerGuest.toLocaleString('en-IN')} per guest`}
+                        {` · ${room.roomCount} room${room.roomCount === 1 ? '' : 's'} · up to ${room.maxGuests} guest${room.maxGuests === 1 ? '' : 's'} · ₹${room.pricePerGuest.toLocaleString('en-IN')} room-only per room / night`}
                       </small>
                     </div>
                     <button type="button" className="btn btn-light" onClick={() => openRoom(room)} disabled={saving}><Pencil size={14} aria-hidden="true" />Edit</button>
@@ -1585,7 +1585,7 @@ export function PropertyInfoPage({ property, onPropertyChange }) {
                   {activeRoomCategory.id === 'mealRateInventory' && (
                     <div className="pi-grid pi-room-grid">
                       <ResponsiveSelectField label="Meal option" value={roomsInfo.mealOption} onChange={setRoom('mealOption')} options={MEAL_OPTIONS} error={roomErrors.mealOption} />
-                      <TextField label="Base price per guest" type="number" min="1" step="1" value={roomsInfo.pricePerGuest} onChange={setRoom('pricePerGuest')} placeholder="e.g. 3500" error={roomErrors.pricePerGuest} />
+                      <TextField label="Room-only price per room (₹ / night)" type="number" min="1" step="1" value={roomsInfo.pricePerGuest} onChange={setRoom('pricePerGuest')} placeholder="e.g. 3500" error={roomErrors.pricePerGuest} />
                     </div>
                   )}
 
@@ -1902,11 +1902,11 @@ export function PropertyInfoPage({ property, onPropertyChange }) {
                   {activePolicyCategory.id === 'mealRackPrices' && (
                     <div className="pi-policy-stack">
                       <div className="pi-grid pi-policy-grid pi-policy-price-grid">
-                        <TextField label="Breakfast (₹)" type="number" min="0" step="0.01" inputMode="decimal" value={policiesInfo.breakfastPrice} onChange={setPolicy('breakfastPrice')} error={policyErrors.breakfastPrice} />
-                        <TextField label="Lunch (₹)" type="number" min="0" step="0.01" inputMode="decimal" value={policiesInfo.lunchPrice} onChange={setPolicy('lunchPrice')} error={policyErrors.lunchPrice} />
-                        <TextField label="Dinner (₹)" type="number" min="0" step="0.01" inputMode="decimal" value={policiesInfo.dinnerPrice} onChange={setPolicy('dinnerPrice')} error={policyErrors.dinnerPrice} />
+                        <TextField label="Breakfast (₹ per room / night)" type="number" min="0" step="0.01" inputMode="decimal" value={policiesInfo.breakfastPrice} onChange={setPolicy('breakfastPrice')} error={policyErrors.breakfastPrice} />
+                        <TextField label="Lunch (₹ per room / night)" type="number" min="0" step="0.01" inputMode="decimal" value={policiesInfo.lunchPrice} onChange={setPolicy('lunchPrice')} error={policyErrors.lunchPrice} />
+                        <TextField label="Dinner (₹ per room / night)" type="number" min="0" step="0.01" inputMode="decimal" value={policiesInfo.dinnerPrice} onChange={setPolicy('dinnerPrice')} error={policyErrors.dinnerPrice} />
                       </div>
-                      <p className="pi-hint"><Info size={16} aria-hidden="true" />Enter the rack price per person before taxes. These prices are for reference, not per-room rates.</p>
+                      <p className="pi-hint"><Info size={16} aria-hidden="true" />Enter one price per room per night, before taxes, for everyone staying in the room. Guests see this single price; it is never multiplied by the number of guests.</p>
                     </div>
                   )}
 

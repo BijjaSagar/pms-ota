@@ -7,6 +7,7 @@
 // also 409. "Pay now" bookings stay "pending_payment" until a real payment gateway confirms them.
 import { partnerApi, travellerApi } from '../context/AuthProvider.jsx';
 import { API_BASE } from './client.js';
+import { displayName } from '../utils/displayName.js';
 
 // ---------- traveller ----------
 
@@ -14,6 +15,7 @@ import { API_BASE } from './client.js';
 export const hotelSnapshot = (hotel) => ({
   id: hotel.id,
   slug: hotel.slug,
+  ...(hotel.hotelCode ? { hotelCode: String(hotel.hotelCode) } : {}),
   name: hotel.name,
   propertyType: hotel.propertyType,
   stars: hotel.stars,
@@ -60,6 +62,8 @@ export async function saveBooking(local, { idempotencyKey } = {}) {
 /** A booking from the API as the screens use it (search.guests is derived, not stored). */
 export const fromApi = (booking) => ({
   ...booking,
+  hotel: booking.hotel ? { ...booking.hotel, name: displayName(booking.hotel.name) } : booking.hotel,
+  room: booking.room ? { ...booking.room, name: displayName(booking.room.name) } : booking.room,
   search: { ...booking.search, guests: (booking.search?.adults ?? 0) + (booking.search?.kids ?? 0) },
 });
 
@@ -87,6 +91,8 @@ function toBookingBody({
   lateCheckOut,
   addBreakfast,
   tripSecure,
+  extraBedsAdults,
+  extraBedsChildren,
   redeemRewards,
   termsAccepted,
   couponCode,
@@ -112,6 +118,8 @@ function toBookingBody({
     lateCheckOut: Boolean(lateCheckOut),
     ...(addBreakfast ? { addBreakfast: true } : {}),
     ...(tripSecure ? { tripSecure: true } : {}),
+    ...(extraBedsAdults > 0 ? { extraBedsAdults } : {}),
+    ...(extraBedsChildren > 0 ? { extraBedsChildren } : {}),
     ...(redeemRewards > 0 ? { redeemRewards: Math.round(redeemRewards) } : {}),
     ...(termsAccepted !== undefined ? { termsAccepted: Boolean(termsAccepted) } : {}),
     ...(couponCode ? { couponCode } : {}),
@@ -120,8 +128,9 @@ function toBookingBody({
 }
 
 export const listMyBookings = async () => (await travellerApi.get('/me/bookings')).map(fromApi);
-export const cancelMyBooking = (reference) =>
-  travellerApi.post(`/me/bookings/${encodeURIComponent(reference)}/cancel`);
+/** Resolves to the cancelled booking (status "cancelled", refund amount). */
+export const cancelMyBooking = async (reference) =>
+  fromApi(await travellerApi.post(`/me/bookings/${encodeURIComponent(reference)}/cancel`));
 
 // ---------- partner ----------
 

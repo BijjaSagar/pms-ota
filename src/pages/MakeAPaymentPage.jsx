@@ -23,14 +23,19 @@ function BookingResult({ booking }) {
   const { hotel, room, search, price, reference } = booking;
   // Only the server's payment status says a booking is paid (a "pay now" booking stays pending until the
   // gateway confirms it).
-  const pending = booking.paymentStatus !== 'paid';
+  const cancelled = booking.status === 'cancelled';
+  const pending = !cancelled && booking.paymentStatus !== 'paid';
+  const [payTone, payLabel] = cancelled ? ['neutral', 'Cancelled'] : pending ? ['accent', 'Payment pending'] : ['success', 'Paid'];
+  const [dueLabel, dueAmount] = cancelled
+    ? ['Refund', booking.refundAmount ?? 0]
+    : [pending ? 'Amount due' : 'Amount paid', price.total];
   return (
     <section className="card found" role="status" aria-live="polite">
       <div className="found-photo"><img src={hotel.images[0]} alt={`${hotel.name} in ${hotel.location.city}`} /></div>
       <div className="found-body">
         <div className="row-gap-8 wrap center">
           <Badge tone="success"><CheckCircle2 size={12} aria-hidden="true" />Booking found</Badge>
-          <Badge tone={pending ? 'accent' : 'success'}>{pending ? 'Payment pending' : 'Paid'}</Badge>
+          <Badge tone={payTone}>{payLabel}</Badge>
         </div>
         <div>
           <h2 className="h3">{hotel.name}</h2>
@@ -45,7 +50,7 @@ function BookingResult({ booking }) {
           <span className="fact-pill">{room.name}</span>
         </div>
         <div className="found-due">
-          <div><small>{pending ? 'Amount due' : 'Amount paid'}</small><b>{formatCurrency(price.total)}</b></div>
+          <div><small>{dueLabel}</small><b>{formatCurrency(dueAmount)}</b></div>
           <Link to={`/confirmation/${reference}`} className="btn btn-light btn-sm">View booking details<ArrowRight size={14} aria-hidden="true" /></Link>
         </div>
       </div>

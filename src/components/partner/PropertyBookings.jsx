@@ -413,6 +413,18 @@ function VoucherDrawer({ booking, property, onClose }) {
                       <div><dt>Room type</dt><dd>{room.type}</dd></div>
                       <div><dt>Adults</dt><dd>{room.adults}</dd></div>
                       <div><dt>Children</dt><dd>{room.kids}</dd></div>
+                      {(voucher.extraBeds?.adults || voucher.extraBeds?.children) ? (
+                        <div>
+                          <dt>Extra beds</dt>
+                          <dd>
+                            {[
+                              voucher.extraBeds.adults ? `${voucher.extraBeds.adults} adult` : '',
+                              voucher.extraBeds.children ? `${voucher.extraBeds.children} child` : '',
+                            ].filter(Boolean).join(' + ')}
+                            {voucher.extraBeds.amount > 0 ? ` · ${inr(voucher.extraBeds.amount)}` : ''}
+                          </dd>
+                        </div>
+                      ) : null}
                       <div><dt>Meal plan</dt><dd>{room.mealPlan}</dd></div>
                       <div><dt>Inclusions</dt><dd>{voucher.inclusions.join(', ')}</dd></div>
                       <div><dt>Cancellation policy</dt><dd>{voucher.cancellationPolicy}</dd></div>
@@ -458,7 +470,7 @@ function VoucherDrawer({ booking, property, onClose }) {
               <h4>Final calculation</h4>
               <dl className="bk-voucher-calc">
                 <div><dt>Room charges</dt><dd>{inr(voucher.roomCharges)}</dd></div>
-                <div><dt>Extra adult / child charges</dt><dd>{inr(voucher.extraAdultChildCharges)}</dd></div>
+                <div><dt>Extras (extra beds, breakfast, add-ons)</dt><dd>{inr(voucher.extraAdultChildCharges)}</dd></div>
                 <div><dt>Property taxes</dt><dd>{inr(voucher.propertyTaxes)}</dd></div>
                 {showService ? <div><dt>Service charges</dt><dd>{inr(voucher.serviceCharges)}</dd></div> : null}
                 <div className="is-group"><dt>{labels.gross}</dt><dd>{inr(voucher.propertyGrossCharges)}</dd></div>

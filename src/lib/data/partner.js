@@ -188,7 +188,7 @@ export function validateRoomsInfo(info = {}) {
   if (!isWhole(info.maxGuests, MAX_PER_ROOM)) errors.maxGuests = 'Enter the maximum number of guests (1 to 100).';
   if (!isWhole(info.bathroomCount, MAX_PER_ROOM)) errors.bathroomCount = 'Enter the number of bathrooms (1 to 100).';
   if (!isOption(MEAL_OPTIONS, info.mealOption)) errors.mealOption = 'Choose a meal option.';
-  if (!isDecimal(info.pricePerGuest, 1, MAX_PRICE)) errors.pricePerGuest = 'Enter a valid price, from ₹1 to ₹1 crore.';
+  if (!isDecimal(info.pricePerGuest, 1, MAX_PRICE)) errors.pricePerGuest = 'Enter a valid room-only price per room, from ₹1 to ₹1 crore.';
 
   const answers = info.amenities ?? {};
   const missing = ROOM_AMENITY_ITEMS
@@ -227,7 +227,7 @@ export const POLICY_CATEGORIES = [
   { id: 'infantPolicy', label: 'Infant policy', fields: ['includeInfant', 'infantFoodProvided', 'infantFoodItems'] },
   { id: 'extraBedInclusion', label: 'Extra bed inclusion', fields: ['extraBedIncluded'] },
   { id: 'extraBedPolicy', label: 'Extra bed policy', fields: ['extraBedForAdults', 'adultExtraBedType', 'extraBedForKids'] },
-  { id: 'mealRackPrices', label: 'Meal rack prices', fields: ['breakfastPrice', 'lunchPrice', 'dinnerPrice'] },
+  { id: 'mealRackPrices', label: 'Meal prices (per room)', fields: ['breakfastPrice', 'lunchPrice', 'dinnerPrice'] },
 ];
 
 export const POLICY_CONDITIONAL_FIELDS = {
@@ -358,7 +358,7 @@ export function validatePoliciesInfo(info = {}) {
   }
 
   const requirePrice = (field, label) => {
-    if (!isDecimal(info[field], 1, MAX_PRICE)) errors[field] = `Enter a valid ${label} rack price, from ₹1 to ₹1 crore.`;
+    if (!isDecimal(info[field], 1, MAX_PRICE)) errors[field] = `Enter a valid ${label} price per room per night, from ₹1 to ₹1 crore.`;
   };
   requirePrice('breakfastPrice', 'breakfast');
   requirePrice('lunchPrice', 'lunch');

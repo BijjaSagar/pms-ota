@@ -183,6 +183,7 @@ export function buildVoucher(booking, property) {
     guestCount: adultCount + childCount,
     rooms,
     inclusions: booking.inclusions ?? [],
+    extraBeds: booking.extraBeds ?? { adults: 0, children: 0, amount: 0 },
     cancellationPolicy: booking.cancellationPolicy ?? 'Cancellation policy unavailable.',
     paymentMode: booking.payment.mode,
     paymentLast4: booking.payment.last4,
