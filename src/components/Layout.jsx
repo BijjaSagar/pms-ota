@@ -87,14 +87,16 @@ function useDismiss(open, setOpen, ref) {
 
 function mobileRouteMeta(pathname) {
   if (pathname.startsWith('/hotels/hotel-review')) return { title: 'Review Booking', backTo: -1 };
+  // The hotel list (/hotels/hotel-listing) is a main tab, not a hotel's page.
+  if (pathname.startsWith('/hotels/hotel-listing')) return { title: 'Hotels', backTo: null };
   if (pathname.startsWith('/hotels/') && pathname.endsWith('/photos')) return { title: 'Photo Gallery', backTo: pathname.replace(/\/photos$/, '') };
   if (pathname.startsWith('/hotels/')) return { title: 'Stay Details', backTo: '/hotels' };
   if (pathname.startsWith('/checkout')) return { title: 'Review Booking', backTo: -1 };
   if (pathname.startsWith('/payment')) return { title: 'Secure Payment', backTo: '/checkout' };
   if (pathname.startsWith('/confirmation')) return { title: 'Booking Confirmed', backTo: '/trips' };
   if (pathname.startsWith('/make-a-payment')) return { title: 'Make a Payment', backTo: -1 };
-  if (pathname === '/hotels') return { title: 'Explore Stays', backTo: null };
-  if (pathname === '/wishlist') return { title: 'Saved Stays', backTo: null };
+  if (pathname === '/hotels') return { title: 'Hotels', backTo: null };
+  if (pathname === '/wishlist') return { title: 'Wishlist', backTo: null };
   if (pathname === '/trips') return { title: 'My Trips', backTo: null };
   if (pathname === '/profile') return { title: 'Profile', backTo: null };
   return { title: null, backTo: null };

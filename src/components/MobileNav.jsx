@@ -19,8 +19,8 @@ export default function MobileNav() {
 
   const items = [
     { to: '/', label: 'Home', Icon: House, end: true },
-    { to: '/hotels', label: 'Explore', Icon: BedDouble },
-    { to: '/wishlist', label: 'Saved', Icon: HeartIcon, badge: wishlistCount },
+    { to: '/hotels', label: 'Hotels', Icon: BedDouble },
+    { to: '/wishlist', label: 'Wishlist', Icon: HeartIcon, badge: wishlistCount },
     { to: '/trips', label: 'Trips', Icon: CalendarIcon },
     { to: '/profile', label: 'Profile', Icon: UserRound },
   ];
