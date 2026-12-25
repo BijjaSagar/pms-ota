@@ -21,7 +21,7 @@ import {
 import {
   IMAGE_ACCEPT, IMAGE_MAX_BYTES, IMAGE_TYPES, VIDEO_ACCEPT, videoFileProblem, amenitiesFromApi, basicFromApi, deleteMedia,
   deleteRoom, formErrors, locationFromApi, photosFromApi, policiesFromApi, requestContactOtp, roomFromApi, sameEmail,
-  sameMobile, saveAmenities, saveBasic, saveLocation, savePolicies, saveRoom, setCover, setImageTag as saveImageTag,
+  sameMobile, getAmenities, saveAmenities, saveAmenityAnswers, saveBasic, saveLocation, savePolicies, saveRoom, setCover, setImageTag as saveImageTag,
   uploadImage, uploadVideo, usePrivateUrl, verifyContactOtp,
 } from '../../lib/api/properties.js';
 import { isValidEmail } from '../../lib/utils/validation.js';
@@ -388,6 +388,32 @@ export function PropertyInfoPage({ property, onPropertyChange }) {
   const [amenityUnlockedIndex, setAmenityUnlockedIndex] = useState(initialAmenityCategory.unlockedIndex);
   const [amenitiesErrors, setAmenitiesErrors] = useState({});
   const [amenitiesComplete, setAmenitiesComplete] = useState(saved('amenities'));
+  // Groups saved with "Save & next" before the step was finished: load those answers, so setup carries on from
+  // the first unanswered group instead of starting again. (A finished step already comes with the property.)
+  const amenityTouchedRef = useRef(false);
+  useEffect(() => {
+    if (property.completedSections.includes('amenities')) return undefined;
+    let alive = true;
+    getAmenities(propertyId)
+      .then((data) => {
+        // The partner already started answering on this visit: keep what is on screen.
+        if (!alive || !mountedRef.current || amenityTouchedRef.current) return;
+        const answers = new Map((data?.answers ?? []).map((answer) => [answer.code, answer.available ? 'yes' : 'no']));
+        if (!answers.size) return;
+        const restored = Object.fromEntries(AMENITY_CATEGORIES.map(({ id, items }) => [
+          id,
+          Object.fromEntries(items.filter((item) => answers.has(item.id)).map((item) => [item.id, answers.get(item.id)])),
+        ]));
+        setAmenitiesInfo(restored);
+        const start = getInitialAmenityCategoryState(restored);
+        setActiveCategoryId(start.activeCategoryId);
+        setAmenityUnlockedIndex(start.unlockedIndex);
+      })
+      .catch(() => { /* nothing saved yet, or offline: the partner just answers again */ });
+    return () => { alive = false; };
+    // Once per property: later answers live in this page's state.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [propertyId]);
 
   const activeCategoryIndex = AMENITY_CATEGORIES.findIndex((category) => category.id === activeCategoryId);
   const activeCategory = AMENITY_CATEGORIES[activeCategoryIndex] ?? AMENITY_CATEGORIES[0];
@@ -564,6 +590,7 @@ export function PropertyInfoPage({ property, onPropertyChange }) {
   const toggleLocationConsent = (event) => setLocationValue('addressConfirmed', event.target.checked);
 
   const setAmenityValue = (categoryId, itemId, value) => {
+    amenityTouchedRef.current = true;
     // Some amenities (e.g. WiFi) are listed in several categories: one answer counts for all of them.
     const shared = AMENITY_CATEGORIES.filter(({ items }) => items.some((item) => item.id === itemId)).map(({ id }) => id);
     setAmenitiesInfo((current) => ({
@@ -622,14 +649,34 @@ export function PropertyInfoPage({ property, onPropertyChange }) {
     revealError(formRef.current, { focus: focusSelector, keepInView: '.pi-amenity-tabs' });
   };
 
-  const goToNextCategory = () => {
-    if (isLastCategory) return;
+  // "Save & next": this group's answers are stored at once (Yes and No), so closing the browser loses nothing.
+  const goToNextCategory = async () => {
+    if (isLastCategory || savingRef.current) return;
     const missing = validateAmenitiesInfo(amenitiesInfo)[activeCategory.id];
     if (missing?.length) {
       setAmenitiesErrors((current) => ({ ...current, [activeCategory.id]: missing }));
       revealFirstError('.pi-amenity-row.has-error input', `[data-amenity-tab="${activeCategory.id}"]`);
       return;
     }
+    savingRef.current = true;
+    setSaving(true);
+    setNotice(null);
+    try {
+      await saveAmenityAnswers(propertyId, activeCategory.items.map((item) => ({
+        code: item.id,
+        available: amenitiesInfo[activeCategory.id]?.[item.id] === 'yes',
+      })));
+    } catch (error) {
+      if (mountedRef.current) {
+        setNotice({ kind: 'error', text: toUserMessage(error, { fallback: 'Could not save these answers. Please try again.' }) });
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+      return;
+    } finally {
+      savingRef.current = false;
+      if (mountedRef.current) setSaving(false);
+    }
+    if (!mountedRef.current) return;
     const nextIndex = activeCategoryIndex + 1;
     const nextCategory = AMENITY_CATEGORIES[nextIndex];
     setAmenitiesErrors((current) => {
@@ -1485,7 +1532,7 @@ export function PropertyInfoPage({ property, onPropertyChange }) {
                 {isLastCategory ? (
                   <button key="save" type="submit" className="btn btn-primary" disabled={saving || photoBusy}>{saving ? 'Saving…' : <>Save amenities<CheckCircle2 size={16} aria-hidden="true" /></>}</button>
                 ) : (
-                  <button key="next" type="button" className="btn btn-primary" onClick={goToNextCategory}>Next<ArrowRight size={16} aria-hidden="true" /></button>
+                  <button key="next" type="button" className="btn btn-primary" onClick={goToNextCategory} disabled={saving}>{saving ? 'Saving…' : <>Save &amp; next<ArrowRight size={16} aria-hidden="true" /></>}</button>
                 )}
               </div>
             </form>
