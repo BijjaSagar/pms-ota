@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { hotelDetailsUrl, hotelListingUrl } from '../lib/utils/hotelUrls.js';
-import { Header, Footer, Photo, Chip } from '../components/Layout.jsx';
+import { Header, Footer, Photo } from '../components/Layout.jsx';
 import HeroSlider from '../components/HeroSlider.jsx';
 import {
   PinIcon, CalendarIcon, UsersIcon, SearchIcon, PriceIcon,
@@ -16,7 +16,7 @@ import { DestinationCombobox } from '../components/hotels/DestinationCombobox.js
 import { searchHotels } from '../lib/api/catalogue.js';
 import { getHotelReviews } from '../lib/api/reviews.js';
 import { useSectionViewTracking } from '../hooks/useSectionViewTracking.js';
-import { intents, collectionsFrom, featuredFrom, formatINR, topReviewsFrom } from '../data.js';
+import { collectionsFrom, featuredFrom, formatINR, topReviewsFrom } from '../data.js';
 import { useCatalogue } from '../lib/context/useCatalogue.js';
 import { fetchCheckoutCoupons } from '../lib/api/checkoutReview.js';
 import { useBooking } from '../lib/context/useBooking.js';
@@ -24,6 +24,7 @@ import { useWishlist } from '../lib/context/useWishlist.js';
 import { addDays, parseISODate, toISODate, todayISO } from '../lib/utils/date.js';
 import { trackEvent, trackSearch } from '../lib/analytics/monitoringTracker.js';
 import { photoProps } from '../lib/utils/photoSrc.js';
+import { DealsSection, DestinationSpotlight, PartnerMemberSection, StayTypesSection, TripIdeasSection } from '../components/home/HomeExtras.jsx';
 import '../styles/home-extra.css';
 
 const TABS = ['Hotels', 'Villas & homes', 'Long stays'];
@@ -32,17 +33,17 @@ const HOME_SEARCH_SIZE = 40;
 
 /**
  * The home page's stays: one popular search (cards), plus the written reviews of up to three
- * well-reviewed stays for "Guest stories". -> { cards, total, ready, reviewed: [{ name, slug, reviews }] }
+ * well-reviewed stays for "Guest stories". -> { cards, total, facets, ready, reviewed: [{ name, slug, reviews }] }
  */
 function useHomeStays(store) {
-  const [state, setState] = useState({ cards: [], total: 0, ready: false, reviewed: [] });
+  const [state, setState] = useState({ cards: [], total: 0, facets: null, ready: false, reviewed: [] });
   useEffect(() => {
     const controller = new AbortController();
     const { signal } = controller;
     searchHotels({ sort: 'popularity', limit: HOME_SEARCH_SIZE }, { signal })
       .then(async (data) => {
         store.rememberCards(data.items);
-        setState((s) => ({ ...s, cards: data.items, total: data.total ?? data.items.length, ready: true }));
+        setState((s) => ({ ...s, cards: data.items, total: data.total ?? data.items.length, facets: data.facets ?? null, ready: true }));
         const withReviews = [...data.items].filter((h) => h.reviewCount > 0)
           .sort((a, b) => b.rating - a.rating || b.reviewCount - a.reviewCount).slice(0, 3);
         const found = await Promise.all(withReviews.map((h) => getHotelReviews(h.slug, { signal })
@@ -106,7 +107,7 @@ export default function Home() {
   const { isSaved, toggleWishlist } = useWishlist();
   // Everything below comes from one popular search (approved partner properties), not the whole catalogue.
   const { store } = useCatalogue();
-  const { cards, total: cardsTotal, ready: catalogueReady, reviewed } = useHomeStays(store);
+  const { cards, total: cardsTotal, facets, ready: catalogueReady, reviewed } = useHomeStays(store);
   const featured = useMemo(() => featuredFrom(cards).slice(0, FEATURED_COUNT), [cards]);
   const collections = useMemo(() => collectionsFrom(cards, { partial: cardsTotal > cards.length }), [cards, cardsTotal]);
   const testimonials = useMemo(() => topReviewsFrom(reviewed), [reviewed]);
@@ -120,20 +121,22 @@ export default function Home() {
   const [childAges, setChildAges] = useState(() => Array.from({ length: search.kids || 0 }, () => 5));
   const [guestOpen, setGuestOpen] = useState(false);
   const guestRef = useRef(null);
-  const [picked, setPicked] = useState({});
   const [copied, setCopied] = useState('');
   const [story, setStory] = useState(0);
   const [faq, setFaq] = useState(0);
   const rail = useRail();
+  // The cards arrive after the first paint: measure again so the arrows know whether they can move.
+  const railUpdate = rail.update;
+  useEffect(() => { railUpdate(); }, [featured, railUpdate]);
   const destFocusLogged = useRef(false);
 
   // Which home sections the visitor actually saw (once each per page view).
   useSectionViewTracking(null, { moduleName: 'HOME', deps: [testimonials.length > 0] });
 
-  // One section per screen: enable scroll snapping only while the home page is shown.
+  // Home layout (styles/home-extra.css): wider page, sections sized to their content, no scroll snapping.
   useEffect(() => {
-    document.documentElement.classList.add('snap-home');
-    return () => document.documentElement.classList.remove('snap-home');
+    document.documentElement.classList.add('home-flow');
+    return () => document.documentElement.classList.remove('home-flow');
   }, []);
 
   // Close the guests popover on outside click / Escape (same as the hotels SearchBar).
@@ -271,14 +274,6 @@ export default function Home() {
             </button>
           </div>
 
-          <div className="intent-row">
-            <span className="intent-label">I'm looking for</span>
-            {intents.map((label, i) => (
-              <Chip key={label} active={!!picked[i]}
-                data-track-action="SELECT_INTEREST_CHIP" data-track-module="HOME" data-track-label={`${label}: ${picked[i] ? 'deselected' : 'selected'}`}
-                onClick={() => setPicked({ ...picked, [i]: !picked[i] })}>{label}</Chip>
-            ))}
-          </div>
         </form>
       </HeroSlider>
 
@@ -352,7 +347,9 @@ export default function Home() {
           <SectionHead title="Destinations" sub="Places with stays on TriponX right now."
             action={<Link to="/hotels" className="link-strong" data-track-action="VIEW_ALL_STAYS" data-track-module="HOME" data-track-label="See all stays">See all stays →</Link>} />
           {catalogueReady && collections.length === 0 ? <p className="section-sub">New destinations are on their way.</p> : null}
-          <div className="rail rail-collections">
+          {/* One place: a normal card plus its stays beside it (not one photo stretched across the page).
+              2-3 places share the row; more scroll sideways. */}
+          <div className={`rail rail-collections ${collections.length === 1 ? 'hx-dest-solo' : ''} ${collections.length > 1 && collections.length < 4 ? 'rail-fit' : ''}`} style={{ '--n': collections.length || 1 }}>
             {collections.map((c) => (
               <Link key={c.title} to={c.to} className="collection-card has-img" data-track-action="OPEN_DESTINATION" data-track-module="HOME" data-track-label={c.title}>
                 {c.image ? <img className="collection-img" alt="" {...photoProps(c.image, { sizes: '(max-width: 720px) 70vw, 300px' })} /> : null}
@@ -363,15 +360,21 @@ export default function Home() {
                 </span>
               </Link>
             ))}
+            {collections.length === 1
+              ? <DestinationSpotlight city={collections[0].title} to={collections[0].to}
+                  stays={cards.filter((h) => h.location?.city === collections[0].title)} total={cardsTotal} />
+              : null}
           </div>
         </div>
       </section>
+
+      <StayTypesSection facets={facets} cards={cards} ready={catalogueReady} />
 
       {/* Screen 4: featured stays (scrollable rail with working prev/next) */}
       <section className="screen" data-section="stays" data-section-name="Stays on TriponX">
         <div className="container">
           <SectionHead title="Stays on TriponX" sub="Prices from, per night; taxes are shown before you pay."
-            action={
+            action={(rail.canPrev || rail.canNext) &&
               <div className="row-gap-8">
                 <button type="button" className="icon-btn" aria-label="Previous stays" data-track-action="STAYS_RAIL_SCROLL" data-track-module="HOME" data-track-label="Previous stays" disabled={!rail.canPrev} onClick={() => rail.scroll(-1)}><ChevronLeft size={16} width={2} /></button>
                 <button type="button" className="icon-btn" aria-label="Next stays" data-track-action="STAYS_RAIL_SCROLL" data-track-module="HOME" data-track-label="Next stays" disabled={!rail.canNext} onClick={() => rail.scroll(1)}><ChevronRight size={16} width={2} /></button>
@@ -379,7 +382,7 @@ export default function Home() {
             } />
           {!catalogueReady && featured.length === 0 ? <p className="section-sub" role="status">Loading stays…</p> : null}
           {catalogueReady && featured.length === 0 ? <p className="section-sub">No stays are listed yet. Check back soon.</p> : null}
-          <div className="rail rail-stays" ref={rail.ref}>
+          <div className={`rail rail-stays ${featured.length > 0 && featured.length < 4 ? 'rail-fit' : ''}`} style={{ '--n': featured.length || 1 }} ref={rail.ref}>
             {featured.map((s) => {
               const hotelId = s.hotelId;
               const saved = hotelId ? isSaved(hotelId) : false;
@@ -413,6 +416,9 @@ export default function Home() {
           </div>
         </div>
       </section>
+
+      <DealsSection cards={cards} ready={catalogueReady} />
+      <TripIdeasSection facets={facets} cards={cards} partial={cardsTotal > cards.length} ready={catalogueReady} />
 
       {/* Why TriponX — statement, stats bar, numbered reasons */}
       <section className="screen" id="why-triponx" data-section="why-triponx" data-section-name="Why TriponX">
@@ -477,6 +483,8 @@ export default function Home() {
         );
       })()}
 
+      <PartnerMemberSection />
+
       {/* Help & Support — question list + answer panel (inline answers on phones) */}
       <section className="screen" id="help-support" data-section="faq" data-section-name="Questions, answered">
         <div className="container">
@@ -540,7 +548,7 @@ function useRail() {
     const el = ref.current;
     if (el) el.scrollBy({ left: dir * el.clientWidth * 0.9, behavior: 'smooth' });
   };
-  return { ref, scroll, ...edges };
+  return { ref, scroll, update, ...edges };
 }
 
 function PromiseCard({ tone, icon, title, text }) {

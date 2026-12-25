@@ -6,7 +6,6 @@ export const formatINR = (n) => '₹' + Math.round(n).toLocaleString('en-IN');
 export const placeOf = (hotel) => [hotel.location?.city, hotel.location?.country].filter(Boolean).join(', ');
 
 // ---------- Home ----------
-export const intents = ['Honeymoon', 'Family', 'Wellness', 'Private pool', 'Sea view', 'Culture'];
 
 /** Ratings need a few verified reviews before a "Top rated" badge means anything. */
 const TOP_RATED_MIN_REVIEWS = 3;
