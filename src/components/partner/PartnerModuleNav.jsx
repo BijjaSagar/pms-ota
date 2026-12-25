@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { NavLink, useLocation, useParams, useSearchParams } from 'react-router-dom';
-import { ChevronDown } from 'lucide-react';
+import { ChevronDown, X } from 'lucide-react';
 import { MORE_MODULES, PARTNER_MODULES, PROPERTY_LIST_MODULES } from './partnerModules.js';
 import {
   PARTNER_PATHS, currentPropertyId, moduleSoonPath,
@@ -118,13 +118,16 @@ export function PartnerModuleNav() {
     const onKeyDown = (event) => {
       if (event.key === 'Escape') close();
     };
+    const onScroll = () => {
+      if (window.innerWidth > 1024) close();
+    };
     document.addEventListener('pointerdown', onPointerDown);
     document.addEventListener('keydown', onKeyDown);
-    window.addEventListener('scroll', close, { passive: true });
+    window.addEventListener('scroll', onScroll, { passive: true });
     return () => {
       document.removeEventListener('pointerdown', onPointerDown);
       document.removeEventListener('keydown', onKeyDown);
-      window.removeEventListener('scroll', close);
+      window.removeEventListener('scroll', onScroll);
     };
   }, [openFlyout]);
 
@@ -173,9 +176,18 @@ export function PartnerModuleNav() {
         })}
       </div>
       {openFlyout && flyoutConfigs[openFlyout] && typeof document !== 'undefined' && createPortal(
-        <div className="pmn-flyout" id={flyoutConfigs[openFlyout].id} role="menu"
-          aria-label={flyoutConfigs[openFlyout].label} ref={flyoutRef} style={flyoutStyle}>
-          {flyoutConfigs[openFlyout].sections.map((item) => (
+        <>
+          <div className="pmn-flyout-backdrop" aria-hidden="true" onClick={() => setOpenFlyout(null)} />
+          <div className="pmn-flyout" id={flyoutConfigs[openFlyout].id} role="menu"
+            aria-label={flyoutConfigs[openFlyout].label} ref={flyoutRef} style={flyoutStyle}>
+            <div className="pmn-flyout-sheet-handle" aria-hidden="true" />
+            <div className="pmn-flyout-sheet-head">
+              <strong>{flyoutConfigs[openFlyout].label}</strong>
+              <button type="button" className="icon-btn" aria-label="Close menu" onClick={() => setOpenFlyout(null)}>
+                <X size={16} aria-hidden="true" />
+              </button>
+            </div>
+            {flyoutConfigs[openFlyout].sections.map((item) => (
             <NavLink key={item.id} role="menuitem" to={flyoutConfigs[openFlyout].to(item)}
               data-track-action="PARTNER_NAV_CLICK" data-track-module="PARTNER_HUB" data-track-label={item.label}
               className={`pmn-flyout-item ${flyoutConfigs[openFlyout].itemActive(item) ? 'is-active' : ''}`}
@@ -186,7 +198,8 @@ export function PartnerModuleNav() {
                 : null}
             </NavLink>
           ))}
-        </div>,
+          </div>
+        </>,
         document.body,
       )}
     </nav>

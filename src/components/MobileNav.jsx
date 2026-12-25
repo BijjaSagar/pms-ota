@@ -11,6 +11,7 @@ export default function MobileNav() {
 
   const hideOnFocusedFlow =
     pathname.startsWith('/checkout') ||
+    pathname.startsWith('/hotels/hotel-review') ||
     pathname.startsWith('/payment') ||
     (pathname.startsWith('/hotels/') && pathname.endsWith('/photos'));
 
@@ -25,7 +26,6 @@ export default function MobileNav() {
   ];
 
   return (
-<<<<<<< HEAD
     <nav aria-label="App navigation" className="mobile-nav">
       {items.map(({ to, label, Icon, end, badge }) => (
         <NavLink
@@ -34,6 +34,9 @@ export default function MobileNav() {
           end={end}
           aria-label={badge > 0 ? `${label} (${badge})` : label}
           title={label}
+          data-track-action="NAV_CLICK"
+          data-track-module="NAVIGATION"
+          data-track-label={label}
           className={({ isActive }) => `mobile-nav-tab ${isActive ? 'is-active' : ''}`}
         >
           <span className="mobile-nav-icon-wrap" aria-hidden="true">
@@ -43,13 +46,6 @@ export default function MobileNav() {
             )}
           </span>
           <span className="mobile-nav-label">{label}</span>
-=======
-    <nav aria-label="App" className="mobile-nav">
-      {items.map(({ to, label, Icon, end }) => (
-        <NavLink key={label} to={to} end={end} data-track-action="NAV_CLICK" data-track-module="NAVIGATION" data-track-label={label} className={({ isActive }) => (isActive ? 'is-active' : '')}>
-          <Icon size={22} />
-          {label}
->>>>>>> origin/main
         </NavLink>
       ))}
     </nav>
