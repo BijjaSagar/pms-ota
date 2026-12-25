@@ -839,10 +839,12 @@
 .pi-amenity-row.has-error { border-color: #B3412F; background: #FBEDEA; }
 .pi-amenity-row > .field-error { display: block; margin-top: 6px; }
 .pi-amenity-name { font-size: 12px; font-weight: 700; line-height: 1.35; color: var(--ink-2); overflow-wrap: anywhere; }
-.pi-amenity-segments { align-self: start; margin-top: 8px; padding: 3px; }
+/* Yes / No split the pill in two equal halves (the pill fills the card, so the buttons must too: no empty
+   half on the right). Used by property Amenities and room Amenities. */
+.pi-amenity-segments { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; align-self: start; margin-top: 8px; padding: 3px; }
 .pi-amenity-segments .pi-segment {
-  display: inline-flex; align-items: center; justify-content: center; min-height: 40px;
-  padding: 6px 14px; font-size: 12px;
+  display: inline-flex; align-items: center; justify-content: center; min-width: 0; min-height: 40px;
+  padding: 6px 10px; font-size: 12px; text-align: center;
 }
 .pi-room-grid .form-field input[type='number'] { font-variant-numeric: tabular-nums; }
 .pi-room-amenity-list + .field-error { display: block; margin-top: 8px; }
