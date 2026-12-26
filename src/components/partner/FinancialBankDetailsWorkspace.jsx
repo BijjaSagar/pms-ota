@@ -32,8 +32,11 @@ import {
   verifyFinanceBank,
 } from '../../lib/api/properties.js';
 import {
+  BANK_ACCOUNT_TYPES,
   DOCUMENT_TYPES,
   FIELD_LABELS,
+  OPTIONAL_DOCUMENTS,
+  requiredDocumentsOf,
   dirtyPhases,
   FINANCIAL_PHASES,
   MSME_CATEGORY_OPTIONS,
@@ -92,13 +95,13 @@ function YesNo({ value, onChange }) {
   );
 }
 
-function DocumentRow({ label, hint, document, busy, onPick, onOpen, onRemove }) {
+function DocumentRow({ label, hint, required, document, busy, onPick, onOpen, onRemove }) {
   const inputRef = useRef(null);
   const [confirming, setConfirming] = useState(false);
   return (
     <div className="fbd-document-row">
       <span className="fbd-document-icon"><FileText size={17} aria-hidden="true" /></span>
-      <div className="fbd-document-meta"><strong>{label}</strong><small>{busy ? 'Working…' : document ? document.name : hint}</small></div>
+      <div className="fbd-document-meta"><strong>{label}{required ? <em className="fbd-doc-required"> Required</em> : <em className="fbd-doc-optional"> Optional</em>}</strong><small>{busy ? 'Working…' : document ? document.name : hint}</small></div>
       <input
         ref={inputRef}
         type="file"
@@ -511,15 +514,17 @@ export default function FinancialBankDetailsWorkspace({ property, onPropertyChan
   };
 
   // Shows the GST certificate as soon as GST is answered Yes, even before the tax phase is saved.
-  const documentTypes = [...new Set([...(view?.requiredDocuments ?? ['OWNERSHIP', 'CANCELLED_CHEQUE']), ...(form.hasGst === 'yes' ? ['GST_CERTIFICATE'] : [])])];
+  const requiredTypes = [...new Set([...requiredDocumentsOf(view), ...(form.hasGst === 'yes' ? ['GST_CERTIFICATE'] : [])])];
+  const documentTypes = [...requiredTypes, ...OPTIONAL_DOCUMENTS.filter((type) => !requiredTypes.includes(type))];
+  const isRequiredDocument = (type) => requiredTypes.includes(type);
   const documents = view?.documents ?? [];
 
   const phaseBadge = (item) => {
     if (!view) return '…';
     if (dirty.includes(item.id)) return 'Unsaved';
     if (item.id === 'documents') {
-      const uploaded = documentTypes.filter((type) => documents.some((doc) => doc.type === type)).length;
-      return `${uploaded}/${documentTypes.length}`;
+      const uploaded = requiredTypes.filter((type) => documents.some((doc) => doc.type === type)).length;
+      return `${uploaded}/${requiredTypes.length}`;
     }
     if (item.id === 'review') return view?.confirmed ? 'Done' : '1 left';
     return completion[item.id] ? `${completion[item.id]} left` : 'Done';
@@ -594,7 +599,17 @@ export default function FinancialBankDetailsWorkspace({ property, onPropertyChan
                   <Field label={FIELD_LABELS.bankName} error={errors.bankName}><input value={form.bankName} onChange={(event) => setField('bankName', event.target.value)} maxLength={100} autoComplete="off" /></Field>
                   <Field label={FIELD_LABELS.accountNumber} error={errors.accountNumber} hint={legal.accountLast4 ? `Saved account ends with ${legal.accountLast4}. Leave blank to keep it.` : ''}><input inputMode="numeric" value={form.accountNumber} onChange={(event) => setField('accountNumber', digitsOnly(event.target.value, 18))} maxLength={18} autoComplete="off" placeholder={legal.accountLast4 ? `•••• ${legal.accountLast4}` : ''} /></Field>
                   <Field label={FIELD_LABELS.confirmAccount} error={errors.confirmAccount}><input inputMode="numeric" value={form.confirmAccount} onChange={(event) => setField('confirmAccount', digitsOnly(event.target.value, 18))} maxLength={18} autoComplete="off" disabled={!form.accountNumber} onPaste={(event) => event.preventDefault()} /></Field>
-                  <Field label={FIELD_LABELS.ifsc} error={errors.ifsc} full><input value={form.ifsc} onChange={(event) => setField('ifsc', upperAlnum(event.target.value, 11))} maxLength={11} autoComplete="off" placeholder="HDFC0001234" /></Field>
+                  <Field label={FIELD_LABELS.ifsc} error={errors.ifsc}><input value={form.ifsc} onChange={(event) => setField('ifsc', upperAlnum(event.target.value, 11))} maxLength={11} autoComplete="off" placeholder="HDFC0001234" /></Field>
+                  <Field label={`${FIELD_LABELS.branch} (optional)`} error={errors.branch}><input value={form.branch} onChange={(event) => setField('branch', event.target.value)} maxLength={100} autoComplete="off" placeholder="e.g. Bandra West" /></Field>
+                  <Field label={FIELD_LABELS.accountType} error={errors.accountType} full>
+                    <div className="fbd-yesno" role="radiogroup" aria-label={FIELD_LABELS.accountType}>
+                      {BANK_ACCOUNT_TYPES.map((option) => (
+                        <button type="button" key={option.code} role="radio" aria-checked={form.accountType === option.code} className={form.accountType === option.code ? 'is-selected' : ''} onClick={() => setField('accountType', option.code)}>
+                          {form.accountType === option.code ? <Check size={12} aria-hidden="true" /> : null}{option.label}
+                        </button>
+                      ))}
+                    </div>
+                  </Field>
                 </div>
                 {codeStep ? (
                   <BankChangeCode
@@ -674,6 +689,7 @@ export default function FinancialBankDetailsWorkspace({ property, onPropertyChan
                       key={type}
                       label={meta.label}
                       hint={meta.hint}
+                      required={isRequiredDocument(type)}
                       document={doc}
                       busy={busyDocument === type}
                       onPick={(file) => pickDocument(type, file)}
@@ -694,6 +710,8 @@ export default function FinancialBankDetailsWorkspace({ property, onPropertyChan
                     <div><dt>Bank</dt><dd>{form.bankName || '—'}</dd></div>
                     <div><dt>Account</dt><dd>{maskSensitive(form.accountNumber, legal.accountLast4, 'Saved account')}</dd></div>
                     <div><dt>IFSC</dt><dd>{form.ifsc || '—'}</dd></div>
+                    <div><dt>Account type</dt><dd>{labelOf(BANK_ACCOUNT_TYPES, form.accountType) || '—'}</dd></div>
+                    <div><dt>Branch</dt><dd>{form.branch || '—'}</dd></div>
                     <div><dt>Bank check</dt><dd>{VERIFICATION_LABELS[verification]}</dd></div>
                   </dl>
                 </div>
@@ -719,7 +737,7 @@ export default function FinancialBankDetailsWorkspace({ property, onPropertyChan
                   <button type="button" onClick={() => goToPhase(3)}><span>04</span><strong>Documents</strong><ChevronRight size={15} aria-hidden="true" /></button>
                   <dl>
                     {documentTypes.map((type) => (
-                      <div key={type}><dt>{DOCUMENT_TYPES[type]?.label ?? type}</dt><dd>{documents.some((doc) => doc.type === type) ? 'Uploaded' : 'Missing'}</dd></div>
+                      <div key={type}><dt>{DOCUMENT_TYPES[type]?.label ?? type}</dt><dd>{documents.some((doc) => doc.type === type) ? 'Uploaded' : isRequiredDocument(type) ? 'Missing (required)' : 'Not uploaded (optional)'}</dd></div>
                     ))}
                   </dl>
                 </div>
@@ -778,6 +796,17 @@ export default function FinancialBankDetailsWorkspace({ property, onPropertyChan
               <div><dt>PAN</dt><dd>{maskedValue(legal.panLast4, 'Saved PAN')}</dd></div>
               <div><dt>GSTIN</dt><dd>{maskedValue(legal.gstinLast4, 'Saved GSTIN')}</dd></div>
               <div><dt>IFSC</dt><dd>{legal.ifsc || 'Not provided'}</dd></div>
+              <div><dt>Account type</dt><dd>{labelOf(BANK_ACCOUNT_TYPES, legal.accountType) || 'Not provided'}</dd></div>
+              <div><dt>Branch</dt><dd>{legal.branch || 'Not provided'}</dd></div>
+            </dl>
+          </div>
+
+          <div className="fbd-ledger-section">
+            <span>Documents</span>
+            <dl className="fbd-ledger-values">
+              {documentTypes.map((type) => (
+                <div key={type}><dt>{DOCUMENT_TYPES[type]?.label ?? type}</dt><dd>{documents.some((doc) => doc.type === type) ? 'Uploaded' : isRequiredDocument(type) ? 'Missing' : 'Optional'}</dd></div>
+              ))}
             </dl>
           </div>
 

@@ -38,7 +38,7 @@ export const PAYMENT_STATUSES = [
   'Refunded',
 ];
 export const PAYMENT_METHODS = ['All', 'Online', 'Pay at Hotel'];
-export const BRANDS = ['All', 'TriponX', 'MakeMyTrip', 'Goibibo', 'Booking.com'];
+export const BRANDS = ['All', 'TriponX', 'Booking.com'];
 
 const INR_EXACT = new Intl.NumberFormat('en-IN', {
   style: 'currency',

@@ -1,0 +1,90 @@
+/* "Add a property" wizard: optional / extra blocks (WizardExtras.jsx, PropertyInfoPage.jsx). Same tokens as partner.css. */
+.pwx-collapse { margin-top: 18px; border: 1px solid var(--line); border-radius: 16px; background: #fff; overflow: hidden; }
+.pwx-collapse-head {
+  display: flex; align-items: center; gap: 10px; width: 100%; padding: 14px 16px; border: 0; background: transparent;
+  text-align: left; cursor: pointer; color: var(--ink-2);
+}
+.pwx-collapse-head:hover { background: var(--bg); }
+.pwx-collapse-head:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.pwx-collapse-text { display: grid; gap: 3px; flex: 1; min-width: 0; }
+.pwx-collapse-text strong { font-size: 14px; }
+.pwx-collapse-text small { font-size: 12px; color: var(--muted); line-height: 1.4; }
+.pwx-chevron { flex: 0 0 auto; transition: transform .2s; }
+.pwx-collapse.is-open .pwx-chevron { transform: rotate(180deg); }
+.pwx-collapse-body { padding: 4px 16px 16px; border-top: 1px solid var(--line); }
+.pwx-badge { flex: 0 0 auto; padding: 3px 9px; border-radius: 999px; background: var(--sage); color: var(--accent-dark); font-size: 11px; font-weight: 800; }
+
+.pwx-panel { display: grid; gap: 12px; padding-top: 12px; }
+.pwx-subform { display: grid; gap: 12px; padding: 14px; border: 1px dashed var(--line); border-radius: 14px; background: var(--bg); }
+.pwx-subform-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.pwx-add { justify-self: start; }
+.pwx-ok { margin: 0; font-size: 12px; font-weight: 700; color: var(--accent-dark); }
+
+.pwx-rows { display: grid; gap: 10px; min-width: 0; }
+.pwx-rows-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; }
+.pwx-row { display: grid; gap: 10px; align-items: end; min-width: 0; }
+.pwx-bed-row { grid-template-columns: minmax(0, 1fr) 96px auto; }
+.pwx-place-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) 120px auto; }
+.pwx-row-remove { position: static; align-self: end; margin-bottom: 6px; }
+.pwx-plan { display: grid; gap: 8px; }
+
+.pwx-inline-check { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 700; color: var(--ink-2); cursor: pointer; }
+.pwx-inline-check input { width: 16px; height: 16px; accent-color: var(--accent); }
+.pwx-amenity-extra { grid-column: 1 / -1; display: grid; gap: 8px; padding-top: 4px; }
+
+.pwx-counter {
+  display: flex; align-items: center; gap: 8px; margin: 0 0 14px; padding: 10px 14px; border-radius: 12px;
+  font-size: 13px; font-weight: 700; background: var(--sage); color: var(--accent-dark);
+}
+.pwx-counter.is-short { background: #FBEDEA; color: #8F2F21; }
+.pwx-photo-order { display: flex; gap: 6px; }
+.pwx-photo-order .btn { padding: 6px 10px; min-height: 0; }
+
+.pwx-missing { margin: 12px 0 0; padding: 12px 14px; border-radius: 12px; background: #FFF6E5; color: #7A4B00; font-size: 13px; line-height: 1.5; }
+.pwx-missing ul { margin: 6px 0 0; padding-left: 18px; }
+.pwx-status { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 800; background: var(--bg); color: var(--ink-2); }
+.pwx-status.is-ok { background: var(--sage); color: var(--accent-dark); }
+.pwx-status.is-bad { background: #FBEDEA; color: #8F2F21; }
+.pwx-verify { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 14px; }
+.pwx-doc-tag { font-size: 11px; font-weight: 800; color: var(--muted); }
+.pwx-doc-tag.is-required { color: #8F2F21; }
+
+@media (max-width: 640px) {
+  .pwx-place-row { grid-template-columns: minmax(0, 1fr) 96px auto; }
+  .pwx-place-row > :nth-child(2) { grid-column: 1 / -1; grid-row: 2; }
+  .pwx-subform-actions .btn { flex: 1 1 auto; }
+}
+@media (max-width: 380px) {
+  .pwx-bed-row { grid-template-columns: minmax(0, 1fr) 72px auto; }
+  .pwx-collapse-head, .pwx-collapse-body { padding-left: 12px; padding-right: 12px; }
+}
+
+/* Step 7 document rows: full names (they wrap), buttons grouped; on phones the buttons get their own row. */
+.pwx-doc-row .pi-video-meta strong { white-space: normal; overflow: visible; text-overflow: clip; line-height: 1.35; }
+.pwx-doc-row .pi-video-meta small { overflow-wrap: anywhere; }
+.pwx-doc-actions { display: flex; align-items: center; gap: 8px; flex: none; }
+.pwx-doc-actions .btn-light { border: 1px solid var(--line); background: #fff; }
+.pwx-doc-actions .btn-light:hover:not(:disabled) { border-color: var(--accent); color: var(--accent-dark); }
+@media (max-width: 520px) {
+  .pwx-doc-row { flex-wrap: wrap; }
+  .pwx-doc-row .pi-video-meta { flex: 1 1 0; }
+  .pwx-doc-actions { flex: 1 1 100%; padding-left: 46px; }
+  .pwx-doc-actions .btn { flex: 1 1 0; justify-content: center; min-height: 40px; }
+}
+
+/* Phones: place type and name get a full row each; distance + remove share the last row. */
+@media (max-width: 520px) {
+  .pwx-place-row { grid-template-columns: minmax(0, 1fr) auto; }
+  .pwx-place-row > :nth-child(1), .pwx-place-row > :nth-child(2) { grid-column: 1 / -1; grid-row: auto; }
+  .pwx-place-row > :nth-child(3) { grid-column: 1; }
+  .pwx-place-row > :nth-child(4) { grid-column: 2; align-self: end; }
+}
+
+/* Phones: base / maximum adults and children side by side (shorter form, easy to compare). */
+@media (max-width: 640px) {
+  /* !important: the app-wide phone rule makes every .pi-grid one column with !important. */
+  .pi-grid.pwx-occupancy-grid { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; align-items: start; }
+  .pi-grid.pwx-occupancy-grid > .span-all,
+  .pi-grid.pwx-occupancy-grid > fieldset,
+  .pi-grid.pwx-occupancy-grid > :nth-child(7) { grid-column: 1 / -1; }
+}

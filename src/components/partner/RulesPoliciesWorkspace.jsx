@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Baby, Ban, BellRing, CheckCircle2, ClipboardList, UserRoundPen } from 'lucide-react';
+import { Baby, Ban, BellRing, CheckCircle2, ClipboardList, House, UserRoundPen } from 'lucide-react';
 import {
   createCancellationPolicy, createNotice, deleteCancellationPolicy, deleteNotice, getRules, loadMasters,
+  housePoliciesBody, housePoliciesErrors, housePoliciesToForm, saveHousePolicies,
   saveChildAge, saveGracePeriod, savePostBooking, savePropertyRules, setCancellationPolicyActive,
   setDefaultCancellationPolicy, setNoticeActive, updateCancellationPolicy, updateNotice,
 } from '../../lib/api/properties.js';
-import { CHANNEL_PREVIEW, FAQ_CONTENT, RULES_TABS } from '../../lib/data/rulesPolicies.js';
+import { FAQ_CONTENT, GUEST_PREVIEW, RULES_TABS } from '../../lib/data/rulesPolicies.js';
+import RulesHousePoliciesTab from './RulesHousePoliciesTab.jsx';
 import RulesCancellationPoliciesTab from './RulesCancellationPoliciesTab.jsx';
 import RulesPropertyRulesTab, { checkRulesForm, formToBody, rulesToForm } from './RulesPropertyRulesTab.jsx';
 import RulesNoticesTab from './RulesNoticesTab.jsx';
@@ -14,13 +16,12 @@ import { showFromTop } from '../../lib/utils/showFromTop.js';
 import RulesPostBookingTab from './RulesPostBookingTab.jsx';
 import RulesFaqPanel from './RulesFaqPanel.jsx';
 import '../../styles/partner-rules-policies.css';
-import { PageHeadAside } from './PageHeadAside.jsx';
 import { toUserMessage } from '../../lib/api/userMessage.js';
 
 // Rules & Policies, saved on the server. Every save answers with the whole
 // Rules view, which replaces what is shown.
 
-const TAB_ICONS = { cancellation: Ban, 'property-rules': ClipboardList, notices: BellRing, 'child-age': Baby, 'post-booking': UserRoundPen };
+const TAB_ICONS = { cancellation: Ban, 'property-rules': ClipboardList, 'house-policies': House, notices: BellRing, 'child-age': Baby, 'post-booking': UserRoundPen };
 
 /** Server field errors -> { field: 'This must be …' }. */
 const fieldErrors = (problem) => Object.fromEntries(Object.entries(problem?.fieldErrors ?? {})
@@ -32,12 +33,13 @@ export default function RulesPoliciesWorkspace({ property }) {
   const [loadError, setLoadError] = useState('');
   const [activeTab, setActiveTab] = useState('cancellation');
   const [faqHidden, setFaqHidden] = useState(false);
-  const [previewChannel, setPreviewChannel] = useState('MMT');
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState(null);
   const [rulesForm, setRulesForm] = useState(null);
   const [rulesErrors, setRulesErrors] = useState({});
   const [childAge, setChildAge] = useState(null);
+  const [houseForm, setHouseForm] = useState(() => housePoliciesToForm(null));
+  const [houseErrors, setHouseErrors] = useState({});
   const [nameChange, setNameChange] = useState('');
   const bannerRef = useRef(null);
 
@@ -46,6 +48,7 @@ export default function RulesPoliciesWorkspace({ property }) {
     setData(next);
     setRulesForm(rulesToForm(next.propertyRules));
     setChildAge(next.childAge);
+    setHouseForm(housePoliciesToForm(next.housePolicies));
     setNameChange(next.postBooking.allowGuestNameChange ? 'yes' : 'no');
   }, []);
 
@@ -112,7 +115,8 @@ export default function RulesPoliciesWorkspace({ property }) {
   const rulesDirty = JSON.stringify(rulesForm) !== JSON.stringify(rulesToForm(data.propertyRules));
   const childDirty = JSON.stringify(childAge) !== JSON.stringify(data.childAge);
   const nameDirty = nameChange !== (data.postBooking.allowGuestNameChange ? 'yes' : 'no');
-  const dirtyTabs = { 'property-rules': rulesDirty, 'child-age': childDirty, 'post-booking': nameDirty };
+  const houseDirty = JSON.stringify(houseForm) !== JSON.stringify(housePoliciesToForm(data.housePolicies));
+  const dirtyTabs = { 'property-rules': rulesDirty, 'house-policies': houseDirty, 'child-age': childDirty, 'post-booking': nameDirty };
 
   const saveRules = async () => {
     const problems = checkRulesForm(rulesForm);
@@ -129,18 +133,25 @@ export default function RulesPoliciesWorkspace({ property }) {
     }
   };
 
+  const saveHouse = async () => {
+    const problems = housePoliciesErrors(houseForm);
+    setHouseErrors(problems);
+    if (Object.keys(problems).length) {
+      show({ type: 'error', message: `Answer the ${Object.keys(problems).length} highlighted question${Object.keys(problems).length === 1 ? '' : 's'} before saving.` });
+      requestAnimationFrame(() => document.getElementById(`house-${Object.keys(problems)[0]}`)?.scrollIntoView({ block: 'center', behavior: 'smooth' }));
+      return;
+    }
+    const result = await run(() => saveHousePolicies(propertyId, housePoliciesBody(houseForm)), 'House policies saved.');
+    if (result.fields) {
+      setHouseErrors(result.fields);
+      show({ type: 'error', message: 'Fix the highlighted answers.' });
+    }
+  };
+
   const activeTabMeta = RULES_TABS.find((tab) => tab.id === activeTab) ?? RULES_TABS[0];
 
   return (
     <div className="rpw-workspace">
-      <PageHeadAside>
-        <div className="rpw-channel-switch" role="group" aria-label="Channel preview">
-          {Object.keys(CHANNEL_PREVIEW).map((channel) => (
-            <button type="button" key={channel} className={previewChannel === channel ? 'is-active' : ''} onClick={() => setPreviewChannel(channel)}>{channel === 'GO' ? 'Goibibo' : 'MakeMyTrip'}</button>
-          ))}
-        </div>
-      </PageHeadAside>
-
       <div ref={bannerRef}>
         {status ? <div className={`rpw-status-banner is-${status.type}`} role={status.type === 'error' ? 'alert' : 'status'}>{status.message}</div> : null}
       </div>
@@ -185,6 +196,28 @@ export default function RulesPoliciesWorkspace({ property }) {
             />
           ) : null}
 
+          {activeTab === 'house-policies' ? (
+            <RulesHousePoliciesTab
+              form={houseForm}
+              errors={houseErrors}
+              dirty={houseDirty}
+              saving={busy}
+              onChange={(field, value) => {
+                setHouseForm((current) => {
+                  const next = { ...current, [field]: value };
+                  // A "No" clears its amount, as the server does.
+                  if (field === 'earlyCheckInAllowed' && value === 'no') next.earlyCheckInFee = '';
+                  if (field === 'lateCheckOutAllowed' && value === 'no') next.lateCheckOutFee = '';
+                  if (field === 'securityDepositRequired' && value === 'no') next.securityDepositAmount = '';
+                  return next;
+                });
+                setHouseErrors((current) => { if (!current[field]) return current; const next = { ...current }; delete next[field]; return next; });
+              }}
+              onDiscard={() => { setHouseForm(housePoliciesToForm(data.housePolicies)); setHouseErrors({}); setStatus(null); }}
+              onSave={saveHouse}
+            />
+          ) : null}
+
           {activeTab === 'notices' ? <RulesNoticesTab data={data} busy={busy} onRun={run} /> : null}
 
           {activeTab === 'child-age' ? (
@@ -216,8 +249,8 @@ export default function RulesPoliciesWorkspace({ property }) {
           faqs={FAQ_CONTENT[activeTab] ?? []}
           hidden={faqHidden}
           onToggle={() => setFaqHidden((current) => !current)}
-          previewChannel={previewChannel === 'GO' ? 'Goibibo' : 'MakeMyTrip'}
-          previewText={CHANNEL_PREVIEW[previewChannel]}
+          previewChannel={GUEST_PREVIEW.channel}
+          previewText={GUEST_PREVIEW.text}
         />
       </div>
 

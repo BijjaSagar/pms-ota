@@ -77,3 +77,22 @@ export const EMPTY_BASIC_EXTRAS = {
   vehicleTypes: [],
   directions: '',
 };
+
+/** How to Reach > Nearby places: what kind of place it is (API codes). */
+export const NEARBY_PLACE_KINDS = [
+  ['AIRPORT', 'Airport'],
+  ['RAILWAY_STATION', 'Railway station'],
+  ['BUS_STAND', 'Bus stand'],
+  ['METRO', 'Metro station'],
+  ['ATTRACTION', 'Attraction'],
+  ['HOSPITAL', 'Hospital'],
+  ['MARKET', 'Market'],
+  ['OTHER', 'Other'],
+];
+export const NEARBY_PLACES_MAX = 15;
+
+/** Property address (PUT .../location), as the form holds it. */
+export const EMPTY_ADDRESS = {
+  apartmentName: '', streetAddress: '', landmark: '', area: '', pincode: '', city: '', state: '', country: 'India',
+  latitude: '', longitude: '',
+};

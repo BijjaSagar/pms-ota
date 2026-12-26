@@ -4,6 +4,7 @@ import { RATEPLAN_PRESETS, defaultRateplansFor } from './roomsRateplans.js';
 export const RULES_TABS = [
   { id: 'cancellation', label: 'Cancellation Policies', shortLabel: 'Cancellation', description: 'Refund rules, timelines and rate-plan mapping.' },
   { id: 'property-rules', label: 'Property Rules', shortLabel: 'Property Rules', description: 'Guest eligibility, identity, pets and stay rules.' },
+  { id: 'house-policies', label: 'House Policies', shortLabel: 'House Policies', description: 'Early check-in, late check-out, check-in age, deposit and payment at the hotel.' },
   { id: 'notices', label: 'Notices', shortLabel: 'Notices', description: 'Customer announcements and stay-date notices.' },
   { id: 'child-age', label: 'Child Age Policy', shortLabel: 'Child Age', description: 'Free, paid and adult age bands for children.' },
   { id: 'post-booking', label: 'Post Booking Policies', shortLabel: 'Post Booking', description: 'Changes guests can make after booking.' },
@@ -89,16 +90,19 @@ export const FAQ_CONTENT = {
     { question: 'Can the ranges overlap?', answer: 'No. The free-stay age must be lower than the paid-stay age, and adult age is calculated automatically.' },
     { question: 'How do I disable this policy?', answer: 'Turn off Children are allowed and save. The ages are kept for when you turn it back on.' },
   ],
+  'house-policies': [
+    { question: 'What does a ₹0 fee mean?', answer: 'Early check-in or late check-out is free, subject to availability on the day.' },
+    { question: 'Who sees the security deposit?', answer: 'Guests see the amount before they book. Collect and refund it at the property.' },
+    { question: 'Why choose payment methods?', answer: 'Guests who pay at the hotel (extras, deposit, pay-at-hotel bookings) know what you accept.' },
+  ],
   'post-booking': [
     { question: 'What does a guest name change allow?', answer: 'It lets the guest update the name on a confirmed booking without creating a new reservation.' },
     { question: 'Can I turn this off later?', answer: 'Yes. Choose No and save. Future bookings will follow the updated setting.' },
   ],
 };
 
-export const CHANNEL_PREVIEW = {
-  MMT: 'Guests see a concise policy summary on MakeMyTrip with refund windows and stay rules.',
-  GO: 'Guests see a concise policy summary on Goibibo with refund windows and stay rules.',
-};
+/** The guest-side preview under the FAQ (TriponX only). */
+export const GUEST_PREVIEW = { channel: 'TriponX', text: 'Guests see a concise policy summary on TriponX with refund windows and stay rules.' };
 
 const isoDate = (offset) => {
   const date = new Date();

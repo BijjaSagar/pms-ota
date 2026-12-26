@@ -2,7 +2,7 @@ import { ResponsiveSelectField } from './ResponsiveSelectField.jsx';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Link, useNavigate } from 'react-router-dom';
-import { ArrowRight, BedDouble, Building2, CheckCircle2, ChevronDown, ClipboardList, Image as ImageIcon, Info, LocateFixed, Lock, MapPin, Pencil, Plus, Sparkles, Star, Trash2, Video, X } from 'lucide-react';
+import { ArrowDown, ArrowRight, ArrowUp, BedDouble, Building2, CheckCircle2, ClipboardList, Image as ImageIcon, Info, LocateFixed, Lock, MapPin, Navigation, Pencil, Plus, Sparkles, Star, Trash2, Video } from 'lucide-react';
 import { TextField } from '../Layout.jsx';
 import { PortalModal } from '../profile/PortalModal.jsx';
 import { OtpInput, emptyOtp } from '../auth/OtpInput.jsx';
@@ -11,19 +11,32 @@ import { PrivateImage } from './PrivateImage.jsx';
 import { PropertyLegalForm } from './PropertyLegalForm.jsx';
 import { useAuth } from '../../lib/context/useAuth.js';
 import {
-  AMENITY_CATEGORIES, BED_TYPE_OPTIONS, CANCELLATION_OPTIONS, EMPTY_ROOMS_INFO, TEXT_MAX, EXTRA_BED_TYPE_OPTIONS,
+  AMENITY_CATEGORIES, CANCELLATION_OPTIONS, EMPTY_ROOMS_INFO, TEXT_MAX, EXTRA_BED_TYPE_OPTIONS,
   IDENTITY_PROOF_OPTIONS, MEAL_OPTIONS, PHOTO_TAG_OPTIONS, POLICY_CATEGORIES, POLICY_CONDITIONAL_FIELDS,
   POLICY_TIME_OPTIONS, POLICY_YES_NO_OPTIONS, PROPERTY_INFO_SECTIONS, PROPERTY_RATINGS, ROOM_AMENITY_ITEMS,
   ROOM_CATEGORIES, ROOM_SIZE_UNITS, ROOM_TYPE_OPTIONS, ROOM_VIEW_OPTIONS, validateAmenitiesInfo, validateBasicInfo,
   validateLocationInfo, validatePhotosInfo, validatePoliciesInfo, validateRoomsInfo, PROPERTY_NAME_MAX,
   mobileError, sanitizeMobile,
+  DIRECTIONS_MAX, EMPTY_REACH_INFO, EXTRA_BED_INCLUSION_OPTIONS, HOTEL_CHAIN_OTHER, MASTER_LISTS,
+  MAX_CUSTOMER_CARE_NUMBERS, MIN_CHECK_IN_AGE_OPTIONS, MIN_PROPERTY_PHOTOS, PAYMENT_METHOD_OPTIONS, PET_AREAS,
+  PET_CHARGE_FREQUENCIES, PHOTO_CAPTION_MAX, POLICY_OPTIONAL_FIELDS, ROOM_DESCRIPTION_MAX, countPropertyPhotos,
+  splitList, validateReachInfo, wordCount,
 } from '../../lib/data/partner.js';
+import { CURRENCY_OPTIONS, HOTEL_CHAIN_OPTIONS, SAMPLE_DIRECTIONS, TIMEZONE_OPTIONS, VEHICLE_TYPE_OPTIONS } from '../../lib/data/basicInformation.js';
 import {
-  IMAGE_ACCEPT, IMAGE_MAX_BYTES, IMAGE_TYPES, VIDEO_ACCEPT, videoFileProblem, amenitiesFromApi, basicFromApi, deleteMedia,
-  deleteRoom, formErrors, locationFromApi, photosFromApi, policiesFromApi, requestContactOtp, roomFromApi, sameEmail,
-  sameMobile, getAmenities, saveAmenities, saveAmenityAnswers, saveBasic, saveLocation, savePolicies, saveRoom, setCover, setImageTag as saveImageTag,
+  IMAGE_ACCEPT, IMAGE_MAX_BYTES, IMAGE_TYPES, VIDEO_ACCEPT, videoFileProblem, amenitiesFromApi, deleteMedia,
+  deleteRoom, formErrors, locationFromApi, photosFromApi, requestContactOtp, sameEmail,
+  sameMobile, getAmenities, saveAmenities, saveAmenityAnswers, setCover, setImageTag as saveImageTag,
   uploadImage, uploadVideo, usePrivateUrl, verifyContactOtp,
 } from '../../lib/api/properties.js';
+import {
+  getInclusions, getInformation, getRules, reachFromApi, saveGalleryOrder,
+  saveMediaDetails, saveWizardBasic, saveWizardLocation, saveWizardPolicies, saveWizardReach,
+  saveWizardRoom, wizardBasicFromApi, wizardPoliciesFromApi, wizardRoomFromApi,
+} from '../../lib/api/propertyWizardExtras.js';
+import {
+  BedRows, ChipChecks, Collapsible, NearbyPlacesEditor, NoticesPanel, RestaurantsPanel, RoomRatePlansPanel,
+} from './WizardExtras.jsx';
 import { isValidEmail } from '../../lib/utils/validation.js';
 import { OTP_LENGTH, todayOtp } from '../../lib/utils/otp.js';
 import { LocationMap } from './LocationMap.jsx';
@@ -45,7 +58,23 @@ const FIELD_LABELS = {
   checkOutTime: 'Check-out time', cancellationPolicy: 'Cancellation policy', identityProofs: 'Identity proof',
   infantFoodItems: 'Food items', adultExtraBedType: 'Extra bed type', breakfastPrice: 'Breakfast price',
   lunchPrice: 'Lunch price', dinnerPrice: 'Dinner price', coverImage: 'Cover image',
+  // Added 26 Dec 2026.
+  displayName: 'Display name', description: 'Description', hotelChain: 'Hotel chain', floorCount: 'Number of floors',
+  restaurantCount: 'Number of restaurants', currency: 'Currency', timezone: 'Time zone', contactPersonName: 'Contact person',
+  contactPersonDesignation: 'Designation', whatsappMobile: 'WhatsApp number', customerCareNumbers: 'Customer care number',
+  phones: 'Phone', emails: 'Email', websites: 'Website', streetAddress: 'Street address', landmark: 'Landmark',
+  vehicleAccess: 'Vehicle access', vehicleTypeMode: 'Vehicle types', vehicleTypes: 'Vehicle types', directions: 'Directions',
+  nearbyPlaces: 'Nearby places', beds: 'Beds', alternateBeds: 'Alternate beds', baseAdults: 'Base adults', maxAdults: 'Maximum adults',
+  baseChildren: 'Base children', maxChildren: 'Maximum children', maxOccupancy: 'Maximum occupancy', maxExtraBeds: 'Extra beds',
+  extraAdultRate: 'Extra adult charge', childRate: 'Paid child charge', minNights: 'Minimum nights', smokingAllowed: 'Smoking',
+  kidExtraBedType: 'Extra bed type for kids', adultMattressCharge: 'Adult extra bed charge', childMattressCharge: 'Child extra bed charge',
+  sameCityIdsAllowed: 'Local IDs', petTypes: 'Pet types', petChargeAmount: 'Pet charge', petChargeFrequency: 'Pet charge frequency',
+  maxPets: 'Maximum pets', infantFoodOptions: 'Infant food', extraBedInclusion: 'Extra bed inclusion', freeMaxAge: 'Free-stay age',
+  paidMaxAge: 'Paid child age', graceHours: 'Grace period hours', graceMinLeadDays: 'Days before check-in',
+  earlyCheckInFee: 'Early check-in fee', lateCheckOutFee: 'Late check-out fee', minCheckInAge: 'Minimum check-in age',
+  securityDepositAmount: 'Security deposit', paymentMethodsAtHotel: 'Payment methods', photoCount: 'Photos',
 };
+const SECTION_ERROR_TEXT = 'Fix the highlighted fields, then save again.';
 
 // The "place" a pin belongs to. Building name and locality are left out on purpose (see pinFixedForRef).
 const placeKey = (info) => ['pincode', 'city', 'state', 'country']
@@ -357,7 +386,7 @@ export function PropertyInfoPage({ property, onPropertyChange }) {
   const coverInputRef = useRef(null);
   const galleryInputRef = useRef(null);
   const videoInputRef = useRef(null);
-  const [info, setInfo] = useState(() => basicFromApi(property.basic, user));
+  const [info, setInfo] = useState(() => wizardBasicFromApi(property.basic, user));
   const [errors, setErrors] = useState({});
   const [notice, setNotice] = useState(null);
   const [basicComplete, setBasicComplete] = useState(saved('basic'));
@@ -376,6 +405,42 @@ export function PropertyInfoPage({ property, onPropertyChange }) {
   });
   const [pinAddress, setPinAddress] = useState(''); // full address of the pin, shown under the map
   const [locationErrors, setLocationErrors] = useState({});
+  // How to reach + nearby places (Location step), saved with PUT .../information/reach.
+  const [reachInfo, setReachInfo] = useState(() => ({ ...EMPTY_REACH_INFO }));
+  const [reachErrors, setReachErrors] = useState({});
+  const reachTouchedRef = useRef(false);
+  // Amenities: Free / Paid + details of the "Yes" ones, and the restaurants.
+  const [restaurants, setRestaurants] = useState([]);
+  // Rules view (GET .../information/rules): child age, grace period, pets, house policies, notices. null until loaded.
+  const [rulesView, setRulesView] = useState(null);
+  const [inclusionsView, setInclusionsView] = useState(null);
+  const policiesTouchedRef = useRef(false);
+
+  // Values the property detail does not carry: loaded once. A failure only leaves those fields empty.
+  useEffect(() => {
+    let alive = true;
+    const ok = () => alive && mountedRef.current;
+    getInformation(propertyId)
+      .then((data) => { if (ok() && !reachTouchedRef.current && data?.reach) setReachInfo(reachFromApi(data.reach)); })
+      .catch(() => {});
+    getAmenities(propertyId)
+      .then((data) => {
+        if (!ok()) return;
+        setRestaurants(data?.restaurants ?? []);
+      })
+      .catch(() => {});
+    getRules(propertyId)
+      .then((data) => {
+        if (!ok()) return;
+        setRulesView(data);
+        if (!policiesTouchedRef.current) setPoliciesInfo(wizardPoliciesFromApi(property.policies, data));
+      })
+      .catch(() => {});
+    getInclusions(propertyId).then((data) => { if (ok()) setInclusionsView(data); }).catch(() => {});
+    return () => { alive = false; };
+    // Once per property: later changes live in this page's state.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [propertyId]);
   const [locationComplete, setLocationComplete] = useState(saved('location'));
   const [mapError, setMapError] = useState('');
   const [locating, setLocating] = useState(false);
@@ -428,10 +493,12 @@ export function PropertyInfoPage({ property, onPropertyChange }) {
   const [activeRoomCategoryId, setActiveRoomCategoryId] = useState(ROOM_CATEGORIES[0].id);
   const [roomUnlockedIndex, setRoomUnlockedIndex] = useState(0);
   const [roomErrors, setRoomErrors] = useState({});
-  const roomsComplete = rooms.length > 0;
+  // Rooms saved before the smoking question existed still need that answer.
+  const roomsMissingSmoking = rooms.filter((room) => typeof room.smokingAllowed !== 'boolean');
+  const roomsComplete = rooms.length > 0 && roomsMissingSmoking.length === 0;
 
   const openRoom = (room) => {
-    const next = room ? roomFromApi(room) : { ...EMPTY_ROOMS_INFO, amenities: {} };
+    const next = room ? wizardRoomFromApi(room) : { ...EMPTY_ROOMS_INFO, beds: [{ bedType: '', count: '1' }], alternateBeds: [], amenities: {} };
     const start = room ? { activeCategoryId: ROOM_CATEGORIES[0].id, unlockedIndex: ROOM_LAST_INPUT_INDEX } : getInitialRoomCategoryState(next);
     setRoomsInfo(next);
     setActiveRoomCategoryId(start.activeCategoryId);
@@ -445,20 +512,18 @@ export function PropertyInfoPage({ property, onPropertyChange }) {
   const activeRoomCategoryIndex = ROOM_CATEGORIES.findIndex((category) => category.id === activeRoomCategoryId);
   const activeRoomCategory = ROOM_CATEGORIES[activeRoomCategoryIndex] ?? ROOM_CATEGORIES[0];
   const isRoomSaveStep = activeRoomCategoryIndex >= ROOM_LAST_INPUT_INDEX;
-  const countRoomFieldsDone = (category) => category.fields.filter((field) => {
-    if (field === 'amenities') {
-      return ROOM_AMENITY_ITEMS.every((item) => ['yes', 'no'].includes(roomsInfo.amenities?.[item.id]));
-    }
-    return String(roomsInfo[field] ?? '').trim().length > 0;
-  }).length;
+  // A detail counts as done when it passes its check (optional ones left empty count too).
+  const roomCheck = useMemo(() => validateRoomsInfo(roomsInfo), [roomsInfo]);
+  const countRoomFieldsDone = (category) => category.fields.filter((field) => !roomCheck[field]).length;
   const photosInfo = useMemo(() => photosFromApi(property.photos), [property.photos]);
   const [photoErrors, setPhotoErrors] = useState({});
-  const photosComplete = saved('photos'); // photos are saved as they are added
+  // Photos are saved as they are added; the step also needs MIN_PROPERTY_PHOTOS in total.
+  const photosComplete = saved('photos') && countPropertyPhotos(photosInfo) >= MIN_PROPERTY_PHOTOS;
   const legalComplete = saved('legal');
   const [coverBusy, setCoverBusy] = useState(false);
   const [galleryBusy, setGalleryBusy] = useState(false);
   const [videoBusy, setVideoBusy] = useState(false);
-  const [policiesInfo, setPoliciesInfo] = useState(() => policiesFromApi(property.policies));
+  const [policiesInfo, setPoliciesInfo] = useState(() => wizardPoliciesFromApi(property.policies, null));
   const [activePolicyCategoryId, setActivePolicyCategoryId] = useState(POLICY_CATEGORIES[0].id);
   const [policyErrors, setPolicyErrors] = useState({});
   const [policiesComplete, setPoliciesComplete] = useState(saved('policies'));
@@ -466,11 +531,14 @@ export function PropertyInfoPage({ property, onPropertyChange }) {
   const activePolicyCategoryIndex = POLICY_CATEGORIES.findIndex((category) => category.id === activePolicyCategoryId);
   const activePolicyCategory = POLICY_CATEGORIES[activePolicyCategoryIndex] ?? POLICY_CATEGORIES[0];
   const isLastPolicyCategory = activePolicyCategoryIndex === POLICY_CATEGORIES.length - 1;
-  const countPolicyFieldsDone = (category) => category.fields.filter((field) => {
-    if (POLICY_CONDITIONAL_FIELDS[field] && !POLICY_CONDITIONAL_FIELDS[field](policiesInfo)) return true;
-    if (field === 'identityProofs') {
-      return Array.isArray(policiesInfo.identityProofs) && policiesInfo.identityProofs.length > 0;
-    }
+  // Only the questions that apply now: a follow-up shows up (and counts) once its
+  // parent answer reveals it, and optional fields never count. So a tab starts at 0/n.
+  const policyFieldsInPlay = (category) => category.fields.filter((field) => (
+    !POLICY_OPTIONAL_FIELDS.has(field)
+    && !(POLICY_CONDITIONAL_FIELDS[field] && !POLICY_CONDITIONAL_FIELDS[field](policiesInfo))
+  ));
+  const countPolicyFieldsDone = (category) => policyFieldsInPlay(category).filter((field) => {
+    if (Array.isArray(policiesInfo[field])) return policiesInfo[field].length > 0;
     return String(policiesInfo[field] ?? '').trim().length > 0;
   }).length;
 
@@ -554,6 +622,8 @@ export function PropertyInfoPage({ property, onPropertyChange }) {
     setInfo((current) => ({
       ...current,
       [key]: value,
+      // The display name follows the property name until the partner changes it.
+      ...(key === 'propertyName' && (!current.displayName.trim() || current.displayName === current.propertyName) ? { displayName: value } : {}),
       // Verified while it is the address / number last proven with a code.
       ...(key === 'email' ? { emailVerified: sameEmail(value, property.basic.verifiedEmail) } : {}),
       ...(key === 'mobile' ? { mobileVerified: sameMobile(value, property.basic.verifiedMobile) } : {}),
@@ -587,6 +657,20 @@ export function PropertyInfoPage({ property, onPropertyChange }) {
     setMapError('');
   };
   const setLocation = (key) => (event) => setLocationValue(key, event.target.value);
+  const setReachValue = (key, value) => {
+    reachTouchedRef.current = true;
+    setReachInfo((current) => ({ ...current, [key]: value }));
+    setReachErrors((current) => {
+      if (key === 'nearbyPlaces') return Object.fromEntries(Object.entries(current).filter(([field]) => !field.startsWith('nearby')));
+      const { [key]: _removed, ...rest } = current;
+      return rest;
+    });
+    setLocationComplete(false);
+    setNotice(null);
+  };
+  const toggleVehicleType = (id) => setReachValue('vehicleTypes', reachInfo.vehicleTypes.includes(id)
+    ? reachInfo.vehicleTypes.filter((value) => value !== id) : [...reachInfo.vehicleTypes, id]);
+
   const toggleLocationConsent = (event) => setLocationValue('addressConfirmed', event.target.checked);
 
   const setAmenityValue = (categoryId, itemId, value) => {
@@ -712,49 +796,28 @@ export function PropertyInfoPage({ property, onPropertyChange }) {
   };
   const setRoom = (key) => (event) => setRoomValue(key, event.target.value);
 
+  // A "No" hides its follow-up questions: their answers and errors are cleared (lists keep [], ages keep defaults).
   const setPolicyValue = (key, value) => {
-    setPoliciesInfo((current) => {
-      const next = { ...current, [key]: value };
-      if (key === 'includeInfant' && value !== 'yes') {
-        next.infantFoodProvided = '';
-        next.infantFoodItems = '';
-      }
-      if (key === 'infantFoodProvided' && value !== 'yes') next.infantFoodItems = '';
-      if (key === 'extraBedForAdults' && value !== 'yes') next.adultExtraBedType = '';
-      return next;
+    policiesTouchedRef.current = true;
+    const next = { ...policiesInfo, [key]: value };
+    const hidden = Object.entries(POLICY_CONDITIONAL_FIELDS).filter(([field, shown]) => field !== key && !shown(next)).map(([field]) => field);
+    hidden.forEach((field) => {
+      if (Array.isArray(next[field])) next[field] = [];
+      else if (!['graceHours', 'graceMinLeadDays', 'freeMaxAge', 'paidMaxAge'].includes(field)) next[field] = '';
     });
-    setPolicyErrors((current) => {
-      const keysToClear = [key];
-      if (key === 'includeInfant') keysToClear.push('infantFoodProvided', 'infantFoodItems');
-      if (key === 'infantFoodProvided') keysToClear.push('infantFoodItems');
-      if (key === 'extraBedForAdults') keysToClear.push('adultExtraBedType');
-      return keysToClear.reduce((next, errorKey) => {
-        const { [errorKey]: _removed, ...rest } = next;
-        return rest;
-      }, current);
-    });
+    setPoliciesInfo(next);
+    setPolicyErrors((current) => [key, ...hidden].reduce((next, errorKey) => {
+      const { [errorKey]: _removed, ...rest } = next;
+      return rest;
+    }, current));
     setPoliciesComplete(false);
     setNotice(null);
   };
   const setPolicy = (key) => (event) => setPolicyValue(key, event.target.value);
   const setPolicyChoice = (key) => (value) => setPolicyValue(key, value);
   const toggleIdentityProof = (value) => {
-    setPoliciesInfo((current) => {
-      const selected = Array.isArray(current.identityProofs) ? current.identityProofs : [];
-      return {
-        ...current,
-        identityProofs: selected.includes(value)
-          ? selected.filter((item) => item !== value)
-          : [...selected, value],
-      };
-    });
-    setPolicyErrors((current) => {
-      if (!current.identityProofs) return current;
-      const { identityProofs: _removed, ...rest } = current;
-      return rest;
-    });
-    setPoliciesComplete(false);
-    setNotice(null);
+    const selected = Array.isArray(policiesInfo.identityProofs) ? policiesInfo.identityProofs : [];
+    setPolicyValue('identityProofs', selected.includes(value) ? selected.filter((item) => item !== value) : [...selected, value]);
   };
 
   const setRoomAmenityValue = (itemId, value) => {
@@ -995,8 +1058,8 @@ export function PropertyInfoPage({ property, onPropertyChange }) {
       onSaved(next);
     } catch (error) {
       if (!mountedRef.current) return;
-      const found = formErrors(error, FIELD_LABELS);
-      setNotice({ kind: 'error', text: showErrors && Object.keys(found).length ? 'Fix the highlighted fields, then save again.' : toUserMessage(error, { fallback: 'Could not save changes. Please try again.' }) });
+      const found = Object.fromEntries(Object.entries(formErrors(error, FIELD_LABELS)).map(([field, message]) => [field.split('.')[0], message]));
+      setNotice({ kind: 'error', text: showErrors && Object.keys(found).length ? SECTION_ERROR_TEXT : toUserMessage(error, { fallback: 'Could not save changes. Please try again.' }) });
       if (showErrors && Object.keys(found).length) {
         showErrors(found);
         revealFirstError();
@@ -1009,6 +1072,14 @@ export function PropertyInfoPage({ property, onPropertyChange }) {
     }
   };
 
+  // API field keys of the Basic step -> the form's keys ("customerCareNumbers.1" -> customerCareNumbers).
+  const basicApiErrors = (found) => Object.fromEntries(Object.entries(found).map(([field, message]) => {
+    const key = field.split('.')[0];
+    if (key === 'hotelChain') return [info.hotelChainChoice === HOTEL_CHAIN_OTHER ? 'hotelChainOther' : 'hotelChainChoice', message];
+    if (key === 'rating' || key === 'starRating') return ['rating', message];
+    return [key, message];
+  }));
+
   const onSubmit = (event) => {
     event.preventDefault();
     const nextErrors = validateBasicInfo(info);
@@ -1017,8 +1088,8 @@ export function PropertyInfoPage({ property, onPropertyChange }) {
       revealFirstError();
       return;
     }
-    save(() => saveBasic(propertyId, info), setErrors, (next) => {
-      setInfo(basicFromApi(next.basic, user));
+    save(() => saveWizardBasic(propertyId, info), (found) => setErrors(basicApiErrors(found)), (next) => {
+      setInfo(wizardBasicFromApi(next.basic, user));
       setBasicComplete(true);
       goToSection('location');
       // A listed property: a new name or star rating waits for TriponX review.
@@ -1031,12 +1102,22 @@ export function PropertyInfoPage({ property, onPropertyChange }) {
   const onLocationSubmit = (event) => {
     event.preventDefault();
     const nextErrors = validateLocationInfo(locationInfo);
+    const nextReachErrors = validateReachInfo(reachInfo);
     setLocationErrors(nextErrors);
-    if (Object.keys(nextErrors).length) {
+    setReachErrors(nextReachErrors);
+    if (Object.keys(nextErrors).length || Object.keys(nextReachErrors).length) {
       revealFirstError();
       return;
     }
-    save(() => saveLocation(propertyId, locationInfo), setLocationErrors, (next) => {
+    // How to reach first: the location save answers with the property, whose step state counts the directions.
+    save(async () => {
+      await saveWizardReach(propertyId, reachInfo);
+      return saveWizardLocation(propertyId, locationInfo);
+    }, (found) => {
+      const reachKeys = ['vehicleAccess', 'vehicleTypeMode', 'vehicleTypes', 'directions', 'nearbyPlaces'];
+      setLocationErrors(Object.fromEntries(Object.entries(found).filter(([field]) => !reachKeys.includes(field))));
+      setReachErrors(Object.fromEntries(Object.entries(found).filter(([field]) => reachKeys.includes(field))));
+    }, (next) => {
       setLocationComplete(true);
       goToSection('amenities');
       // A listed property: a new address or map pin waits for TriponX review.
@@ -1079,7 +1160,7 @@ export function PropertyInfoPage({ property, onPropertyChange }) {
       return;
     }
     const roomId = editingRoom === 'new' ? null : editingRoom;
-    save(() => saveRoom(propertyId, roomId, roomsInfo), (found) => {
+    save(() => saveWizardRoom(propertyId, roomId, roomsInfo), (found) => {
       setRoomErrors(found);
       const category = ROOM_CATEGORIES.find(({ fields }) => fields.some((field) => found[field]));
       if (category) setActiveRoomCategoryId(category.id);
@@ -1208,13 +1289,51 @@ export function PropertyInfoPage({ property, onPropertyChange }) {
   const removeImage = (id) => changePhoto(() => deleteMedia(propertyId, id), () => setPhotoErrors({}));
   const removeVideo = removeImage;
 
+  // Caption (saved when the box is left) and "shows room / restaurant" link of a gallery photo.
+  const [captionDrafts, setCaptionDrafts] = useState({});
+  const captionOf = (image) => captionDrafts[image.id] ?? image.caption ?? '';
+  const saveCaption = (image, index) => {
+    const draft = captionDrafts[image.id];
+    if (draft === undefined || draft.trim() === (image.caption ?? '')) return;
+    if (draft.length > PHOTO_CAPTION_MAX) {
+      setPhotoErrors((current) => ({ ...current, [`caption-${index}`]: `Keep the caption under ${PHOTO_CAPTION_MAX} characters.` }));
+      return;
+    }
+    changePhoto(() => saveMediaDetails(propertyId, image.id, { caption: draft.trim() || null }), () => {
+      clearPhotoError(`caption-${index}`);
+      setCaptionDrafts(({ [image.id]: _saved, ...rest }) => rest);
+    });
+  };
+  const linkOptions = useMemo(() => [
+    ['', 'Whole property'],
+    ...rooms.map((room) => [`room:${room.id}`, `Room · ${room.roomName}`]),
+    ...restaurants.map((row) => [`restaurant:${row.id}`, `Restaurant · ${row.name}`]),
+  ], [rooms, restaurants]);
+  const linkOf = (image) => (image.roomTypeId ? `room:${image.roomTypeId}` : image.restaurantId ? `restaurant:${image.restaurantId}` : '');
+  const setPhotoLink = (image, value) => {
+    const [kind, id] = value.split(':');
+    changePhoto(() => saveMediaDetails(propertyId, image.id, {
+      roomTypeId: kind === 'room' ? id : null,
+      restaurantId: kind === 'restaurant' ? id : null,
+    }));
+  };
+  // Up / down in the gallery: the API wants every gallery photo and video, in the new order.
+  const movePhoto = (index, step) => {
+    const images = photosInfo.images.map((image) => image.id);
+    const target = index + step;
+    if (target < 0 || target >= images.length) return;
+    [images[index], images[target]] = [images[target], images[index]];
+    changePhoto(() => saveGalleryOrder(propertyId, [...images, ...photosInfo.videos.map((video) => video.id)]));
+  };
+  const photoTotal = countPropertyPhotos(photosInfo);
+
   const onPhotosSubmit = (event) => {
     event.preventDefault();
     const nextErrors = validatePhotosInfo(photosInfo);
     setPhotoErrors(nextErrors);
     const firstError = Object.keys(nextErrors)[0];
     if (firstError) {
-      revealFirstError('.pi-photo-block.has-error .pi-upload-zone, .pi-photo-block.has-error select, .pi-photo-card.has-error select, .pi-video-row.has-error input');
+      revealFirstError('.pwx-photo-add.is-needed, .pi-photo-block.has-error .pi-upload-zone, .pi-photo-block.has-error select, .pi-photo-card.has-error .pi-responsive-select-trigger, .pi-photo-card.has-error input, .pi-video-row.has-error input');
       return;
     }
     // Already on the server; nothing more to send.
@@ -1233,12 +1352,13 @@ export function PropertyInfoPage({ property, onPropertyChange }) {
       revealFirstError(`.pi-policy-yesno.has-error input, .pi-policy-radio-list.has-error input, .pi-policy-check-field.has-error input, ${DEFAULT_ERROR_TARGET}`, category ? `[data-policy-tab="${category.id}"]` : null);
       return;
     }
-    save(() => savePolicies(propertyId, policiesInfo), (found) => {
+    save(() => saveWizardPolicies(propertyId, policiesInfo), (found) => {
       setPolicyErrors(found);
       const category = POLICY_CATEGORIES.find(({ fields }) => fields.some((field) => found[field]));
       if (category) setActivePolicyCategoryId(category.id);
     }, (next) => {
-      setPoliciesInfo(policiesFromApi(next.policies));
+      // Keep the answers on screen (they include what the Rules endpoints saved); refresh the rules view quietly.
+      getRules(propertyId).then((data) => { if (mountedRef.current) setRulesView(data); }).catch(() => {});
       setPoliciesComplete(true);
       goToSection('legal');
     });
@@ -1408,6 +1528,10 @@ export function PropertyInfoPage({ property, onPropertyChange }) {
                     placeholder="e.g. Casa Azul Tower"
                     disabled={locating}
                   />
+                  <TextField full label="Street address (optional)" value={locationInfo.streetAddress} maxLength={200} onChange={setLocation('streetAddress')}
+                    error={locationErrors.streetAddress} autoComplete="street-address" placeholder="House / plot no., street" disabled={locating} />
+                  <TextField full label="Landmark (optional)" value={locationInfo.landmark} maxLength={150} onChange={setLocation('landmark')}
+                    error={locationErrors.landmark} placeholder="e.g. Opposite City Mall" disabled={locating} />
                   <TextField
                     full
                     label="Area / locality"
@@ -1437,6 +1561,65 @@ export function PropertyInfoPage({ property, onPropertyChange }) {
                   <span>I agree to the terms and conditions and confirm that the address provided here is as per the registration or lease document.</span>
                 </label>
                 {locationErrors.addressConfirmed && <p className="field-error" role="alert">{locationErrors.addressConfirmed}</p>}
+              </SectionCard>
+
+              <SectionCard icon={Navigation} title="How to reach" subtitle="Guests get these directions before check-in.">
+                <div className="pi-grid">
+                  {/* Same pills as "Which vehicles can reach it?" below, so the two questions look alike. */}
+                  <fieldset className={`pi-field ${reachErrors.vehicleAccess ? 'has-error' : ''}`}>
+                    <legend className="pi-label">Can a vehicle reach the property entrance?</legend>
+                    <div className="pi-segments">
+                      {[['yes', 'Yes'], ['no', 'No']].map(([value, label]) => (
+                        <label key={value} className={`pi-segment ${reachInfo.vehicleAccess === value ? 'is-on' : ''}`}>
+                          <input type="radio" name="pi-reach-vehicle" value={value} checked={reachInfo.vehicleAccess === value}
+                            onChange={() => setReachValue('vehicleAccess', value)} className="sr-only" aria-invalid={Boolean(reachErrors.vehicleAccess)} />
+                          {label}
+                        </label>
+                      ))}
+                    </div>
+                    {reachErrors.vehicleAccess && <span className="field-error" role="alert">{reachErrors.vehicleAccess}</span>}
+                  </fieldset>
+                  <fieldset className={`pi-field ${reachErrors.vehicleTypeMode ? 'has-error' : ''}`}>
+                    <legend className="pi-label">Which vehicles can reach it?</legend>
+                    <div className="pi-segments">
+                      {[['all', 'All vehicles'], ['selected', 'Only some']].map(([value, label]) => (
+                        <label key={value} className={`pi-segment ${reachInfo.vehicleTypeMode === value ? 'is-on' : ''}`}>
+                          <input type="radio" name="pi-reach-mode" value={value} checked={reachInfo.vehicleTypeMode === value}
+                            onChange={() => setReachValue('vehicleTypeMode', value)} className="sr-only" />
+                          {label}
+                        </label>
+                      ))}
+                    </div>
+                    {reachErrors.vehicleTypeMode && <span className="field-error" role="alert">{reachErrors.vehicleTypeMode}</span>}
+                  </fieldset>
+                  {reachInfo.vehicleTypeMode === 'selected' && (
+                    <fieldset className={`pi-field pi-policy-check-field span-all ${reachErrors.vehicleTypes ? 'has-error' : ''}`}>
+                      <legend className="pi-label">Vehicle types</legend>
+                      <div className="pi-policy-check-grid">
+                        {VEHICLE_TYPE_OPTIONS.map((item) => (
+                          <label key={item.id} className={`pi-policy-check ${reachInfo.vehicleTypes.includes(item.id) ? 'is-on' : ''}`} title={item.detail}>
+                            <input type="checkbox" checked={reachInfo.vehicleTypes.includes(item.id)} onChange={() => toggleVehicleType(item.id)} />
+                            <span>{item.label}</span>
+                          </label>
+                        ))}
+                      </div>
+                      {reachErrors.vehicleTypes && <span className="field-error" role="alert">{reachErrors.vehicleTypes}</span>}
+                    </fieldset>
+                  )}
+                  <TextField full as="textarea" rows={6} label="Directions" value={reachInfo.directions} maxLength={DIRECTIONS_MAX}
+                    onChange={(event) => setReachValue('directions', event.target.value)} error={reachErrors.directions}
+                    hint={`${reachInfo.directions.trim().length} / ${DIRECTIONS_MAX} characters · at least 100`}
+                    placeholder="From the nearest highway or station: turns, landmarks, where to park." />
+                </div>
+                <button type="button" className="pi-otp-link" onClick={() => setReachValue('directions', SAMPLE_DIRECTIONS)}>Use a sample to start with</button>
+                <Collapsible
+                  title="Nearby places (optional)"
+                  subtitle="Airport, railway station, attractions… with the distance in km (up to 15)."
+                  badge={reachInfo.nearbyPlaces.length ? `${reachInfo.nearbyPlaces.length} added` : null}
+                  forceOpen={Object.keys(reachErrors).some((key) => key.startsWith('nearby'))}
+                >
+                  <NearbyPlacesEditor places={reachInfo.nearbyPlaces} errors={reachErrors} onChange={(places) => setReachValue('nearbyPlaces', places)} />
+                </Collapsible>
               </SectionCard>
               <div className="pi-actions">
                 <button type="button" className="btn btn-light" onClick={() => selectSection('basic')}>Back to Basic info</button>
@@ -1523,6 +1706,9 @@ export function PropertyInfoPage({ property, onPropertyChange }) {
                     })}
                   </div>
                 </div>
+                <Collapsible title="Restaurants (optional)" subtitle="Name, dining modes, cuisines and opening hours of each restaurant." badge={restaurants.length ? `${restaurants.length} added` : null}>
+                  <RestaurantsPanel propertyId={propertyId} restaurants={restaurants} onChange={(view) => setRestaurants(view?.restaurants ?? [])} />
+                </Collapsible>
               </SectionCard>
               <div className="pi-actions pi-amenity-actions">
                 <button type="button" className="btn btn-light" onClick={() => selectSection('location')}>Back to Location</button>
@@ -1543,19 +1729,36 @@ export function PropertyInfoPage({ property, onPropertyChange }) {
             <SectionCard icon={Building2} title="Rooms & inventory" subtitle="Every room type guests can book. Add as many as you have.">
               <ul className="pi-room-list">
                 {rooms.map((room) => (
-                  <li key={room.id} className="pi-video-row">
+                  <li key={room.id} className="pwx-plan">
+                  <div className="pi-video-row">
                     <span className="pi-video-icon"><BedDouble size={18} aria-hidden="true" /></span>
                     <div className="pi-video-meta">
                       <strong>{room.roomName}</strong>
+                      {typeof room.smokingAllowed !== 'boolean' && (
+                        <span className="field-error" role="alert">Edit this room and answer &quot;Is this a smoking room?&quot;</span>
+                      )}
                       <small>
                         {ROOM_TYPE_OPTIONS.find(([v]) => v === room.roomType)?.[1] ?? room.roomType}
-                        {` · ${room.roomCount} room${room.roomCount === 1 ? '' : 's'} · up to ${room.maxGuests} guest${room.maxGuests === 1 ? '' : 's'} · ₹${room.pricePerGuest.toLocaleString('en-IN')} room-only per room / night`}
+                        {` · ${room.roomCount} room${room.roomCount === 1 ? '' : 's'} · up to ${room.maxOccupancy ?? room.maxGuests} guest${(room.maxOccupancy ?? room.maxGuests) === 1 ? '' : 's'} · ₹${room.pricePerGuest.toLocaleString('en-IN')} room-only per room / night`}
                       </small>
                     </div>
                     <button type="button" className="btn btn-light" onClick={() => openRoom(room)} disabled={saving}><Pencil size={14} aria-hidden="true" />Edit</button>
                     <button type="button" className="pi-photo-remove" onClick={() => onRemoveRoom(room)} disabled={saving} aria-label={`Remove ${room.roomName}`}>
                       <Trash2 size={14} aria-hidden="true" />
                     </button>
+                  </div>
+                  <Collapsible
+                    title={`Rate plans of ${room.roomName} (optional)`}
+                    subtitle="Packages, promotional rates or day use, and what each plan includes."
+                    badge={(room.ratePlans ?? []).filter((plan) => !plan.standard).length ? `${(room.ratePlans ?? []).filter((plan) => !plan.standard).length} extra` : null}
+                  >
+                    <RoomRatePlansPanel propertyId={propertyId} room={room} inclusions={inclusionsView}
+                      onPropertyChange={(next) => {
+                        onPropertyChange(next);
+                        getInclusions(propertyId).then((data) => { if (mountedRef.current) setInclusionsView(data); }).catch(() => {});
+                      }}
+                      onInclusions={setInclusionsView} />
+                  </Collapsible>
                   </li>
                 ))}
               </ul>
@@ -1563,7 +1766,7 @@ export function PropertyInfoPage({ property, onPropertyChange }) {
             </SectionCard>
             <div className="pi-actions pi-amenity-actions">
               <button type="button" className="btn btn-light" onClick={() => selectSection('amenities')}>Back to Amenities</button>
-              <button type="button" className="btn btn-primary" onClick={() => { setNotice(null); goToSection('photos'); }} disabled={saving || !rooms.length}>Continue<ArrowRight size={16} aria-hidden="true" /></button>
+              <button type="button" className="btn btn-primary" onClick={() => { setNotice(null); goToSection('photos'); }} disabled={saving || !roomsComplete}>Continue<ArrowRight size={16} aria-hidden="true" /></button>
             </div>
           </>
         ) : activeSection === 'rooms' ? (
@@ -1613,19 +1816,33 @@ export function PropertyInfoPage({ property, onPropertyChange }) {
                       <ResponsiveSelectField label="Size unit" value={roomsInfo.roomSizeUnit} onChange={setRoom('roomSizeUnit')} options={ROOM_SIZE_UNITS} error={roomErrors.roomSizeUnit} />
                       <TextField full label="Display room name" value={roomsInfo.roomName} maxLength={TEXT_MAX.roomName} onChange={setRoom('roomName')} placeholder="e.g. Sea View Deluxe" error={roomErrors.roomName} />
                       <TextField label="No. of rooms" type="number" min="1" value={roomsInfo.roomCount} onChange={setRoom('roomCount')} placeholder="e.g. 12" error={roomErrors.roomCount} />
+                      <TextField full as="textarea" rows={4} label="Room description (optional)" value={roomsInfo.description} maxLength={ROOM_DESCRIPTION_MAX}
+                        onChange={setRoom('description')} error={roomErrors.description} hint={`${roomsInfo.description.length} / ${ROOM_DESCRIPTION_MAX} characters`}
+                        placeholder="e.g. Spacious room with a queen bed and a city view." />
                     </div>
                   )}
 
                   {activeRoomCategory.id === 'arrangementOccupancy' && (
-                    <div className="pi-grid pi-room-grid">
-                      <ResponsiveSelectField label="Bed type" value={roomsInfo.bedType} onChange={setRoom('bedType')} options={BED_TYPE_OPTIONS} error={roomErrors.bedType} />
-                      <TextField label="Max guests" type="number" min="1" value={roomsInfo.maxGuests} onChange={setRoom('maxGuests')} placeholder="e.g. 2" error={roomErrors.maxGuests} />
+                    <div className="pi-grid pi-room-grid pwx-occupancy-grid">
+                      <BedRows label="Beds in the room" rows={roomsInfo.beds} onChange={(rows) => setRoomValue('beds', rows)} error={roomErrors.beds} />
+                      <BedRows label="Alternate bed arrangement (optional)" hint="Another way the room can be made up, e.g. 2 single beds instead of 1 double."
+                        rows={roomsInfo.alternateBeds} onChange={(rows) => setRoomValue('alternateBeds', rows)} error={roomErrors.alternateBeds} allowEmpty />
+                      <TextField label="Base adults" type="number" min="1" max="50" inputMode="numeric" value={roomsInfo.baseAdults} onChange={setRoom('baseAdults')} error={roomErrors.baseAdults} hint="Covered by the room rate." />
+                      <TextField label="Max adults" type="number" min="1" max="50" inputMode="numeric" value={roomsInfo.maxAdults} onChange={setRoom('maxAdults')} error={roomErrors.maxAdults} />
+                      <TextField label="Base children" type="number" min="0" max="50" inputMode="numeric" value={roomsInfo.baseChildren} onChange={setRoom('baseChildren')} error={roomErrors.baseChildren} hint="Covered by the room rate." />
+                      <TextField label="Max children" type="number" min="0" max="50" inputMode="numeric" value={roomsInfo.maxChildren} onChange={setRoom('maxChildren')} error={roomErrors.maxChildren} />
+                      <TextField label="Maximum occupancy" type="number" min="1" max="100" inputMode="numeric" value={roomsInfo.maxOccupancy} onChange={setRoom('maxOccupancy')} error={roomErrors.maxOccupancy} hint="Most guests (adults + children) in one room." />
+                      <PolicyYesNo name="pi-room-extra-beds" legend="Are extra beds allowed?" value={roomsInfo.extraBedsAllowed} onChange={(value) => setRoomValue('extraBedsAllowed', value)} error={roomErrors.extraBedsAllowed} />
+                      {roomsInfo.extraBedsAllowed === 'yes' && (
+                        <TextField label="Most extra beds" type="number" min="1" max="20" inputMode="numeric" value={roomsInfo.maxExtraBeds} onChange={setRoom('maxExtraBeds')} error={roomErrors.maxExtraBeds} />
+                      )}
                     </div>
                   )}
 
                   {activeRoomCategory.id === 'bathroomDetails' && (
                     <div className="pi-grid pi-room-grid">
                       <TextField label="No. of bathrooms" type="number" min="1" value={roomsInfo.bathroomCount} onChange={setRoom('bathroomCount')} placeholder="e.g. 1" error={roomErrors.bathroomCount} />
+                      <PolicyYesNo name="pi-room-smoking" legend="Is this a smoking room?" value={roomsInfo.smokingAllowed} onChange={(value) => setRoomValue('smokingAllowed', value)} error={roomErrors.smokingAllowed} />
                     </div>
                   )}
 
@@ -1633,6 +1850,9 @@ export function PropertyInfoPage({ property, onPropertyChange }) {
                     <div className="pi-grid pi-room-grid">
                       <ResponsiveSelectField label="Meal option" value={roomsInfo.mealOption} onChange={setRoom('mealOption')} options={MEAL_OPTIONS} error={roomErrors.mealOption} />
                       <TextField label="Room-only price per room (₹ / night)" type="number" min="1" step="1" value={roomsInfo.pricePerGuest} onChange={setRoom('pricePerGuest')} placeholder="e.g. 3500" error={roomErrors.pricePerGuest} />
+                      <TextField label="Extra adult charge (₹ / night)" type="number" min="0" inputMode="decimal" value={roomsInfo.extraAdultRate} onChange={setRoom('extraAdultRate')} error={roomErrors.extraAdultRate} hint="Per adult above the base adults. 0 for none." />
+                      <TextField label="Paid child charge (₹ / night)" type="number" min="0" inputMode="decimal" value={roomsInfo.childRate} onChange={setRoom('childRate')} error={roomErrors.childRate} hint="Per child above the base children. 0 for none." />
+                      <TextField label="Minimum nights" type="number" min="1" max="30" inputMode="numeric" value={roomsInfo.minNights} onChange={setRoom('minNights')} error={roomErrors.minNights} hint="1 to 30." />
                     </div>
                   )}
 
@@ -1690,6 +1910,12 @@ export function PropertyInfoPage({ property, onPropertyChange }) {
             {noticeMarkup}
             <form ref={formRef} noValidate onSubmit={onPhotosSubmit}>
               <SectionCard icon={ImageIcon} title="Photos & videos" subtitle="Add a landscape cover, tag gallery images and include optional videos.">
+                <p className={`pwx-counter ${photoTotal < MIN_PROPERTY_PHOTOS ? 'is-short' : ''} ${photoErrors.photoCount ? 'has-error' : ''}`} role="status">
+                  {photoTotal >= MIN_PROPERTY_PHOTOS ? <CheckCircle2 size={16} aria-hidden="true" /> : <Info size={16} aria-hidden="true" />}
+                  {photoTotal} of at least {MIN_PROPERTY_PHOTOS} photos added (cover included)
+                  {photoTotal < MIN_PROPERTY_PHOTOS ? ` · add ${MIN_PROPERTY_PHOTOS - photoTotal} more` : ''}
+                </p>
+                {photoErrors.photoCount && <p className="field-error" role="alert">{photoErrors.photoCount}</p>}
                 <input ref={coverInputRef} type="file" accept={IMAGE_ACCEPT} className="sr-only" aria-label="Choose cover image" onChange={onCoverSelected} />
                 <div className={`pi-photo-block ${photoErrors.coverImage ? 'has-error' : ''}`}>
                   <div className="pi-photo-block-head">
@@ -1722,10 +1948,10 @@ export function PropertyInfoPage({ property, onPropertyChange }) {
                   <div className="pi-photo-block-head">
                     <div>
                       <h4>Gallery images</h4>
-                      <p>Optional. Add images, then choose a tag for each one.</p>
+                      <p>Add images, choose a tag for each one and, if you like, a caption and what it shows. Use the arrows to set the order.</p>
                     </div>
                     <div className="pi-photo-head-actions">
-                      <button type="button" className="btn btn-light" onClick={() => galleryInputRef.current?.click()} disabled={galleryBusy}>
+                      <button type="button" className={`btn btn-light pwx-photo-add ${photoTotal < MIN_PROPERTY_PHOTOS ? 'is-needed' : ''}`} onClick={() => galleryInputRef.current?.click()} disabled={galleryBusy}>
                         <ImageIcon size={15} aria-hidden="true" />{galleryBusy ? 'Uploading…' : 'Add images'}
                       </button>
                     </div>
@@ -1734,9 +1960,10 @@ export function PropertyInfoPage({ property, onPropertyChange }) {
                     <div className="pi-photo-grid">
                       {photosInfo.images.map((image, index) => {
                         const error = photoErrors[`image-${index}`];
+                        const captionError = photoErrors[`caption-${index}`];
                         const isCover = photosInfo.coverImage?.sourceId === image.id;
                         return (
-                          <div key={image.id} className={`pi-photo-card ${error ? 'has-error' : ''}`}>
+                          <div key={image.id} className={`pi-photo-card ${error || captionError ? 'has-error' : ''}`}>
                             <div className="pi-photo-thumb">
                               <PrivateImage path={image.url} alt={image.name} />
                               {isCover && <span className="pi-photo-cover-badge"><CheckCircle2 size={12} aria-hidden="true" />Cover</span>}
@@ -1761,13 +1988,21 @@ export function PropertyInfoPage({ property, onPropertyChange }) {
                               >
                                 <ImageIcon size={14} aria-hidden="true" />{isCover ? 'Cover photo' : 'Set as cover'}
                               </button>
+                              <TextField label="Caption (optional)" value={captionOf(image)} maxLength={PHOTO_CAPTION_MAX}
+                                onChange={(event) => setCaptionDrafts((current) => ({ ...current, [image.id]: event.target.value }))}
+                                onBlur={() => saveCaption(image, index)} error={captionError} placeholder="e.g. Pool at sunset" />
+                              <ResponsiveSelectField label="Shows" value={linkOf(image)} onChange={(event) => setPhotoLink(image, event.target.value)} options={linkOptions} />
+                              <div className="pwx-photo-order">
+                                <button type="button" className="btn btn-light" onClick={() => movePhoto(index, -1)} disabled={index === 0} aria-label={`Move ${image.name} earlier`}><ArrowUp size={14} aria-hidden="true" /></button>
+                                <button type="button" className="btn btn-light" onClick={() => movePhoto(index, 1)} disabled={index === photosInfo.images.length - 1} aria-label={`Move ${image.name} later`}><ArrowDown size={14} aria-hidden="true" /></button>
+                              </div>
                             </div>
                           </div>
                         );
                       })}
                     </div>
                   ) : (
-                    <p className="pi-photo-empty">No gallery images added yet. This is optional.</p>
+                    <p className="pi-photo-empty">No gallery images added yet. Add at least {Math.max(0, MIN_PROPERTY_PHOTOS - (photosInfo.coverImage ? 1 : 0))} so the property has {MIN_PROPERTY_PHOTOS} photos.</p>
                   )}
                 </div>
 
@@ -1831,7 +2066,7 @@ export function PropertyInfoPage({ property, onPropertyChange }) {
                         onKeyDown={(event) => onPolicyTabKeyDown(event, index)}
                       >
                         <span>{category.label}</span>
-                        <span className="pi-amenity-tab-count">{countPolicyFieldsDone(category)}/{category.fields.length}</span>
+                        <span className="pi-amenity-tab-count">{countPolicyFieldsDone(category)}/{policyFieldsInPlay(category).length}</span>
                       </button>
                     );
                   })}
@@ -1839,7 +2074,7 @@ export function PropertyInfoPage({ property, onPropertyChange }) {
                 <div className="pi-amenity-panel" id="pi-policy-panel" role="tabpanel" aria-labelledby={`pi-policy-tab-${activePolicyCategory.id}`}>
                   <div className="pi-amenity-panel-head">
                     <h4>{activePolicyCategory.label}</h4>
-                    <span>{countPolicyFieldsDone(activePolicyCategory)} of {activePolicyCategory.fields.length} details added</span>
+                    <span>{countPolicyFieldsDone(activePolicyCategory)} of {policyFieldsInPlay(activePolicyCategory).length} details added</span>
                   </div>
 
                   {activePolicyCategory.id === 'checkInOutTime' && (
@@ -1883,6 +2118,55 @@ export function PropertyInfoPage({ property, onPropertyChange }) {
                         </div>
                         {policyErrors.identityProofs && <span className="field-error" role="alert">{policyErrors.identityProofs}</span>}
                       </fieldset>
+                      <PolicyYesNo name="pi-policy-same-city" legend="Do you accept guests with a local (same-city) ID?" value={policiesInfo.sameCityIdsAllowed} onChange={setPolicyChoice('sameCityIdsAllowed')} error={policyErrors.sameCityIdsAllowed} />
+                    </div>
+                  )}
+
+                  {activePolicyCategory.id === 'bookingChanges' && (
+                    <div className="pi-grid pi-policy-grid pi-policy-rules-grid">
+                      <PolicyYesNo name="pi-policy-grace" legend="Do you give a grace period to cancel non-refundable bookings free?" value={policiesInfo.graceEnabled} onChange={setPolicyChoice('graceEnabled')} error={policyErrors.graceEnabled} />
+                      {POLICY_CONDITIONAL_FIELDS.graceHours(policiesInfo) && (
+                        <>
+                          <TextField label="Grace period (hours after booking)" type="number" min="1" max="72" inputMode="numeric" value={policiesInfo.graceHours} onChange={setPolicy('graceHours')} error={policyErrors.graceHours} hint="1 to 72 hours." />
+                          <TextField label="Only when check-in is at least (days away)" type="number" min="1" max="60" inputMode="numeric" value={policiesInfo.graceMinLeadDays} onChange={setPolicy('graceMinLeadDays')} error={policyErrors.graceMinLeadDays} hint="1 to 60 days." />
+                        </>
+                      )}
+                      <PolicyYesNo name="pi-policy-name-change" legend="Can guests change the guest name after booking?" value={policiesInfo.allowGuestNameChange} onChange={setPolicyChoice('allowGuestNameChange')} error={policyErrors.allowGuestNameChange} />
+                    </div>
+                  )}
+
+                  {activePolicyCategory.id === 'housePolicies' && (
+                    <div className="pi-grid pi-policy-grid pi-policy-rules-grid">
+                      <PolicyYesNo name="pi-policy-early" legend="Do you offer early check-in?" value={policiesInfo.earlyCheckInAllowed} onChange={setPolicyChoice('earlyCheckInAllowed')} error={policyErrors.earlyCheckInAllowed} />
+                      {POLICY_CONDITIONAL_FIELDS.earlyCheckInFee(policiesInfo) && (
+                        <TextField label="Early check-in fee (₹)" type="number" min="0" step="0.01" inputMode="decimal" value={policiesInfo.earlyCheckInFee} onChange={setPolicy('earlyCheckInFee')} error={policyErrors.earlyCheckInFee} hint="0 = free, subject to availability." />
+                      )}
+                      <PolicyYesNo name="pi-policy-late" legend="Do you offer late check-out?" value={policiesInfo.lateCheckOutAllowed} onChange={setPolicyChoice('lateCheckOutAllowed')} error={policyErrors.lateCheckOutAllowed} />
+                      {POLICY_CONDITIONAL_FIELDS.lateCheckOutFee(policiesInfo) && (
+                        <TextField label="Late check-out fee (₹)" type="number" min="0" step="0.01" inputMode="decimal" value={policiesInfo.lateCheckOutFee} onChange={setPolicy('lateCheckOutFee')} error={policyErrors.lateCheckOutFee} hint="0 = free, subject to availability." />
+                      )}
+                      <ResponsiveSelectField label="Minimum check-in age" value={policiesInfo.minCheckInAge} onChange={setPolicy('minCheckInAge')} options={MIN_CHECK_IN_AGE_OPTIONS} error={policyErrors.minCheckInAge} />
+                      <PolicyYesNo name="pi-policy-deposit" legend="Do guests pay a security deposit at check-in?" value={policiesInfo.securityDepositRequired} onChange={setPolicyChoice('securityDepositRequired')} error={policyErrors.securityDepositRequired} />
+                      {POLICY_CONDITIONAL_FIELDS.securityDepositAmount(policiesInfo) && (
+                        <TextField label="Security deposit (₹)" type="number" min="1" step="0.01" inputMode="decimal" value={policiesInfo.securityDepositAmount} onChange={setPolicy('securityDepositAmount')} error={policyErrors.securityDepositAmount} />
+                      )}
+                      <ChipChecks legend="Payment methods accepted at the hotel" options={PAYMENT_METHOD_OPTIONS} value={policiesInfo.paymentMethodsAtHotel}
+                        onChange={(value) => setPolicyValue('paymentMethodsAtHotel', value)} error={policyErrors.paymentMethodsAtHotel} />
+                    </div>
+                  )}
+
+                  {activePolicyCategory.id === 'childAge' && (
+                    <div className="pi-grid pi-policy-grid pi-policy-rules-grid">
+                      <PolicyYesNo name="pi-policy-children" legend="Are children allowed?" value={policiesInfo.childrenAllowed} onChange={setPolicyChoice('childrenAllowed')} error={policyErrors.childrenAllowed} />
+                      {POLICY_CONDITIONAL_FIELDS.freeMaxAge(policiesInfo) && (
+                        <>
+                          <ResponsiveSelectField label="Children stay free up to age" value={policiesInfo.freeMaxAge} onChange={setPolicy('freeMaxAge')}
+                            options={[['', 'Select age'], ...Array.from({ length: 13 }, (_, age) => [String(age), `${age} years`])]} error={policyErrors.freeMaxAge} />
+                          <ResponsiveSelectField label="Child rate applies up to age" value={policiesInfo.paidMaxAge} onChange={setPolicy('paidMaxAge')}
+                            options={[['', 'Select age'], ...Array.from({ length: 17 }, (_, index) => [String(index + 1), `${index + 1} years`])]} error={policyErrors.paidMaxAge} />
+                        </>
+                      )}
+                      <p className="pi-policy-note span-all">Older children are charged as adults.</p>
                     </div>
                   )}
 
@@ -1899,6 +2183,24 @@ export function PropertyInfoPage({ property, onPropertyChange }) {
                     <div className="pi-grid pi-policy-grid pi-policy-rules-grid">
                       <PolicyYesNo name="pi-policy-pet-living" legend="Is there a pet living in the property?" value={policiesInfo.petLivingOnProperty} onChange={setPolicyChoice('petLivingOnProperty')} error={policyErrors.petLivingOnProperty} />
                       <PolicyYesNo name="pi-policy-pets-allowed" legend="Are pets allowed?" value={policiesInfo.petsAllowed} onChange={setPolicyChoice('petsAllowed')} error={policyErrors.petsAllowed} />
+                      {POLICY_CONDITIONAL_FIELDS.petTypes(policiesInfo) && (
+                        <>
+                          <ChipChecks legend="Which pets?" options={(MASTER_LISTS.petType ?? []).filter(([code]) => code)} value={policiesInfo.petTypes}
+                            onChange={(value) => setPolicyValue('petTypes', value)} error={policyErrors.petTypes} />
+                          <PolicyYesNo name="pi-policy-pet-food" legend="Is pet food available?" value={policiesInfo.petFoodAvailable} onChange={setPolicyChoice('petFoodAvailable')} error={policyErrors.petFoodAvailable} />
+                          <PolicyYesNo name="pi-policy-pet-leash" legend="Must pets be on a leash?" value={policiesInfo.petLeashRequired} onChange={setPolicyChoice('petLeashRequired')} error={policyErrors.petLeashRequired} />
+                          <TextField label="Most pets per booking" type="number" min="1" max="10" inputMode="numeric" value={policiesInfo.maxPets} onChange={setPolicy('maxPets')} error={policyErrors.maxPets} hint="1 to 10." />
+                          <PolicyYesNo name="pi-policy-pet-charge" legend="Do you charge for pets?" value={policiesInfo.petChargesEnabled} onChange={setPolicyChoice('petChargesEnabled')} error={policyErrors.petChargesEnabled} />
+                          {POLICY_CONDITIONAL_FIELDS.petChargeAmount(policiesInfo) && (
+                            <>
+                              <TextField label="Pet charge (₹)" type="number" min="0" step="0.01" inputMode="decimal" value={policiesInfo.petChargeAmount} onChange={setPolicy('petChargeAmount')} error={policyErrors.petChargeAmount} />
+                              <ResponsiveSelectField label="Charged" value={policiesInfo.petChargeFrequency} onChange={setPolicy('petChargeFrequency')} options={PET_CHARGE_FREQUENCIES} error={policyErrors.petChargeFrequency} />
+                            </>
+                          )}
+                          <ChipChecks legend="Areas pets may not enter (optional)" options={PET_AREAS} value={policiesInfo.petRestrictedAreas}
+                            onChange={(value) => setPolicyValue('petRestrictedAreas', value)} error={policyErrors.petRestrictedAreas} />
+                        </>
+                      )}
                     </div>
                   )}
 
@@ -1913,11 +2215,16 @@ export function PropertyInfoPage({ property, onPropertyChange }) {
                       <PolicyYesNo name="pi-policy-include-infant" legend="Do you want to include 1 infant per room?" value={policiesInfo.includeInfant} onChange={setPolicyChoice('includeInfant')} error={policyErrors.includeInfant} />
                       {POLICY_CONDITIONAL_FIELDS.infantFoodProvided(policiesInfo) && (
                         <>
+                          <PolicyYesNo name="pi-policy-infant-occupancy" legend="Is the infant counted in the room occupancy?" value={policiesInfo.infantCountedInOccupancy} onChange={setPolicyChoice('infantCountedInOccupancy')} error={policyErrors.infantCountedInOccupancy} />
                           <PolicyYesNo name="pi-policy-infant-food" legend="Do you provide complimentary food like warm milk for infants on request?" value={policiesInfo.infantFoodProvided} onChange={setPolicyChoice('infantFoodProvided')} error={policyErrors.infantFoodProvided} />
+                          {POLICY_CONDITIONAL_FIELDS.infantFoodOptions(policiesInfo) && (
+                            <ChipChecks legend="Which infant food?" options={(MASTER_LISTS.infantFood ?? []).filter(([code]) => code)} value={policiesInfo.infantFoodOptions}
+                              onChange={(value) => setPolicyValue('infantFoodOptions', value)} error={policyErrors.infantFoodOptions} />
+                          )}
                           {POLICY_CONDITIONAL_FIELDS.infantFoodItems(policiesInfo) && (
                             <TextField
                               full
-                              label="Complimentary food item(s)"
+                              label="Other food item(s) (optional)"
                               value={policiesInfo.infantFoodItems} maxLength={TEXT_MAX.infantFood}
                               onChange={setPolicy('infantFoodItems')}
                               placeholder="e.g. Warm milk, fruit puree"
@@ -1933,6 +2240,9 @@ export function PropertyInfoPage({ property, onPropertyChange }) {
                     <div className="pi-policy-stack">
                       <p className="pi-policy-note">This confirms whether an extra bed/mattress is included in the adult / paid child rates defined for each rate plan.</p>
                       <PolicyYesNo compact name="pi-policy-bed-included" legend="Is extra bed/mattress included in extra adult / paid child rates?" value={policiesInfo.extraBedIncluded} onChange={setPolicyChoice('extraBedIncluded')} error={policyErrors.extraBedIncluded} />
+                      {POLICY_CONDITIONAL_FIELDS.extraBedInclusion(policiesInfo) && (
+                        <ResponsiveSelectField label="Included for" value={policiesInfo.extraBedInclusion} onChange={setPolicy('extraBedInclusion')} options={EXTRA_BED_INCLUSION_OPTIONS} error={policyErrors.extraBedInclusion} />
+                      )}
                     </div>
                   )}
 
@@ -1940,9 +2250,18 @@ export function PropertyInfoPage({ property, onPropertyChange }) {
                     <div className="pi-grid pi-policy-grid pi-policy-rules-grid">
                       <PolicyYesNo name="pi-policy-adult-bed" legend="Do you provide a bed to extra adults?" value={policiesInfo.extraBedForAdults} onChange={setPolicyChoice('extraBedForAdults')} error={policyErrors.extraBedForAdults} />
                       {POLICY_CONDITIONAL_FIELDS.adultExtraBedType(policiesInfo) && (
-                        <ResponsiveSelectField label="Type of extra bed provided to adults" value={policiesInfo.adultExtraBedType} onChange={setPolicy('adultExtraBedType')} options={EXTRA_BED_TYPE_OPTIONS} error={policyErrors.adultExtraBedType} />
+                        <>
+                          <ResponsiveSelectField label="Type of extra bed provided to adults" value={policiesInfo.adultExtraBedType} onChange={setPolicy('adultExtraBedType')} options={EXTRA_BED_TYPE_OPTIONS} error={policyErrors.adultExtraBedType} />
+                          <TextField label="Extra bed charge per adult (₹ / night)" type="number" min="0" step="0.01" inputMode="decimal" value={policiesInfo.adultMattressCharge} onChange={setPolicy('adultMattressCharge')} error={policyErrors.adultMattressCharge} hint="0 = no charge." />
+                        </>
                       )}
                       <PolicyYesNo name="pi-policy-kids-bed" legend="Do you provide an extra bed to kids?" value={policiesInfo.extraBedForKids} onChange={setPolicyChoice('extraBedForKids')} error={policyErrors.extraBedForKids} />
+                      {POLICY_CONDITIONAL_FIELDS.kidExtraBedType(policiesInfo) && (
+                        <>
+                          <ResponsiveSelectField label="Type of extra bed provided to kids" value={policiesInfo.kidExtraBedType} onChange={setPolicy('kidExtraBedType')} options={EXTRA_BED_TYPE_OPTIONS} error={policyErrors.kidExtraBedType} />
+                          <TextField label="Extra bed charge per child (₹ / night)" type="number" min="0" step="0.01" inputMode="decimal" value={policiesInfo.childMattressCharge} onChange={setPolicy('childMattressCharge')} error={policyErrors.childMattressCharge} hint="0 = no charge." />
+                        </>
+                      )}
                     </div>
                   )}
 
@@ -1953,11 +2272,17 @@ export function PropertyInfoPage({ property, onPropertyChange }) {
                         <TextField label="Lunch (₹ per room / night)" type="number" min="0" step="0.01" inputMode="decimal" value={policiesInfo.lunchPrice} onChange={setPolicy('lunchPrice')} error={policyErrors.lunchPrice} />
                         <TextField label="Dinner (₹ per room / night)" type="number" min="0" step="0.01" inputMode="decimal" value={policiesInfo.dinnerPrice} onChange={setPolicy('dinnerPrice')} error={policyErrors.dinnerPrice} />
                       </div>
-                      <p className="pi-hint"><Info size={16} aria-hidden="true" />Enter one price per room per night, before taxes, for everyone staying in the room. Guests see this single price; it is never multiplied by the number of guests.</p>
+                      <p className="pi-hint"><Info size={16} aria-hidden="true" />Enter one price per room per night, before taxes, for everyone staying in the room. Guests see this single price; it is never multiplied by the number of guests. Enter 0 when the meal is not served.</p>
                     </div>
                   )}
 
                 </div>
+                <Collapsible title="Notices for guests (optional)" subtitle="Short notes for set dates, e.g. pool under maintenance." badge={rulesView?.notices?.length ? `${rulesView.notices.length} added` : null}>
+                  {rulesView ? (
+                    <NoticesPanel propertyId={propertyId} notices={rulesView.notices ?? []} rooms={rooms} restaurants={rulesView.restaurants ?? restaurants}
+                      today={rulesView.today} onChange={setRulesView} />
+                  ) : <p className="pi-photo-empty">Notices could not be loaded. Refresh the page to try again.</p>}
+                </Collapsible>
               </SectionCard>
               <div className="pi-actions pi-amenity-actions">
                 <button type="button" className="btn btn-light" onClick={() => selectSection('photos')}>Back to Photos &amp; videos</button>
@@ -2004,6 +2329,15 @@ export function PropertyInfoPage({ property, onPropertyChange }) {
                     maxLength={PROPERTY_NAME_MAX}
                     placeholder="e.g. Casa Azul Resort"
                   />
+                  <TextField
+                    full
+                    label="Display name"
+                    value={info.displayName}
+                    onChange={set('displayName')}
+                    error={errors.displayName}
+                    maxLength={100}
+                    hint="The name guests see. Same as the property name unless you change it."
+                  />
                   <ResponsiveSelectField label="Accepting bookings since" value={info.bookingSince} onChange={set('bookingSince')} options={bookingYears} error={errors.bookingSince} />
                   <ResponsiveSelectField label="Property built year" value={info.builtYear} onChange={set('builtYear')} options={years} error={errors.builtYear} />
                   <fieldset className={`pi-field ${errors.rating ? 'has-error' : ''}`}>
@@ -2037,7 +2371,23 @@ export function PropertyInfoPage({ property, onPropertyChange }) {
                   {info.channelManager === 'yes' && (
                     <TextField full label="Channel manager provider (optional)" value={info.providerName} maxLength={TEXT_MAX.provider} onChange={set('providerName')} placeholder="e.g. SiteMinder" error={errors.providerName} />
                   )}
+                  <ResponsiveSelectField label="Hotel chain (optional)" value={info.hotelChainChoice} onChange={set('hotelChainChoice')} options={HOTEL_CHAIN_OPTIONS} error={errors.hotelChainChoice} />
+                  {info.hotelChainChoice === HOTEL_CHAIN_OTHER && (
+                    <TextField label="Name of the hotel chain" value={info.hotelChainOther} maxLength={100} onChange={set('hotelChainOther')} error={errors.hotelChainOther} placeholder="e.g. Sarovar Hotels" />
+                  )}
+                  <TextField label="Number of floors (optional)" type="number" min="0" max="200" inputMode="numeric" value={info.floorCount}
+                    onChange={(event) => setValue('floorCount', event.target.value.replace(/\D/g, '').slice(0, 3))} error={errors.floorCount} placeholder="e.g. 4" />
+                  <TextField label="Number of restaurants (optional)" type="number" min="0" max="50" inputMode="numeric" value={info.restaurantCount}
+                    onChange={(event) => setValue('restaurantCount', event.target.value.replace(/\D/g, '').slice(0, 2))} error={errors.restaurantCount} placeholder="e.g. 1" />
+                  <ResponsiveSelectField label="Currency" value={info.currency} onChange={set('currency')} options={CURRENCY_OPTIONS} error={errors.currency} />
+                  <ResponsiveSelectField label="Time zone" value={info.timezone} onChange={set('timezone')} options={TIMEZONE_OPTIONS} error={errors.timezone} />
                 </div>
+                <Collapsible title="Property description (optional)" subtitle="100–500 words about the property, its rooms and the area." badge={info.description.trim() ? `${wordCount(info.description)} words` : null} forceOpen={Boolean(errors.description)}>
+                  <div className="pi-grid">
+                    <TextField full as="textarea" rows={7} label="Description" value={info.description} maxLength={5000} onChange={set('description')} error={errors.description}
+                      hint={`${wordCount(info.description)} words · 100–500 words · ${info.description.length} / 5000 characters`} />
+                  </div>
+                </Collapsible>
               </SectionCard>
 
               <SectionCard icon={Info} title="Contact details shared with guests" subtitle="Use these details for guest questions about their stay.">
@@ -2071,7 +2421,42 @@ export function PropertyInfoPage({ property, onPropertyChange }) {
                     placeholder="10-digit mobile number"
                   />
                   <TextField label="Landline no. (optional)" type="tel" value={info.landline} maxLength={25} onChange={(event) => setValue('landline', event.target.value.replace(/[^\d+\s()-]/g, ''))} error={errors.landline} autoComplete="tel" placeholder="Include area code" />
+                  <TextField label="Contact person name" value={info.contactPersonName} maxLength={100} onChange={set('contactPersonName')} error={errors.contactPersonName} autoComplete="name" placeholder="e.g. Rahul Sharma" />
+                  <TextField label="Designation (optional)" value={info.contactPersonDesignation} maxLength={60} onChange={set('contactPersonDesignation')} error={errors.contactPersonDesignation} placeholder="e.g. Front office manager" />
+                  <TextField
+                    full
+                    label={`Customer care number(s) · up to ${MAX_CUSTOMER_CARE_NUMBERS}`}
+                    type="tel"
+                    inputMode="numeric"
+                    value={info.customerCareNumbers}
+                    onChange={(event) => setValue('customerCareNumbers', event.target.value.replace(/[^\d,\s]/g, '').slice(0, 70))}
+                    error={errors.customerCareNumbers}
+                    placeholder="9876543210, 9123456780"
+                    hint="10-digit mobile numbers that get booking SMS and WhatsApp. Separate several with commas."
+                  />
+                  <div className="pi-field span-all">
+                    <label className="pwx-inline-check">
+                      <input type="checkbox" checked={info.whatsappSameAsMobile} onChange={(event) => setValue('whatsappSameAsMobile', event.target.checked)} />
+                      <span>WhatsApp number is the same as the mobile number</span>
+                    </label>
+                  </div>
+                  {!info.whatsappSameAsMobile && (
+                    <TextField label="WhatsApp number" type="tel" inputMode="numeric" maxLength={10} value={info.whatsappMobile}
+                      onChange={(event) => setValue('whatsappMobile', sanitizeMobile(event.target.value))} error={errors.whatsappMobile} placeholder="10-digit mobile number" />
+                  )}
                 </div>
+                <Collapsible
+                  title="More phones, emails and websites (optional)"
+                  subtitle="Other ways guests can reach you. Separate several with commas."
+                  badge={[info.phones, info.emails, info.websites].some((value) => splitList(value).length) ? 'Added' : null}
+                  forceOpen={Boolean(errors.phones || errors.emails || errors.websites)}
+                >
+                  <div className="pi-grid">
+                    <TextField full label="Other phone numbers" type="tel" value={info.phones} maxLength={300} onChange={set('phones')} error={errors.phones} placeholder="022 2640 1234, +91 98765 43210" />
+                    <TextField full label="Other email addresses" type="email" value={info.emails} maxLength={1000} onChange={set('emails')} error={errors.emails} placeholder="sales@yourhotel.com, events@yourhotel.com" />
+                    <TextField full label="Websites" type="url" value={info.websites} maxLength={1000} onChange={set('websites')} error={errors.websites} placeholder="https://www.yourhotel.com" />
+                  </div>
+                </Collapsible>
                 <p className="pi-hint"><Info size={16} aria-hidden="true" />These details are shared with guests on your property page after approval.</p>
               </SectionCard>
 

@@ -641,6 +641,7 @@
 }
 
 .fbd-ledger-values dt {
+  min-width: 0;
   color: var(--muted);
   font-size: 9px;
   font-weight: 800;
@@ -649,7 +650,8 @@
 
 .fbd-ledger-values dd {
   margin: 0;
-  overflow-wrap: anywhere;
+  /* Break between words only, so short values like "Uploaded" stay whole. */
+  overflow-wrap: break-word;
   font-size: 10px;
   font-weight: 700;
   text-align: right;
@@ -1110,3 +1112,8 @@
     width: 100%;
   }
 }
+
+/* Required / optional document marks (26 Dec 2026) */
+.fbd-doc-required, .fbd-doc-optional { margin-left: 6px; padding: 1px 7px; border-radius: 999px; font-size: 10px; font-style: normal; font-weight: 800; vertical-align: middle; }
+.fbd-doc-required { background: #fff1e8; color: #8a4a24; }
+.fbd-doc-optional { background: #eef3f0; color: #5f6f67; }

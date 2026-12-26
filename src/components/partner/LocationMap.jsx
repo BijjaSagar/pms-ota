@@ -108,8 +108,8 @@ export function LocationMap({ latitude, longitude, onPick, disabled = false, chi
 
   return (
     <div className="pi-map-shell pi-map-live">
-      <div ref={hostRef} className="pi-map-canvas" role="application" aria-label="Map. Drag the pin or tap the map to set your property's exact location." />
-      <span className="pi-map-hint" aria-hidden="true">{hasPoint ? 'Drag the pin to the exact spot' : 'Tap the map to drop a pin'}</span>
+      <div ref={hostRef} className="pi-map-canvas" role="application" aria-label={onPick ? "Map. Drag the pin or tap the map to set your property's exact location." : 'Map showing the property location.'} />
+      {onPick && <span className="pi-map-hint" aria-hidden="true">{hasPoint ? 'Drag the pin to the exact spot' : 'Tap the map to drop a pin'}</span>}
       {children}
     </div>
   );

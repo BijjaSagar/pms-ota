@@ -9,6 +9,8 @@ export const CHANGE_FIELD_LABELS = {
   typeCode: 'Property type',
   starRating: 'Star rating',
   buildingName: 'Building / apartment',
+  streetAddress: 'Street address',
+  landmark: 'Landmark',
   area: 'Area',
   pincode: 'Pincode',
   city: 'City',
@@ -21,7 +23,7 @@ export const CHANGE_FIELD_LABELS = {
 /** "hotel name", "star rating", "address": for "Your change to the … was not approved". */
 const CHANGE_FIELD_NOUNS = {
   name: 'hotel name', typeCode: 'property type', starRating: 'star rating',
-  buildingName: 'address', area: 'address', pincode: 'address', city: 'address', state: 'address', country: 'address',
+  buildingName: 'address', streetAddress: 'address', landmark: 'address', area: 'address', pincode: 'address', city: 'address', state: 'address', country: 'address',
   latitude: 'map location', longitude: 'map location',
 };
 

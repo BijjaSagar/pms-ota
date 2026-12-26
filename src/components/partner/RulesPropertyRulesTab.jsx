@@ -70,7 +70,7 @@ const SECTIONS = [
   {
     id: 'meal-prices',
     label: 'Meal Prices (per room)',
-    hint: 'One price per room per night, for everyone in the room (never per guest). Breakfast is used when a room has no breakfast plan; plan default rates that follow these prices update when you save.',
+    hint: 'One price per room per night, for everyone in the room (never per guest). Enter 0 when the meal is not served. Breakfast is used when a room has no breakfast plan; plan default rates that follow these prices update when you save.',
     fields: MEAL_PRICES,
   },
 ];
@@ -124,7 +124,7 @@ export function checkRulesForm(form) {
     if (['petChargeAmount', 'adultMattressCharge', 'childMattressCharge'].includes(field) && (!MONEY.test(value) || Number(value) > 100000)) errors[field] = 'Enter an amount in rupees (0 to 1,00,000).';
     if (['adultExtraBedType', 'kidExtraBedType', 'extraBedInclusion', 'petChargeFrequency'].includes(field) && !value) errors[field] = 'Choose one.';
     if (field === 'maxPets' && !(Number.isInteger(Number(value)) && Number(value) >= 1 && Number(value) <= 10)) errors[field] = 'Enter 1 to 10.';
-    if (MEAL_PRICES.includes(field) && (!MEAL_MONEY.test(value) || Number(value) < 1)) errors[field] = 'Enter a price per room per night, from ₹1.';
+    if (MEAL_PRICES.includes(field) && !MEAL_MONEY.test(String(value ?? '').trim())) errors[field] = 'Enter a price per room per night (₹0 = not served).';
   });
   return errors;
 }
@@ -201,7 +201,7 @@ export default function RulesPropertyRulesTab({ form, errors, dirty, onChange, o
     else if (field === 'extraBedInclusion') control = <select value={value} aria-invalid={Boolean(error)} onChange={(event) => onChange(field, event.target.value)}><option value="">Choose</option>{EXTRA_BED_INCLUSION.map(([code, text]) => <option key={code} value={code}>{text}</option>)}</select>;
     else if (field === 'adultExtraBedType' || field === 'kidExtraBedType') control = <select value={value} aria-invalid={Boolean(error)} onChange={(event) => onChange(field, event.target.value)}><option value="">Choose a bed type</option>{masters('extraBedType').map(([code, text]) => <option key={code} value={code}>{text}</option>)}</select>;
     else if (field === 'maxPets') control = <input type="number" min="1" max="10" step="1" inputMode="numeric" value={value} aria-invalid={Boolean(error)} onChange={(event) => onChange(field, event.target.value)} />;
-    else if (MEAL_PRICES.includes(field)) control = <input type="number" min="1" step="0.01" inputMode="decimal" value={value} aria-invalid={Boolean(error)} onChange={(event) => onChange(field, event.target.value)} placeholder="e.g. 250" />;
+    else if (MEAL_PRICES.includes(field)) control = <input type="number" min="0" step="0.01" inputMode="decimal" value={value} aria-invalid={Boolean(error)} onChange={(event) => onChange(field, event.target.value)} placeholder="e.g. 250" />;
     else control = <input type="number" min="0" max="100000" step="0.01" inputMode="decimal" value={value} aria-invalid={Boolean(error)} onChange={(event) => onChange(field, event.target.value)} placeholder="0" />;
     return (
       <div className={`rpw-rule-field ${error ? 'has-error' : ''}`} key={field} id={`rule-${field}`}>
