@@ -1,6 +1,7 @@
 // Super Admin — Partner Approvals Queue & Property Review Details
 // Static UI-only implementation: shows multiple properties first, then opens full property review on click.
 import { useMemo, useState } from 'react';
+import { Navigate, useLocation, useNavigate } from 'react-router-dom';
 import {
   AlertCircle,
   ArrowLeft,
@@ -9,11 +10,14 @@ import {
   Clock,
   Flag,
   Info,
+  LogOut,
   MapPin,
   Menu,
   RotateCw,
   X,
 } from 'lucide-react';
+import { useSuperAdminAuth } from '../../lib/context/SuperAdminAuthContext.jsx';
+import { RouteLoading } from '../../components/AppStatus.jsx';
 import {
   ALTERNATE_REVIEWERS,
   DECISION_OPTIONS,
@@ -87,6 +91,10 @@ function buildInitialSectionsFor(property) {
 }
 
 export default function PropertyApprovalsPage() {
+  const navigate = useNavigate();
+  const location = useLocation();
+  const { isAuthenticated, authReady, logout } = useSuperAdminAuth();
+
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
@@ -337,6 +345,19 @@ export default function PropertyApprovalsPage() {
         ? 'Reject listing'
         : `Send to partner · ${totalFlags} ${totalFlags === 1 ? 'flag' : 'flags'}`;
 
+  if (!authReady) {
+    return <RouteLoading />;
+  }
+
+  if (!isAuthenticated) {
+    return <Navigate to="/super-admin/login" state={{ from: location }} replace />;
+  }
+
+  const handleSignOut = async () => {
+    await logout();
+    navigate('/super-admin/login', { replace: true });
+  };
+
   return (
     <div className="sa-shell">
       {/* Mobile Drawer Backdrop */}
@@ -466,6 +487,15 @@ export default function PropertyApprovalsPage() {
             >
               <RotateCw size={15} aria-hidden="true" />
               <span className="sa-ping-dot" aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              className="sa-top-icon-btn"
+              aria-label="Sign out"
+              title="Sign out"
+              onClick={handleSignOut}
+            >
+              <LogOut size={15} aria-hidden="true" />
             </button>
           </div>
         </header>
