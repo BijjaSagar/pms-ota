@@ -998,6 +998,122 @@
   gap: 10px;
 }
 
+/* ---------- Amenities (Separate Scrollable Category Cards + Category Check/Flag + Yes/No) ---------- */
+.sa-amenity-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  max-height: 680px;
+  overflow-y: auto;
+  padding-right: 4px;
+  scrollbar-width: thin;
+}
+
+.sa-amenity-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px 16px 16px;
+  border-radius: var(--r-sm);
+  border: 1px solid var(--line);
+  background: var(--bg);
+}
+
+.sa-amenity-panel.is-flagged {
+  background: #FDF4F2;
+  border-color: #EBC5BD;
+}
+
+.sa-amenity-panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--line);
+}
+
+.sa-amenity-panel-head h3 {
+  margin: 0;
+  font-family: var(--font);
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.sa-amenity-panel-head span {
+  display: block;
+  margin-top: 2px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.sa-amenity-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.sa-amenity-item-card {
+  gap: 10px;
+}
+
+.sa-amenity-item-name {
+  display: block;
+  font-family: var(--font);
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--ink);
+  line-height: 1.35;
+}
+
+.sa-amenity-item-card.is-flagged .sa-amenity-item-name {
+  color: #B3412F;
+}
+
+.sa-yesno-group {
+  display: inline-grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  width: 100%;
+  max-width: 196px;
+}
+
+.sa-yesno-btn {
+  min-height: 32px;
+  padding: 0 12px;
+  border-radius: 9px;
+  border: 1px solid var(--line-input);
+  background: var(--bg);
+  color: var(--muted);
+  font-family: var(--font);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.14s var(--ease);
+}
+
+.sa-yesno-btn:hover {
+  border-color: var(--accent);
+  color: var(--ink);
+}
+
+.sa-yesno-btn.is-on {
+  background: var(--sage);
+  border-color: var(--accent);
+  color: var(--accent-dark);
+  font-weight: 700;
+}
+
+@media (max-width: 640px) {
+  .sa-amenity-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
 .sa-field-card {
   padding: 13px 15px;
   border-radius: var(--r-sm);
