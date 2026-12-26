@@ -1,5 +1,7 @@
 .pvm-workspace {
   display: grid;
+  /* One column that may shrink below its content (the tab bar scrolls instead of widening the page). */
+  grid-template-columns: minmax(0, 1fr);
   gap: 18px;
 }
 
@@ -1326,4 +1328,21 @@
 .pvm-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 @media (max-width: 700px) {
   .pvm-bar { align-items: stretch; flex-direction: column-reverse; }
+}
+
+/* Minimum photos rule (26 Dec 2026) */
+.pvm-min-rule { display: grid; grid-template-columns: auto minmax(0, 1fr) 120px; align-items: center; gap: 10px; padding: 11px 14px; border: 1px solid #cfe0d6; border-radius: 12px; background: #f3f8f5; color: #2f5446; font-size: 13px; }
+.pvm-min-rule.is-short { border-color: #f0d58a; background: #fff8e6; color: #6b4b00; }
+.pvm-min-rule svg { flex-shrink: 0; }
+.pvm-min-meter { display: block; height: 6px; overflow: hidden; border-radius: 999px; background: rgba(0, 0, 0, .08); }
+.pvm-min-meter span { display: block; height: 100%; border-radius: inherit; background: currentColor; transition: width .2s ease; }
+@media (max-width: 560px) {
+  .pvm-min-rule { grid-template-columns: auto minmax(0, 1fr); }
+  .pvm-min-meter { grid-column: 1 / -1; }
+}
+
+/* Phones: the photo counter text gets the full width, the meter goes under it. */
+@media (max-width: 520px) {
+  .pvm-min-rule { grid-template-columns: auto minmax(0, 1fr); }
+  .pvm-min-meter { grid-column: 1 / -1; }
 }

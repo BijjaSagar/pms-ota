@@ -56,6 +56,10 @@ function emptyRoomForm() {
     roomCount: '1',
     bathroomCount: '1',
     beds: [{ bedType: first(BED_TYPE_OPTIONS), count: '1' }],
+    hasAlternateBeds: false,
+    alternateBeds: [{ bedType: first(BED_TYPE_OPTIONS), count: '1' }],
+    smokingAllowed: '',
+    minNights: '1',
     extraBedsAllowed: false,
     maxExtraBeds: '1',
     baseAdults: '2',
@@ -85,6 +89,12 @@ function roomForm(room) {
     roomCount: text(room.roomCount),
     bathroomCount: text(room.bathroomCount),
     beds: (room.beds?.length ? room.beds : [{ bedType: room.bedType, count: 1 }]).map((bed) => ({ bedType: bed.bedType, count: text(bed.count) })),
+    hasAlternateBeds: Boolean(room.alternateBeds?.length),
+    alternateBeds: room.alternateBeds?.length
+      ? room.alternateBeds.map((bed) => ({ bedType: bed.bedType, count: text(bed.count) }))
+      : [{ bedType: first(BED_TYPE_OPTIONS), count: '1' }],
+    smokingAllowed: room.smokingAllowed === true ? 'yes' : room.smokingAllowed === false ? 'no' : '',
+    minNights: text(room.minNights ?? 1),
     extraBedsAllowed: Boolean(room.extraBedsAllowed),
     maxExtraBeds: text(room.maxExtraBeds || 1),
     baseAdults: text(room.baseAdults),
@@ -115,6 +125,15 @@ function validateRoom(form) {
   if (!form.beds.length) errors.beds = 'Add at least one bed.';
   else if (form.beds.some((bed) => !bed.bedType || !whole(bed.count) || int(bed.count) < 1 || int(bed.count) > 20)) errors.beds = 'Choose each bed type and a count of 1–20.';
   else if (new Set(bedTypes).size !== bedTypes.length) errors.beds = 'Each bed type can be listed once.';
+  if (form.hasAlternateBeds) {
+    const altTypes = form.alternateBeds.map((bed) => bed.bedType);
+    if (!form.alternateBeds.length) errors.alternateBeds = 'Add at least one bed, or answer No.';
+    else if (form.alternateBeds.some((bed) => !bed.bedType || !whole(bed.count) || int(bed.count) < 1 || int(bed.count) > 20)) errors.alternateBeds = 'Choose each bed type and a count of 1–20.';
+    else if (new Set(altTypes).size !== altTypes.length) errors.alternateBeds = 'Each bed type can be listed once.';
+    else if (!errors.beds && JSON.stringify([...form.alternateBeds].map((b) => `${b.bedType}:${int(b.count)}`).sort()) === JSON.stringify([...form.beds].map((b) => `${b.bedType}:${int(b.count)}`).sort())) errors.alternateBeds = 'The other arrangement is the same as the main beds.';
+  }
+  if (form.smokingAllowed !== 'yes' && form.smokingAllowed !== 'no') errors.smokingAllowed = 'Choose whether this is a smoking room.';
+  if (!whole(form.minNights) || int(form.minNights) < 1 || int(form.minNights) > 30) errors.minNights = 'Enter 1–30 nights.';
   if (form.extraBedsAllowed && (!whole(form.maxExtraBeds) || int(form.maxExtraBeds) < 1 || int(form.maxExtraBeds) > 20)) errors.maxExtraBeds = 'Enter 1–20 extra beds.';
   const occ = ['baseAdults', 'maxAdults', 'baseChildren', 'maxChildren', 'maxOccupancy'];
   occ.forEach((key) => { if (!whole(form[key])) errors[key] = 'Enter a whole number.'; });
@@ -143,6 +162,10 @@ function roomBody(form) {
     roomCount: int(form.roomCount),
     bathroomCount: int(form.bathroomCount),
     beds: form.beds.map((bed) => ({ bedType: bed.bedType, count: int(bed.count) })),
+    // An empty list clears a saved "or" arrangement.
+    alternateBeds: form.hasAlternateBeds ? form.alternateBeds.map((bed) => ({ bedType: bed.bedType, count: int(bed.count) })) : [],
+    smokingAllowed: form.smokingAllowed === 'yes',
+    minNights: int(form.minNights),
     extraBedsAllowed: form.extraBedsAllowed,
     maxExtraBeds: form.extraBedsAllowed ? int(form.maxExtraBeds) : undefined,
     baseAdults: int(form.baseAdults),
@@ -177,6 +200,16 @@ function validatePlan(form) {
   if (!MONEY.test(form.weekdayRate) || Number(form.weekdayRate) < 1) errors.weekdayRate = 'Enter the rate in rupees.';
   if (form.weekendRate && (!MONEY.test(form.weekendRate) || Number(form.weekendRate) < 1)) errors.weekendRate = 'Enter the rate in rupees, or leave it empty.';
   ['extraAdultRate', 'childRate'].forEach((key) => { if (!MONEY.test(String(form[key] || '0'))) errors[key] = 'Enter an amount (0 for none).'; });
+  return errors;
+}
+
+/** Edit an existing rate plan: only name, description and (day use) hours change. */
+function validatePlanEdit(form) {
+  const errors = {};
+  const name = form.name.trim();
+  if (name.length < 2 || name.length > 60) errors.name = 'Enter a name (2–60 characters).';
+  if (form.description.length > 500) errors.description = 'Keep it under 500 characters.';
+  if (form.kind === 'DAY_USE' && (!whole(form.dayUseHours) || int(form.dayUseHours) < 1 || int(form.dayUseHours) > 23)) errors.dayUseHours = 'Enter 1–23 hours.';
   return errors;
 }
 
@@ -282,7 +315,7 @@ export default function RoomsRateplansWorkspace({ property, onPropertyChange }) 
   }, []);
 
   const detailRoom = modal?.roomId ? rooms.find((room) => room.id === modal.roomId) : null;
-  const close = () => { setModal(null); setConfirmRemove(false); };
+  const close = () => { setModal(null); setConfirmRemove(false); setEditPlan(null); };
 
   /** Runs a change; the server answers with the whole property. */
   const run = async (key, action, success) => {
@@ -310,9 +343,9 @@ export default function RoomsRateplansWorkspace({ property, onPropertyChange }) 
     setForm((current) => ({ ...current, [key]: value }));
     setErrors((current) => ({ ...current, [key]: undefined }));
   };
-  const setBed = (index, key, value) => {
-    setForm((current) => ({ ...current, beds: current.beds.map((bed, i) => (i === index ? { ...bed, [key]: value } : bed)) }));
-    setErrors((current) => ({ ...current, beds: undefined }));
+  const setBed = (index, key, value, list = 'beds') => {
+    setForm((current) => ({ ...current, [list]: current[list].map((bed, i) => (i === index ? { ...bed, [key]: value } : bed)) }));
+    setErrors((current) => ({ ...current, [list]: undefined }));
   };
 
   const saveRoomForm = async () => {
@@ -412,6 +445,34 @@ export default function RoomsRateplansWorkspace({ property, onPropertyChange }) 
       const fieldProblems = apiErrors(problem);
       trackRoomForm('CREATE_RATE_PLAN', false, { errorCount: Object.keys(fieldProblems).length || 1, reason: apiReason(problem), recordId: room.id });
       if (Object.keys(fieldProblems).length) setPlanErrors(fieldProblems);
+    }
+  };
+
+  const [editPlan, setEditPlan] = useState(null);
+  const [editPlanErrors, setEditPlanErrors] = useState({});
+  const openEditPlan = (plan) => {
+    setEditPlanErrors({});
+    setEditPlan({ id: plan.id, kind: plan.kind, standard: plan.standard, name: plan.name ?? '', description: plan.description ?? '', dayUseHours: text(plan.dayUseHours ?? 6) });
+  };
+  const saveEditPlan = async () => {
+    const problems = validatePlanEdit(editPlan);
+    setEditPlanErrors(problems);
+    if (Object.keys(problems).length) {
+      trackRoomForm('EDIT_RATE_PLAN', false, { errorCount: Object.keys(problems).length, reason: 'VALIDATION', recordType: 'RATE_PLAN', recordId: editPlan.id });
+      return;
+    }
+    const room = detailRoom;
+    try {
+      await run(`plan-${editPlan.id}`, () => updateRatePlan(propertyId, room.id, editPlan.id, {
+        name: editPlan.name.trim(),
+        description: editPlan.description.trim() || null,
+        dayUseHours: editPlan.kind === 'DAY_USE' ? int(editPlan.dayUseHours) : undefined,
+      }), `${editPlan.name.trim()} saved.`);
+      setEditPlan(null);
+    } catch (problem) {
+      const fieldProblems = apiErrors(problem);
+      trackRoomForm('EDIT_RATE_PLAN', false, { errorCount: Object.keys(fieldProblems).length || 1, reason: apiReason(problem), recordType: 'RATE_PLAN', recordId: editPlan.id });
+      if (Object.keys(fieldProblems).length) setEditPlanErrors(fieldProblems);
     }
   };
 
@@ -576,6 +637,40 @@ export default function RoomsRateplansWorkspace({ property, onPropertyChange }) 
                 <Stepper label="extra beds" min={1} max={20} value={form.maxExtraBeds} onChange={(value) => setField('maxExtraBeds', value)} />
               </Field>
             ) : null}
+            <div className="rrw-amenity-row">
+              <span>Can the beds be set up another way? <small className="rrw-hint">e.g. 1 King bed or 2 Twin beds</small></span>
+              <YesNo value={form.hasAlternateBeds ? 'yes' : 'no'} onChange={(value) => setField('hasAlternateBeds', value === 'yes')} />
+            </div>
+            {form.hasAlternateBeds ? (
+              <div className="rrw-alt-beds">
+                <span className="rrw-alt-label">Or</span>
+                {form.alternateBeds.map((bed, index) => (
+                  <div className="rrw-bed-row" key={index}>
+                    <select value={bed.bedType} aria-label={`Other arrangement bed type ${index + 1}`} onChange={(event) => setBed(index, 'bedType', event.target.value, 'alternateBeds')}>
+                      {BED_TYPE_OPTIONS.map(([value, label]) => <option key={value} value={value} disabled={!value}>{label}</option>)}
+                    </select>
+                    <Stepper label={`other arrangement beds of type ${index + 1}`} min={1} max={20} value={bed.count} onChange={(value) => setBed(index, 'count', value, 'alternateBeds')} />
+                    <button type="button" className="rrw-icon-btn" aria-label={`Remove other arrangement bed ${index + 1}`} disabled={form.alternateBeds.length === 1}
+                      onClick={() => setField('alternateBeds', form.alternateBeds.filter((_, i) => i !== index))}><Trash2 size={15} aria-hidden="true" /></button>
+                  </div>
+                ))}
+                {errors.alternateBeds ? <small className="rrw-error" role="alert">{errors.alternateBeds}</small> : null}
+                <button type="button" className="rrw-link" disabled={form.alternateBeds.length >= 6}
+                  onClick={() => setField('alternateBeds', [...form.alternateBeds, { bedType: values(BED_TYPE_OPTIONS).find(([value]) => !form.alternateBeds.some((b) => b.bedType === value))?.[0] ?? '', count: '1' }])}>
+                  <Plus size={14} aria-hidden="true" /> Add another bed type
+                </button>
+              </div>
+            ) : null}
+          </div>
+
+          <h4 className="rrw-form-title">Stay rules</h4>
+          <div className="rrw-form-grid">
+            <Field label="Is this a smoking room?" error={errors.smokingAllowed} hint="No = a non-smoking room.">
+              <YesNo value={form.smokingAllowed} onChange={(value) => setField('smokingAllowed', value)} />
+            </Field>
+            <Field label="Minimum nights per booking" error={errors.minNights} hint="1 to 30 nights.">
+              <Stepper label="minimum nights" min={1} max={30} value={form.minNights} onChange={(value) => setField('minNights', value)} />
+            </Field>
           </div>
 
           <h4 className="rrw-form-title">Occupancy (per room)</h4>
@@ -723,6 +818,7 @@ export default function RoomsRateplansWorkspace({ property, onPropertyChange }) 
                     {plan.description ? <p>{plan.description}</p> : null}
                   </div>
                   <div className="rrw-plan-actions">
+                    <button type="button" data-track-action="EDIT_RATE_PLAN_CLICKED" data-track-module="PARTNER_ROOMS" data-track-record-type="RATE_PLAN" data-track-record-id={plan.id} onClick={() => openEditPlan(plan)} disabled={busy === `plan-${plan.id}`} aria-label={`Edit ${plan.name}`}><Pencil size={14} aria-hidden="true" /></button>
                     <label className="rrw-switch is-small" title={locked ? 'Room only is always sold' : plan.active ? 'On sale' : 'Off'}>
                       <input type="checkbox" checked={plan.active} disabled={locked || busy === `plan-${plan.id}`} onChange={() => togglePlan(detailRoom, plan)} aria-label={`${plan.name} on sale`} />
                       <span className="rrw-switch-track"><span className="rrw-switch-thumb" /></span>
@@ -736,6 +832,27 @@ export default function RoomsRateplansWorkspace({ property, onPropertyChange }) 
             })}
             {!(detailRoom.ratePlans ?? []).length && <p className="rrw-drawer-empty">No rateplans are attached to this room yet.</p>}
           </div>
+          {editPlan ? (
+            <section className="rrw-plan-edit" aria-label="Edit rateplan">
+              <h4 className="rrw-drawer-label">Edit rateplan</h4>
+              <Field label="Name" error={editPlanErrors.name} full>
+                <input value={editPlan.name} maxLength={60} onChange={(event) => { setEditPlan((current) => ({ ...current, name: event.target.value })); setEditPlanErrors((current) => ({ ...current, name: undefined })); }} />
+              </Field>
+              <Field label="Description (optional)" error={editPlanErrors.description} full hint={`${editPlan.description.length} / 500`}>
+                <textarea rows={2} maxLength={500} value={editPlan.description} onChange={(event) => { setEditPlan((current) => ({ ...current, description: event.target.value })); setEditPlanErrors((current) => ({ ...current, description: undefined })); }} />
+              </Field>
+              {editPlan.kind === 'DAY_USE' ? (
+                <Field label="Hours of stay" error={editPlanErrors.dayUseHours}>
+                  <Stepper label="hours" min={1} max={23} value={editPlan.dayUseHours} onChange={(value) => { setEditPlan((current) => ({ ...current, dayUseHours: value })); setEditPlanErrors((current) => ({ ...current, dayUseHours: undefined })); }} />
+                </Field>
+              ) : null}
+              <p className="rrw-hint">Rates are changed in Rates &amp; Inventory.</p>
+              <div className="rrw-plan-edit-actions">
+                <button type="button" className="rrw-btn is-light" onClick={() => setEditPlan(null)}>Cancel</button>
+                <button type="button" className="rrw-btn is-primary" onClick={saveEditPlan} disabled={busy === `plan-${editPlan.id}`}>{busy === `plan-${editPlan.id}` ? 'Saving…' : 'Save rateplan'}</button>
+              </div>
+            </section>
+          ) : null}
           <button type="button" className="rrw-btn is-primary is-full" onClick={() => openPlan(detailRoom)}><Plus size={15} aria-hidden="true" /> Add Rateplan</button>
           {confirmRemove ? (
             <div className="rrw-confirm" role="alertdialog" aria-label="Remove this room">

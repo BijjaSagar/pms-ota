@@ -487,9 +487,14 @@
   .ptp-bar-label-short { display: inline; }
 }
 
-/* Small phones (≤360px): tighter switch and tiles; drop the "Partner Hub" tag so the bar stays on one line */
-@media (max-width: 360px) {
+/* Phones up to 400px (iPhone SE / mini, small Androids): menu + logo + tag + account do not fit
+   on one line, so the "Partner Hub" tag goes (the drawer and page titles still say Partner Hub). */
+@media (max-width: 400px) {
   .lp-hub-tag { display: none; }
+}
+
+/* Small phones (≤360px): tighter switch and tiles */
+@media (max-width: 360px) {
   .ptp-switch-opt { font-size: 13px; gap: 6px; padding: 0 6px; }
   .ptp-switch-opt svg { width: 20px; height: 20px; }
   .ptp-tile { min-height: 118px; }
@@ -935,6 +940,11 @@
   border: 1px solid var(--line); border-radius: 12px; background: #fff;
 }
 .pi-policy-yesno.has-error { border-color: #B3412F; background: #FBEDEA; }
+/* A legend normally sits on the fieldset border; floating it keeps the question inside the card. */
+.pi-policy-yesno > legend { float: left; width: 100%; padding: 0; margin: 0 0 8px; }
+.pi-policy-yesno > legend + * { clear: both; }
+.pi-policy-yesno.is-compact > legend { float: none; width: auto; flex: 1 1 auto; margin: 0; }
+.pi-policy-segments .pi-segment { justify-content: center; text-align: center; }
 .pi-policy-yesno.is-compact {
   display: flex; align-items: center; justify-content: space-between; gap: 12px;
   padding: 8px 12px;
@@ -1071,6 +1081,24 @@
     backdrop-filter: blur(12px) saturate(1.4);
     border-top: 1px solid var(--line);
   }
+}
+
+/* Tablets (721–1024px): the layout is already one column (mobile-app.css), so the step list becomes the
+   same compact sideways row as on phones instead of a tall list the partner must scroll past. */
+@media (min-width: 721px) and (max-width: 1024px) {
+  .pi-rail { position: relative; top: 0; }
+  .pi-steps {
+    flex-direction: row; gap: 8px; margin-top: 14px; padding-bottom: 4px; overflow-x: auto;
+    scrollbar-width: none; overscroll-behavior-x: contain;
+    -webkit-mask-image: linear-gradient(to right, #000 0, #000 calc(100% - 24px), transparent 100%);
+    mask-image: linear-gradient(to right, #000 0, #000 calc(100% - 24px), transparent 100%);
+  }
+  .pi-steps::-webkit-scrollbar { display: none; }
+  .pi-step { flex: 0 0 auto; gap: 8px; padding: 8px 12px 8px 8px; background: var(--bg); }
+  .pi-step-btn { gap: 8px; }
+  .pi-step:not(:last-child)::before { display: none; }
+  .pi-step.is-current { background: var(--sage); }
+  .pi-step.is-locked .pi-soon { display: none; }
 }
 
 @media (max-width: 720px) {

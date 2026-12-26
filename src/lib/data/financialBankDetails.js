@@ -33,6 +33,8 @@ export const FIELD_LABELS = {
   accountNumber: 'Account number',
   confirmAccount: 'Confirm account number',
   ifsc: 'IFSC code',
+  accountType: 'Account type',
+  branch: 'Branch',
   legalName: 'Legal / business name',
   pan: 'PAN',
   hotelPan: 'Hotel PAN',
@@ -60,7 +62,23 @@ export const DOCUMENT_TYPES = {
   OWNERSHIP: { label: 'Ownership / company registration proof', hint: 'PDF or photo, up to 10 MB' },
   CANCELLED_CHEQUE: { label: 'Cancelled cheque', hint: 'Or the first page of the passbook' },
   GST_CERTIFICATE: { label: 'GST certificate', hint: 'PDF or photo, up to 10 MB' },
+  OWNER_ID_PROOF: { label: 'Owner ID proof', hint: 'Aadhaar, passport or voter ID of the owner · PDF or photo, up to 10 MB' },
+  PAN_CARD: { label: 'PAN card copy', hint: 'Copy of the PAN card · PDF or photo, up to 10 MB' },
+  TRADE_LICENCE: { label: 'Trade licence', hint: 'Optional · PDF or photo, up to 10 MB' },
+  FSSAI_LICENCE: { label: 'FSSAI licence', hint: 'Optional, if you serve food · PDF or photo, up to 10 MB' },
+  FIRE_NOC: { label: 'Fire NOC', hint: 'Optional · PDF or photo, up to 10 MB' },
 };
+/** Always required (besides what the API lists in requiredDocuments). */
+export const ALWAYS_REQUIRED_DOCUMENTS = ['OWNER_ID_PROOF', 'PAN_CARD'];
+/** Shown on every property; never required. */
+export const OPTIONAL_DOCUMENTS = ['TRADE_LICENCE', 'FSSAI_LICENCE', 'FIRE_NOC'];
+/** Required document types: the API's list (with a fallback) and the two always-required ones. */
+export const requiredDocumentsOf = (view) => [...new Set([...(view?.requiredDocuments ?? ['OWNERSHIP', 'CANCELLED_CHEQUE']), ...ALWAYS_REQUIRED_DOCUMENTS])];
+
+export const BANK_ACCOUNT_TYPES = [
+  { code: 'SAVINGS', label: 'Savings' },
+  { code: 'CURRENT', label: 'Current' },
+];
 
 export const VERIFICATION_LABELS = {
   NOT_STARTED: 'Not verified',
@@ -89,7 +107,7 @@ const nameError = (value, empty) => {
 const REGISTRATION_PATTERN = /^[A-Z0-9][A-Z0-9/-]{3,29}$/;
 
 const PHASE_KEYS = {
-  payout: ['accountHolder', 'bankName', 'accountNumber', 'confirmAccount', 'ifsc'],
+  payout: ['accountHolder', 'bankName', 'accountNumber', 'confirmAccount', 'ifsc', 'accountType', 'branch'],
   tax: ['legalName', 'pan', 'hotelPan', 'removeHotelPan', 'hasGst', 'gstin', 'gstEntityName'],
   compliance: ['hasTan', 'tanNumber', 'msmeRegistered', 'msmeCategory', 'msmeNumber', 'companyRegistered', 'companyType', 'companyRegistrationNumber', 'companyRegistrationName', 'companyRegisteredOn'],
 };
@@ -121,6 +139,8 @@ export function formFromView(view) {
     accountNumber: '',
     confirmAccount: '',
     ifsc: payout.ifsc ?? '',
+    accountType: payout.accountType ?? '',
+    branch: payout.branch ?? '',
     legalName: tax.legalName ?? '',
     pan: '',
     hotelPan: '',
@@ -175,7 +195,9 @@ const CHANGE_LABELS = {
   hasTan: 'TAN', tanNumber: 'TAN number', msmeRegistered: 'MSME', msmeCategory: 'MSME category', msmeNumber: 'Udyam number',
   companyRegistered: 'Company', companyType: 'Entity type', companyRegistrationNumber: 'Registration no.',
   companyRegistrationName: 'Registered name', companyRegisteredOn: 'Registered on',
+  accountType: 'Account type', branch: 'Branch',
   OWNERSHIP: 'Ownership proof', CANCELLED_CHEQUE: 'Cancelled cheque', GST_CERTIFICATE: 'GST certificate',
+  OWNER_ID_PROOF: 'Owner ID proof', PAN_CARD: 'PAN card copy', TRADE_LICENCE: 'Trade licence', FSSAI_LICENCE: 'FSSAI licence', FIRE_NOC: 'Fire NOC',
 };
 const shown = (value) => (value === null || value === undefined ? '—' : value === 'true' ? 'Yes' : value === 'false' ? 'No' : value);
 
@@ -205,6 +227,8 @@ export function payoutPayload(form) {
     accountNumber: account || undefined,
     confirmAccount: account ? digits(form.confirmAccount) : undefined,
     ifsc: compact(form.ifsc),
+    accountType: form.accountType || undefined,
+    branch: textValue(form.branch) || undefined,
   };
 }
 
@@ -249,6 +273,12 @@ function validatePayout(form, view) {
   if (account ? !/^\d{9,18}$/.test(account) : !view?.payout?.accountLast4) errors.accountNumber = 'Enter a valid account number (9 to 18 digits).';
   if (account && digits(form.confirmAccount) !== account) errors.confirmAccount = 'Account numbers do not match.';
   if (!IFSC_PATTERN.test(compact(form.ifsc))) errors.ifsc = 'Enter a valid IFSC, e.g. HDFC0001234.';
+  if (!BANK_ACCOUNT_TYPES.some((option) => option.code === form.accountType)) errors.accountType = 'Choose Savings or Current.';
+  const branch = textValue(form.branch);
+  if (branch) {
+    if (branch.length < 2 || branch.length > 100) errors.branch = 'Branch must be 2–100 characters.';
+    else if (!NAME_PATTERN.test(branch)) errors.branch = NAME_HINT;
+  }
   return errors;
 }
 
@@ -313,7 +343,7 @@ export function phaseCompletion(form, view) {
     result[id] = left || (view?.progress?.[id] === false ? 1 : 0);
   });
   const uploaded = new Set((view?.documents ?? []).map((doc) => doc.type));
-  result.documents = (view?.requiredDocuments ?? []).filter((type) => !uploaded.has(type)).length;
+  result.documents = (view ? requiredDocumentsOf(view) : []).filter((type) => !uploaded.has(type)).length;
   return result;
 }
 

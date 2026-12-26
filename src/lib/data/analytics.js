@@ -54,8 +54,6 @@ export const ANALYTICS_FILTER_OPTIONS = {
   brand: [
     { value: 'all', label: 'All brands' },
     { value: 'triponx', label: 'TriponX' },
-    { value: 'mmt', label: 'MakeMyTrip' },
-    { value: 'goibibo', label: 'Goibibo' },
   ],
   comparison: [
     { value: 'previous', label: 'Previous period' },

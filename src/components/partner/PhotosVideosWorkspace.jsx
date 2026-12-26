@@ -19,6 +19,8 @@ import { toUserMessage } from '../../lib/api/userMessage.js';
 
 const MAX_IMAGES = 50;
 const MAX_VIDEOS = 5;
+/** A listing needs at least this many photos in total, the cover included (API: MIN_PROPERTY_PHOTOS). */
+const MIN_PROPERTY_PHOTOS = 5;
 const NONE = '';
 const areaValue = (item) => (item.roomTypeId ? `room:${item.roomTypeId}` : item.restaurantId ? `restaurant:${item.restaurantId}` : NONE);
 const areaBody = (value) => ({
@@ -149,6 +151,9 @@ export default function PhotosVideosWorkspace({ property, onPropertyChange }) {
   const cover = photos.cover;
   const tags = MASTER_LISTS.photoTag ?? [];
   const untagged = photos.images.filter((item) => !item.tag);
+  // The cover counts once: it is either one of the gallery photos or uploaded on its own.
+  const photoTotal = photos.images.length + (cover && !photos.images.some((item) => item.id === cover.id) ? 1 : 0);
+  const photosShort = Math.max(0, MIN_PROPERTY_PHOTOS - photoTotal);
   const areas = useMemo(() => [
     ...rooms.map((room) => ({ value: `room:${room.id}`, label: room.name, kind: 'Room' })),
     ...restaurants.map((item) => ({ value: `restaurant:${item.id}`, label: item.name, kind: 'Restaurant' })),
@@ -403,6 +408,20 @@ export default function PhotosVideosWorkspace({ property, onPropertyChange }) {
           <button type="button" onClick={() => setNotice(null)} aria-label="Dismiss message"><X size={14} aria-hidden="true" /></button>
         </div>
       ) : null}
+
+      <div className={`pvm-min-rule ${photosShort || !cover ? 'is-short' : 'is-met'}`} role="status">
+        {photosShort || !cover ? <AlertTriangle size={16} aria-hidden="true" /> : <Check size={16} aria-hidden="true" />}
+        <span>
+          <strong>{Math.min(photoTotal, MIN_PROPERTY_PHOTOS)}/{MIN_PROPERTY_PHOTOS} photos</strong>
+          {' · '}
+          {photosShort
+            ? `Add ${photosShort} more photo${photosShort === 1 ? '' : 's'}: a listing needs at least ${MIN_PROPERTY_PHOTOS} photos, the cover included.`
+            : !cover
+              ? 'Enough photos. Choose a landscape photo as the cover.'
+              : `Minimum met (${photoTotal} photos incl. the cover).`}
+        </span>
+        <span className="pvm-min-meter" aria-hidden="true"><span style={{ width: `${Math.min(100, (photoTotal / MIN_PROPERTY_PHOTOS) * 100)}%` }} /></span>
+      </div>
 
       {untagged.length ? (
         <button type="button" className="pvm-warning" onClick={() => { setTagPick(NONE); changeTab('tags'); }}>

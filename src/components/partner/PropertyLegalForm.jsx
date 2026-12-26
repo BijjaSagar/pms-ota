@@ -1,21 +1,34 @@
 // Last wizard step: tax and bank details, documents, then "Submit property" (approved at once until admins review listings).
 // PAN, GSTIN and account number are never sent back by the API (last 4 only): an empty box keeps the saved one.
-import { useRef, useState } from 'react';
-import { ArrowRight, CheckCircle2, FileText, Landmark, Send, Trash2 } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { ArrowRight, CheckCircle2, FileText, Landmark, Send, ShieldCheck, Trash2 } from 'lucide-react';
 import { TextField } from '../Layout.jsx';
+import { ResponsiveSelectField } from './ResponsiveSelectField.jsx';
+import { Collapsible } from './WizardExtras.jsx';
 import {
-  DOCUMENT_ACCEPT, deleteDocument, documentFileProblem, formErrors, loadFile, saveLegal, submitProperty, uploadDocument,
+  DOCUMENT_ACCEPT, deleteDocument, documentFileProblem, formErrors, loadFile, submitProperty, uploadDocument,
 } from '../../lib/api/properties.js';
+import {
+  complianceFromApi, getFinance, saveWizardCompliance, saveWizardLegal, saveWizardTaxExtras, verifyFinanceBank,
+} from '../../lib/api/propertyWizardExtras.js';
+import {
+  BANK_ACCOUNT_TYPES, EMPTY_COMPLIANCE, LEGAL_DOCUMENTS, MSME_CATEGORY_OPTIONS, validateCompliance, validateLegalExtras,
+} from '../../lib/data/partner.js';
 import { revealFirstError } from '../../lib/utils/revealError.js';
 import { BANK_ACCOUNT_RE, GSTIN_RE, IFSC_RE, digitsOnly, upperAlnum } from '../../lib/utils/validation.js';
 import { trackDownload, trackEvent, trackFormSubmit } from '../../lib/analytics/monitoringTracker.js';
 import { toUserMessage } from '../../lib/api/userMessage.js';
+import '../../styles/partnerWizard.css';
 
 const LABELS = {
   legalName: 'Legal name', pan: 'PAN', gstin: 'GSTIN', accountHolder: 'Account holder name', bankName: 'Bank name',
-  accountNumber: 'Account number', ifsc: 'IFSC code', declaration: 'Declaration',
+  accountNumber: 'Account number', ifsc: 'IFSC code', declaration: 'Declaration', accountType: 'Account type', branch: 'Branch',
+  hotelPan: 'Hotel PAN', gstEntityName: 'GST entity name', tanNumber: 'TAN', msmeCategory: 'MSME category', msmeNumber: 'Udyam number',
+  companyType: 'Company type', companyRegistrationNumber: 'Registration number', companyRegistrationName: 'Registered name',
+  companyRegisteredOn: 'Registration date',
 };
 const compact = (v) => String(v ?? '').replace(/\s/g, '').toUpperCase();
+const YES_NO = [['yes', 'Yes'], ['no', 'No']];
 
 function validate(form, saved) {
   const errors = {};
@@ -37,48 +50,101 @@ function validate(form, saved) {
   if (account && compact(form.confirmAccount) !== account) errors.confirmAccount = 'Account numbers do not match.';
   if (!IFSC_RE.test(compact(form.ifsc))) errors.ifsc = 'Enter a valid IFSC code, e.g. HDFC0001234.';
   if (!form.declaration) errors.declaration = 'Accept the declaration to continue.';
-  return errors;
+  return { ...errors, ...validateLegalExtras(form) };
 }
 
-const formFrom = (legal) => ({
+const formFrom = (legal, finance) => ({
   legalName: legal?.legalName ?? '', pan: '', hasGst: legal ? (legal.hasGst ? 'yes' : 'no') : '', gstin: '',
   accountHolder: legal?.accountHolder ?? '', bankName: legal?.bankName ?? '', accountNumber: '', confirmAccount: '',
   ifsc: legal?.ifsc ?? '', declaration: Boolean(legal),
+  accountType: legal?.accountType ?? '', branch: legal?.branch ?? '',
+  hotelPan: '', gstEntityName: finance?.tax?.gstEntityName ?? '',
 });
 
-function DocumentRow({ label, hint, document, disabled, onPick, onRemove, onOpen }) {
+const VERIFICATION_TEXT = {
+  VERIFIED: ['Verified', 'is-ok'], FAILED: ['Failed', 'is-bad'], PENDING: ['Checking', ''], NOT_STARTED: ['Not verified', ''],
+};
+
+function DocumentRow({ label, hint, required, document, disabled, onPick, onRemove, onOpen }) {
   const inputRef = useRef(null);
   return (
-    <div className="pi-video-row">
+    <div className="pi-video-row pwx-doc-row">
       <span className="pi-video-icon"><FileText size={18} aria-hidden="true" /></span>
       <div className="pi-video-meta">
-        <strong>{label}</strong>
+        <strong>{label} <span className={`pwx-doc-tag ${required ? 'is-required' : ''}`}>{required ? 'Required' : 'Optional'}</span></strong>
         <small>{document ? document.name : hint}</small>
       </div>
       <input ref={inputRef} type="file" accept={DOCUMENT_ACCEPT} className="sr-only" aria-label={`Choose ${label}`} tabIndex={-1}
         onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ''; if (file) onPick(file); }} />
-      {document && <button type="button" className="btn btn-light" onClick={onOpen}>Open</button>}
-      <button type="button" className="btn btn-light" disabled={disabled} onClick={() => inputRef.current?.click()}>{document ? 'Replace' : 'Upload'}</button>
-      {document && (
-        <button type="button" className="pi-photo-remove pi-doc-remove" disabled={disabled} onClick={onRemove} aria-label={`Remove ${label}`}>
-          <Trash2 size={14} aria-hidden="true" />
-        </button>
-      )}
+      <div className="pwx-doc-actions">
+        {document && <button type="button" className="btn btn-light" onClick={onOpen}>Open</button>}
+        <button type="button" className="btn btn-light" disabled={disabled} onClick={() => inputRef.current?.click()}>{document ? 'Replace' : 'Upload'}</button>
+        {document && (
+          <button type="button" className="pi-photo-remove pi-doc-remove" disabled={disabled} onClick={onRemove} aria-label={`Remove ${label}`}>
+            <Trash2 size={14} aria-hidden="true" />
+          </button>
+        )}
+      </div>
     </div>
+  );
+}
+
+function YesNoField({ name, legend, value, onChange, error }) {
+  return (
+    <fieldset className={`pi-field ${error ? 'has-error' : ''}`}>
+      <legend className="pi-label">{legend}</legend>
+      <div className="pi-segments">
+        {YES_NO.map(([option, label]) => (
+          <label key={option} className={`pi-segment ${value === option ? 'is-on' : ''}`}>
+            <input type="radio" name={name} value={option} checked={value === option} onChange={() => onChange(option)} className="sr-only" />
+            {label}
+          </label>
+        ))}
+      </div>
+      {error && <span className="field-error" role="alert">{error}</span>}
+    </fieldset>
   );
 }
 
 export function PropertyLegalForm({ property, SectionCard, allOtherComplete, onSaved, onSubmitted, onBack, notify, noticeMarkup }) {
   const saved = property.legal;
   const formRef = useRef(null);
+  const complianceRef = useRef(null);
   const busyRef = useRef(false);
   const [busy, setBusy] = useState('');
-  const [form, setForm] = useState(() => formFrom(saved));
+  const [form, setForm] = useState(() => formFrom(saved, null));
   const [dirty, setDirty] = useState(!saved);
   const [errors, setErrors] = useState({});
-  const complete = property.completedSections.includes('legal') && !dirty;
+  // Finance view (GET .../information/finance): bank check, hotel PAN, GST entity name, TAN / MSME / company.
+  const [finance, setFinance] = useState(null);
+  const [compliance, setCompliance] = useState(EMPTY_COMPLIANCE);
+  const [complianceErrors, setComplianceErrors] = useState({});
+  const touchedRef = useRef(false);
+  const complianceTouchedRef = useRef(false);
+
+  useEffect(() => {
+    let alive = true;
+    getFinance(property.id)
+      .then((view) => {
+        if (!alive) return;
+        setFinance(view);
+        if (!touchedRef.current) setForm((current) => ({ ...current, gstEntityName: view?.tax?.gstEntityName ?? current.gstEntityName }));
+        if (!complianceTouchedRef.current && view?.compliance) setCompliance(complianceFromApi(view.compliance));
+      })
+      .catch(() => { /* not available yet: the optional blocks start empty */ });
+    return () => { alive = false; };
+  }, [property.id]);
+
+  const documentOf = (type) => property.documents.find((item) => item.type === type);
+  const documents = LEGAL_DOCUMENTS.filter(([type]) => type !== 'GST_CERTIFICATE' || form.hasGst === 'yes');
+  const missingDocuments = documents.filter(([type, , , required]) => required && !documentOf(type)).map(([, label]) => label);
+  const accountTypeSaved = Boolean(saved?.accountType);
+  const complete = property.completedSections.includes('legal') && !dirty && missingDocuments.length === 0;
+  const verification = finance?.payout?.verification;
+  const [statusText, statusClass] = VERIFICATION_TEXT[verification?.status] ?? VERIFICATION_TEXT.NOT_STARTED;
 
   const setValue = (key, value) => {
+    touchedRef.current = true;
     setForm((current) => ({ ...current, [key]: value }));
     setErrors(({ [key]: _removed, ...rest }) => rest);
     setDirty(true);
@@ -88,9 +154,17 @@ export function PropertyLegalForm({ property, SectionCard, allOtherComplete, onS
   const field = (key, clean = (v) => v) => ({
     value: form[key], onChange: (event) => setValue(key, clean(event.target.value)), error: errors[key], 'aria-invalid': Boolean(errors[key]),
   });
+  const setComplianceValue = (key, value) => {
+    complianceTouchedRef.current = true;
+    setCompliance((current) => ({ ...current, [key]: value }));
+    setComplianceErrors(({ [key]: _removed, ...rest }) => rest);
+  };
+  const complianceField = (key, clean = (v) => v) => ({
+    value: compliance[key], onChange: (event) => setComplianceValue(key, clean(event.target.value)), error: complianceErrors[key],
+  });
 
   // One request at a time: a second click while one runs is ignored.
-  const run = async (name, work) => {
+  const run = async (name, work, { setFieldErrors = setErrors, scope = formRef } = {}) => {
     if (busyRef.current) return;
     busyRef.current = true;
     setBusy(name);
@@ -98,10 +172,10 @@ export function PropertyLegalForm({ property, SectionCard, allOtherComplete, onS
     try {
       await work();
     } catch (error) {
-      const found = formErrors(error, LABELS);
-      setErrors((current) => ({ ...current, ...found }));
+      const found = Object.fromEntries(Object.entries(formErrors(error, LABELS)).map(([key, message]) => [key.split('.')[0], message]));
+      setFieldErrors((current) => ({ ...current, ...found }));
       notify({ kind: 'error', text: Object.keys(found).length ? 'Fix the highlighted fields, then save again.' : toUserMessage(error, { fallback: 'Could not save. Please try again.' }) });
-      if (Object.keys(found).length) revealFirstError(formRef.current);
+      if (Object.keys(found).length) revealFirstError(scope.current);
     } finally {
       busyRef.current = false;
       setBusy('');
@@ -120,25 +194,53 @@ export function PropertyLegalForm({ property, SectionCard, allOtherComplete, onS
     }
     run('save', async () => {
       // Sent compacted (no spaces, upper-case): the API stores exactly what it receives.
-      const next = await saveLegal(property.id, {
+      const clean = {
         ...form,
         legalName: form.legalName.trim(),
         accountHolder: form.accountHolder.trim(),
         bankName: form.bankName.trim(),
+        branch: form.branch.trim(),
         pan: compact(form.pan),
         gstin: compact(form.gstin),
         ifsc: compact(form.ifsc),
         accountNumber: compact(form.accountNumber),
-      });
-      trackFormSubmit({ formName: 'PROPERTY_LEGAL_DETAILS', moduleName: 'PARTNER_HUB', success: true, recordType: 'PROPERTY', recordId: property.id });
+      };
+      const next = await saveWizardLegal(property.id, clean);
       onSaved(next);
-      setForm(formFrom(next.legal));
+      // Hotel PAN / GST entity name go to the finance tax endpoint (only when one is filled).
+      const view = await saveWizardTaxExtras(property.id, clean);
+      if (view) setFinance(view);
+      trackFormSubmit({ formName: 'PROPERTY_LEGAL_DETAILS', moduleName: 'PARTNER_HUB', success: true, recordType: 'PROPERTY', recordId: property.id });
+      setForm(formFrom(next.legal, view ?? finance));
       setDirty(false);
       notify({
         kind: 'success',
         text: next.completedSections.includes('legal') ? 'Financial & legal details saved.' : 'Details saved. Now upload the documents below.',
       });
     });
+  };
+
+  const verifyBank = () => run('verify', async () => {
+    const view = await verifyFinanceBank(property.id);
+    setFinance(view);
+    const status = view?.payout?.verification?.status;
+    notify(status === 'VERIFIED'
+      ? { kind: 'success', text: 'Bank account verified with a ₹1 test deposit.' }
+      : status === 'FAILED'
+        ? { kind: 'error', text: `Bank account check failed${view.payout.verification.failureReason ? `: ${view.payout.verification.failureReason}` : ''}. Check the account number and IFSC.` }
+        : { kind: 'info', text: 'The ₹1 check has started. The status updates here.' });
+  });
+
+  const saveCompliance = () => {
+    const found = validateCompliance(compliance);
+    setComplianceErrors(found);
+    if (Object.keys(found).length) { revealFirstError(complianceRef.current); return; }
+    run('compliance', async () => {
+      const view = await saveWizardCompliance(property.id, compliance);
+      setFinance(view);
+      if (view?.compliance) setCompliance(complianceFromApi(view.compliance));
+      notify({ kind: 'success', text: 'Tax details saved.' });
+    }, { setFieldErrors: setComplianceErrors, scope: complianceRef });
   };
 
   const pick = (type) => (file) => {
@@ -162,11 +264,24 @@ export function PropertyLegalForm({ property, SectionCard, allOtherComplete, onS
     onSubmitted(result);
   });
 
-  const documents = [
-    ['OWNERSHIP', 'Ownership, registration or lease document', 'PDF or photo, up to 10 MB'],
-    ['CANCELLED_CHEQUE', 'Cancelled cheque', 'Or the first page of the passbook'],
-    ...(form.hasGst === 'yes' ? [['GST_CERTIFICATE', 'GST certificate', 'PDF or photo, up to 10 MB']] : []),
+  // What still blocks Submit, in words: the server's list (property.missingItems: [{ field: 'photos.images', message }])
+  // when it sends one, else what this page can tell.
+  // Documents are listed from this page (it updates as soon as a file is uploaded), so the
+  // server's document lines are left out: otherwise each missing document shows twice.
+  const serverMissing = Array.isArray(property.missingItems)
+    ? property.missingItems.filter((item) => !String(item.field ?? '').startsWith('legal.documents')).map((item) => item.message)
+    : null;
+  const missing = serverMissing ? [...new Set([
+    ...(dirty ? ['Save the tax & bank details'] : []),
+    ...serverMissing,
+    ...missingDocuments.map((label) => `Upload: ${label}`),
+  ])] : [
+    ...(!allOtherComplete ? ['Finish the earlier steps'] : []),
+    ...(!saved || dirty ? ['Save the tax & bank details'] : []),
+    ...(saved && !dirty && !accountTypeSaved && !property.completedSections.includes('legal') ? ['Choose and save the account type'] : []),
+    ...missingDocuments.map((label) => `Upload: ${label}`),
   ];
+  const companyTypes = [['', 'Select company type'], ...(finance?.companyTypes ?? []).map(({ code, label }) => [code, label])];
 
   return (
     <>
@@ -176,23 +291,30 @@ export function PropertyLegalForm({ property, SectionCard, allOtherComplete, onS
           <div className="pi-grid">
             <TextField full label="Legal / business name" {...field('legalName')} maxLength={150} autoComplete="organization" />
             <TextField label="PAN" {...field('pan', (v) => upperAlnum(v, 10))} maxLength={10} autoComplete="off" placeholder={saved ? `Saved · ends with ${saved.panLast4}` : 'e.g. AAPFU0939F'} />
-            <fieldset className={`pi-field ${errors.hasGst ? 'has-error' : ''}`}>
-              <legend className="pi-label">Are you registered for GST?</legend>
+            <TextField label="Hotel PAN (optional)" {...field('hotelPan', (v) => upperAlnum(v, 10))} maxLength={10} autoComplete="off"
+              placeholder={finance?.tax?.hotelPanLast4 ? `Saved · ends with ${finance.tax.hotelPanLast4}` : 'If the hotel has its own PAN'} />
+            <YesNoField name="pi-has-gst" legend="Are you registered for GST?" value={form.hasGst} onChange={(value) => setValue('hasGst', value)} error={errors.hasGst} />
+            {form.hasGst === 'yes' && (
+              <>
+                <TextField label="GSTIN" {...field('gstin', (v) => upperAlnum(v, 15))} maxLength={15} autoComplete="off" placeholder={saved?.hasGst ? `Saved · ends with ${saved.gstinLast4}` : '15 characters'} />
+                <TextField label="Name on the GST registration (optional)" {...field('gstEntityName')} maxLength={150} autoComplete="off" hint="Leave empty if it is the legal name." />
+              </>
+            )}
+            <TextField label="Account holder name" {...field('accountHolder')} maxLength={150} autoComplete="off" />
+            <TextField label="Bank name" {...field('bankName')} maxLength={100} autoComplete="off" />
+            <fieldset className={`pi-field ${errors.accountType ? 'has-error' : ''}`}>
+              <legend className="pi-label">Account type</legend>
               <div className="pi-segments">
-                {[['yes', 'Yes'], ['no', 'No']].map(([value, label]) => (
-                  <label key={value} className={`pi-segment ${form.hasGst === value ? 'is-on' : ''}`}>
-                    <input type="radio" name="pi-has-gst" value={value} checked={form.hasGst === value} onChange={() => setValue('hasGst', value)} className="sr-only" />
+                {BANK_ACCOUNT_TYPES.map(([value, label]) => (
+                  <label key={value} className={`pi-segment ${form.accountType === value ? 'is-on' : ''}`}>
+                    <input type="radio" name="pi-account-type" value={value} checked={form.accountType === value} onChange={() => setValue('accountType', value)} className="sr-only" />
                     {label}
                   </label>
                 ))}
               </div>
-              {errors.hasGst && <span className="field-error" role="alert">{errors.hasGst}</span>}
+              {errors.accountType && <span className="field-error" role="alert">{errors.accountType}</span>}
             </fieldset>
-            {form.hasGst === 'yes' && (
-              <TextField full label="GSTIN" {...field('gstin', (v) => upperAlnum(v, 15))} maxLength={15} autoComplete="off" placeholder={saved?.hasGst ? `Saved · ends with ${saved.gstinLast4}` : '15 characters'} />
-            )}
-            <TextField label="Account holder name" {...field('accountHolder')} maxLength={150} autoComplete="off" />
-            <TextField label="Bank name" {...field('bankName')} maxLength={100} autoComplete="off" />
+            <TextField label="Branch (optional)" {...field('branch')} maxLength={100} autoComplete="off" placeholder="e.g. Koregaon Park" />
             <TextField label="Account number" {...field('accountNumber', (v) => digitsOnly(v, 18))} inputMode="numeric" maxLength={18} autoComplete="off" placeholder={saved ? `Saved · ends with ${saved.accountLast4}` : '9 to 18 digits'} />
             <TextField label="Confirm account number" {...field('confirmAccount', (v) => digitsOnly(v, 18))} inputMode="numeric" maxLength={18} autoComplete="off" onPaste={(event) => event.preventDefault()} placeholder={saved ? 'Only when you change it' : ''} />
             <TextField label="IFSC code" {...field('ifsc', (v) => upperAlnum(v, 11))} maxLength={11} autoComplete="off" placeholder="e.g. HDFC0001234" />
@@ -207,20 +329,68 @@ export function PropertyLegalForm({ property, SectionCard, allOtherComplete, onS
               {busy === 'save' ? 'Saving…' : 'Save details'}<CheckCircle2 size={16} aria-hidden="true" />
             </button>
           </div>
+          {saved && (
+            <div className="pwx-verify">
+              <span className={`pwx-status ${statusClass}`}><ShieldCheck size={14} aria-hidden="true" />Bank account: {statusText}</span>
+              <button type="button" className="btn btn-light" onClick={verifyBank}
+                disabled={Boolean(busy) || dirty || verification?.status === 'VERIFIED' || verification?.status === 'PENDING'}>
+                {busy === 'verify' ? 'Checking…' : 'Verify bank account (₹1)'}
+              </button>
+              {verification?.status === 'FAILED' && verification.failureReason && <small className="field-error">{verification.failureReason}</small>}
+              {dirty && <small className="muted-xs">Save the details first.</small>}
+            </div>
+          )}
         </SectionCard>
       </form>
 
+      <SectionCard icon={Landmark} title="More tax details (optional)" subtitle="TAN, MSME (Udyam) and company registration, for invoices and TDS.">
+        <Collapsible title="TAN, MSME and company registration" subtitle="Fill this only if it applies to you."
+          badge={finance?.compliance && [finance.compliance.hasTan, finance.compliance.msmeRegistered, finance.compliance.companyRegistered].some((v) => v !== null && v !== undefined) ? 'Saved' : null}
+          forceOpen={Object.keys(complianceErrors).length > 0}>
+          <div ref={complianceRef} className="pi-grid">
+            <YesNoField name="pi-has-tan" legend="Do you have a TAN?" value={compliance.hasTan} onChange={(value) => setComplianceValue('hasTan', value)} error={complianceErrors.hasTan} />
+            {compliance.hasTan === 'yes' && <TextField label="TAN" {...complianceField('tanNumber', (v) => upperAlnum(v, 10))} maxLength={10} placeholder="e.g. PNEL12345C" />}
+            <YesNoField name="pi-msme" legend="Registered as MSME (Udyam)?" value={compliance.msmeRegistered} onChange={(value) => setComplianceValue('msmeRegistered', value)} error={complianceErrors.msmeRegistered} />
+            {compliance.msmeRegistered === 'yes' && (
+              <>
+                <ResponsiveSelectField label="MSME category" value={compliance.msmeCategory} onChange={(event) => setComplianceValue('msmeCategory', event.target.value)} options={MSME_CATEGORY_OPTIONS} error={complianceErrors.msmeCategory} />
+                <TextField label="Udyam number" {...complianceField('msmeNumber', (v) => v.toUpperCase().slice(0, 19))} maxLength={19} placeholder="UDYAM-MH-26-0012345" />
+              </>
+            )}
+            <YesNoField name="pi-company" legend="Is the business a registered company?" value={compliance.companyRegistered} onChange={(value) => setComplianceValue('companyRegistered', value)} error={complianceErrors.companyRegistered} />
+            {compliance.companyRegistered === 'yes' && (
+              <>
+                <ResponsiveSelectField label="Company type" value={compliance.companyType} onChange={(event) => setComplianceValue('companyType', event.target.value)} options={companyTypes} error={complianceErrors.companyType} />
+                <TextField label="Registration number (CIN / LLPIN)" {...complianceField('companyRegistrationNumber', (v) => v.toUpperCase().slice(0, 30))} maxLength={30} />
+                <TextField label="Registered name" {...complianceField('companyRegistrationName')} maxLength={150} />
+                <TextField label="Registered on" type="date" max={new Date().toISOString().slice(0, 10)} {...complianceField('companyRegisteredOn')} />
+              </>
+            )}
+          </div>
+          <div className="pwx-subform-actions">
+            <button type="button" className="btn btn-primary" onClick={saveCompliance} disabled={Boolean(busy)}>{busy === 'compliance' ? 'Saving…' : 'Save tax details'}</button>
+          </div>
+        </Collapsible>
+      </SectionCard>
+
       <SectionCard icon={FileText} title="Documents" subtitle="Private. Only you and the TriponX team can see them.">
         <div className="pi-video-list">
-          {documents.map(([type, label, hint]) => {
-            const document = property.documents.find((item) => item.type === type);
+          {documents.map(([type, label, hint, required]) => {
+            const document = documentOf(type);
             return (
-              <DocumentRow key={type} label={label} hint={busy === type ? 'Uploading…' : hint} document={document} disabled={Boolean(busy)}
+              <DocumentRow key={type} label={label} required={required} hint={busy === type ? 'Uploading…' : hint} document={document} disabled={Boolean(busy)}
                 onPick={pick(type)} onRemove={remove(type)} onOpen={document && openDocument(document)} />
             );
           })}
         </div>
       </SectionCard>
+
+      {missing.length > 0 && (
+        <div className="pwx-missing" role="status">
+          <strong>Before you can submit:</strong>
+          <ul>{missing.map((item) => <li key={item}>{item}</li>)}</ul>
+        </div>
+      )}
 
       <div className="pi-actions pi-amenity-actions">
         <button type="button" className="btn btn-light" onClick={onBack}>Back to Policies</button>

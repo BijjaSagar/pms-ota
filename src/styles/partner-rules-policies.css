@@ -1554,3 +1554,11 @@
 }
 .rpw-rule-field > select { cursor: pointer; }
 .rpw-rule-field > input[type="number"] { max-width: 240px; }
+
+/* House Policies tab (26 Dec 2026) */
+#house-paymentMethodsAtHotel { grid-column: 1 / -1; }
+.rpw-rule-field > input[inputmode="decimal"] { max-width: 260px; }
+@media (max-width: 900px) {
+  .rpw-rule-section-body > span[aria-hidden="true"]:empty { display: none; }
+}
+.rpw-rule-section > .rpw-card-head + .rpw-rule-section-body { padding-top: 16px; }

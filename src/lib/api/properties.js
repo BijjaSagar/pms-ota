@@ -14,6 +14,11 @@ const base = (id) => `/partner/properties/${enc(id)}`;
 const text = (v) => (v == null ? '' : String(v));
 const yesNo = (v) => (v === true ? 'yes' : v === false ? 'no' : '');
 const optional = (v) => { const t = String(v ?? '').trim(); return t || undefined; };
+/** A list typed as "a, b" or already an array -> trimmed, non-empty entries (undefined when not in the form). */
+const listOf = (v) => (v === undefined ? undefined : (Array.isArray(v) ? v : String(v ?? '').split(','))
+  .map((item) => String(item).trim()).filter(Boolean));
+/** A number field of the form ('' -> undefined, so an optional field is left out). */
+const numberOrUndefined = (v) => (String(v ?? '').trim() === '' ? undefined : Number(v));
 
 // ---------- lists (loaded once; the wizard must not render before this resolves) ----------
 let mastersPromise = null;
@@ -54,6 +59,7 @@ const info = (id) => `${base(id)}/information`;
 export const getInformation = (id) => partnerApi.get(info(id));
 export const saveInformationDetails = (id, body) => partnerApi.put(`${info(id)}/details`, body);
 export const saveInformationContacts = (id, body) => partnerApi.put(`${info(id)}/contacts`, body);
+// body: { vehicleReachesEntrance, allVehicleTypes, vehicleTypes, directions, nearbyPlaces: [{ kind, name, distanceKm }] }
 export const saveInformationReach = (id, body) => partnerApi.put(`${info(id)}/reach`, body);
 export const getAmenities = (id) => partnerApi.get(`${info(id)}/amenities`);
 export const saveAmenityAnswers = (id, answers) => partnerApi.put(`${info(id)}/amenities`, { answers });
@@ -67,6 +73,9 @@ export const saveGracePeriod = (id, body) => partnerApi.put(`${info(id)}/rules/g
 export const savePropertyRules = (id, body) => partnerApi.put(`${info(id)}/rules/property-rules`, body);
 export const saveChildAge = (id, body) => partnerApi.put(`${info(id)}/rules/child-age`, body);
 export const savePostBooking = (id, body) => partnerApi.put(`${info(id)}/rules/post-booking`, body);
+// body: { earlyCheckInAllowed, earlyCheckInFee, lateCheckOutAllowed, lateCheckOutFee, minCheckInAge,
+//         securityDepositRequired, securityDepositAmount, paymentMethodsAtHotel } (see housePoliciesBody).
+export const saveHousePolicies = (id, body) => partnerApi.put(`${info(id)}/rules/house-policies`, body);
 export const createCancellationPolicy = (id, body) => partnerApi.post(`${info(id)}/cancellation-policies`, body);
 export const updateCancellationPolicy = (id, policyId, body) => partnerApi.put(`${info(id)}/cancellation-policies/${enc(policyId)}`, body);
 export const setCancellationPolicyActive = (id, policyId, active) => partnerApi.patch(`${info(id)}/cancellation-policies/${enc(policyId)}/status`, { active });
@@ -109,6 +118,22 @@ export function basicFromApi(b, user) {
     landline: text(b.landline),
     emailVerified: sameEmail(email, b.verifiedEmail),
     mobileVerified: sameMobile(mobile, b.verifiedMobile),
+    // Added 26 Dec 2026 (form key = API key; lists stay arrays).
+    displayName: text(b.displayName),
+    description: text(b.description),
+    hotelChain: text(b.hotelChain),
+    floorCount: text(b.floorCount),
+    restaurantCount: text(b.restaurantCount),
+    currency: b.currency || 'INR',
+    timezone: b.timezone || 'Asia/Kolkata',
+    whatsappSameAsMobile: b.whatsappSameAsMobile ?? true,
+    whatsappMobile: text(b.whatsappMobile),
+    customerCareNumbers: Array.isArray(b.customerCareNumbers) ? b.customerCareNumbers : [],
+    phones: Array.isArray(b.phones) ? b.phones : [],
+    emails: Array.isArray(b.emails) ? b.emails : [],
+    websites: Array.isArray(b.websites) ? b.websites : [],
+    contactPersonName: text(b.contactPersonName),
+    contactPersonDesignation: text(b.contactPersonDesignation),
   };
 }
 
@@ -122,20 +147,43 @@ export const saveBasic = (id, info) => partnerApi.put(`${base(id)}/basic`, {
   email: info.email,
   mobile: info.mobile,
   landline: optional(info.landline),
+  // Fields a form does not have are left out (undefined is not sent).
+  displayName: optional(info.displayName),
+  description: optional(info.description),
+  hotelChain: optional(info.hotelChain),
+  floorCount: numberOrUndefined(info.floorCount),
+  restaurantCount: numberOrUndefined(info.restaurantCount),
+  currency: optional(info.currency),
+  timezone: optional(info.timezone),
+  whatsappSameAsMobile: typeof info.whatsappSameAsMobile === 'boolean' ? info.whatsappSameAsMobile : undefined,
+  whatsappMobile: info.whatsappSameAsMobile === false ? optional(info.whatsappMobile) : undefined,
+  customerCareNumbers: listOf(info.customerCareNumbers),
+  phones: listOf(info.phones),
+  emails: listOf(info.emails),
+  websites: listOf(info.websites),
+  contactPersonName: info.contactPersonName === undefined ? undefined : String(info.contactPersonName).trim(),
+  contactPersonDesignation: optional(info.contactPersonDesignation),
 });
 
 // ---------- location ----------
 export const locationFromApi = (l) => ({
   ...EMPTY_LOCATION_INFO,
-  ...Object.fromEntries(['apartmentName', 'area', 'pincode', 'country', 'state', 'city', 'latitude', 'longitude'].map((k) => [k, text(l[k])])),
+  ...Object.fromEntries(['apartmentName', 'streetAddress', 'landmark', 'area', 'pincode', 'country', 'state', 'city', 'latitude', 'longitude']
+    .map((k) => [k, text(l[k])])),
   addressConfirmed: Boolean(l.addressConfirmed),
 });
 
+/**
+ * Wizard and Property Information > How to Reach. On a LIVE / DEACTIVATED property the address goes to
+ * TriponX review: the answer (property detail) lists it in `pendingChanges` and keeps the live address.
+ */
 export function saveLocation(id, info) {
   const { apartmentName, area, pincode, country, state, city, addressConfirmed } = info;
   const hasPin = String(info.latitude ?? '') !== '' && String(info.longitude ?? '') !== '';
   return partnerApi.put(`${base(id)}/location`, {
     apartmentName, area, pincode, country, state, city, addressConfirmed,
+    streetAddress: optional(info.streetAddress),
+    landmark: optional(info.landmark),
     ...(hasPin ? { latitude: Number(info.latitude), longitude: Number(info.longitude) } : {}),
   });
 }
@@ -171,6 +219,8 @@ export const roomFromApi = (room) => ({
   ...EMPTY_ROOMS_INFO,
   ...Object.fromEntries([...ROOM_TEXT, ...ROOM_NUMBERS].map((k) => [k, text(room[k])])),
   amenities: providedToAnswers(room.amenities, ROOM_AMENITY_ITEMS),
+  smokingAllowed: yesNo(room.smokingAllowed),
+  minNights: text(room.minNights ?? 1),
 });
 
 export function saveRoom(id, roomId, info) {
@@ -179,6 +229,8 @@ export function saveRoom(id, roomId, info) {
     ...Object.fromEntries(ROOM_NUMBERS.map((k) => [k, Number(info[k])])),
     // Only the room amenities this room provides.
     amenities: providedCodes(ROOM_AMENITY_ITEMS.map((item) => [item.id, info.amenities?.[item.id]])),
+    smokingAllowed: info.smokingAllowed === 'yes' ? true : info.smokingAllowed === 'no' ? false : undefined,
+    minNights: numberOrUndefined(info.minNights),
   };
   return roomId ? partnerApi.put(`${base(id)}/rooms/${enc(roomId)}`, body) : partnerApi.post(`${base(id)}/rooms`, body);
 }
@@ -260,9 +312,73 @@ export function savePolicies(id, info) {
   const body = { ...normalizePoliciesDraft(info) };
   POLICY_YES_NO_FIELDS.forEach((key) => { body[key] = body[key] === '' ? undefined : body[key] === 'yes'; });
   ['breakfastPrice', 'lunchPrice', 'dinnerPrice'].forEach((key) => { body[key] = Number(body[key]); });
-  ['infantFoodItems', 'adultExtraBedType'].forEach((key) => { body[key] = optional(body[key]); });
+  ['infantFoodItems', 'adultExtraBedType', 'kidExtraBedType'].forEach((key) => { body[key] = optional(body[key]); });
+  // Charges are sent only with their "Yes"; sameCityIdsAllowed may still be a 'yes' / 'no' answer.
+  body.adultMattressCharge = body.extraBedForAdults === true ? numberOrUndefined(body.adultMattressCharge) : undefined;
+  body.childMattressCharge = body.extraBedForKids === true ? numberOrUndefined(body.childMattressCharge) : undefined;
+  if (body.extraBedForKids !== true) body.kidExtraBedType = undefined;
+  if (typeof body.sameCityIdsAllowed === 'string') body.sameCityIdsAllowed = body.sameCityIdsAllowed === '' ? undefined : body.sameCityIdsAllowed === 'yes';
+  delete body.housePolicies; // saved through saveHousePolicies
   return partnerApi.put(`${base(id)}/policies`, body);
 }
+
+// ---------- house policies (Rules & Policies > House Policies, and the wizard's policies step) ----------
+export const PAYMENT_METHODS_AT_HOTEL = [
+  ['CASH', 'Cash'], ['CREDIT_CARD', 'Credit card'], ['DEBIT_CARD', 'Debit card'],
+  ['UPI', 'UPI'], ['NET_BANKING', 'Net banking'], ['BANK_TRANSFER', 'Bank transfer'],
+];
+const PAYMENT_METHOD_CODES = PAYMENT_METHODS_AT_HOTEL.map(([code]) => code);
+const FEE_RE = /^\d{1,6}(\.\d{1,2})?$/;
+
+/** API housePolicies (or null) -> the form: Yes/No as 'yes' | 'no' | '', numbers as text. */
+export const housePoliciesToForm = (h) => ({
+  earlyCheckInAllowed: yesNo(h?.earlyCheckInAllowed),
+  earlyCheckInFee: text(h?.earlyCheckInFee),
+  lateCheckOutAllowed: yesNo(h?.lateCheckOutAllowed),
+  lateCheckOutFee: text(h?.lateCheckOutFee),
+  minCheckInAge: text(h?.minCheckInAge ?? ''),
+  securityDepositRequired: yesNo(h?.securityDepositRequired),
+  securityDepositAmount: text(h?.securityDepositAmount),
+  paymentMethodsAtHotel: Array.isArray(h?.paymentMethodsAtHotel) ? h.paymentMethodsAtHotel : [],
+});
+
+/** Same rules as the API; { field: message } (empty when valid). */
+export function housePoliciesErrors(form) {
+  const errors = {};
+  const yesNoAnswered = (key) => form[key] === 'yes' || form[key] === 'no';
+  const fee = (key, label, min) => {
+    const value = String(form[key] ?? '').trim();
+    if (!FEE_RE.test(value) || Number(value) < min || Number(value) > 100000) {
+      errors[key] = min ? `Enter the ${label} from ₹${min} to ₹1,00,000.` : `Enter the ${label} from ₹0 (free) to ₹1,00,000.`;
+    }
+  };
+  if (!yesNoAnswered('earlyCheckInAllowed')) errors.earlyCheckInAllowed = 'Choose Yes or No.';
+  else if (form.earlyCheckInAllowed === 'yes') fee('earlyCheckInFee', 'early check-in fee', 0);
+  if (!yesNoAnswered('lateCheckOutAllowed')) errors.lateCheckOutAllowed = 'Choose Yes or No.';
+  else if (form.lateCheckOutAllowed === 'yes') fee('lateCheckOutFee', 'late check-out fee', 0);
+  const age = String(form.minCheckInAge ?? '').trim();
+  if (!/^\d{2}$/.test(age) || Number(age) < 18 || Number(age) > 25) errors.minCheckInAge = 'Choose a minimum check-in age from 18 to 25.';
+  if (!yesNoAnswered('securityDepositRequired')) errors.securityDepositRequired = 'Choose Yes or No.';
+  else if (form.securityDepositRequired === 'yes') fee('securityDepositAmount', 'security deposit', 1);
+  const methods = form.paymentMethodsAtHotel ?? [];
+  if (!methods.length) errors.paymentMethodsAtHotel = 'Choose at least one payment method.';
+  else if (methods.some((code) => !PAYMENT_METHOD_CODES.includes(code)) || new Set(methods).size !== methods.length) {
+    errors.paymentMethodsAtHotel = 'Choose from the listed payment methods.';
+  }
+  return errors;
+}
+
+/** The form -> PUT .../rules/house-policies body (fees only with their "Yes", else null). */
+export const housePoliciesBody = (form) => ({
+  earlyCheckInAllowed: form.earlyCheckInAllowed === 'yes',
+  earlyCheckInFee: form.earlyCheckInAllowed === 'yes' ? Number(form.earlyCheckInFee) : null,
+  lateCheckOutAllowed: form.lateCheckOutAllowed === 'yes',
+  lateCheckOutFee: form.lateCheckOutAllowed === 'yes' ? Number(form.lateCheckOutFee) : null,
+  minCheckInAge: Number(form.minCheckInAge),
+  securityDepositRequired: form.securityDepositRequired === 'yes',
+  securityDepositAmount: form.securityDepositRequired === 'yes' ? Number(form.securityDepositAmount) : null,
+  paymentMethodsAtHotel: PAYMENT_METHOD_CODES.filter((code) => (form.paymentMethodsAtHotel ?? []).includes(code)),
+});
 
 // ---------- financial & legal ----------
 export const saveLegal = (id, form) => partnerApi.put(`${base(id)}/legal`, {
@@ -274,6 +390,8 @@ export const saveLegal = (id, form) => partnerApi.put(`${base(id)}/legal`, {
   bankName: form.bankName,
   accountNumber: optional(form.accountNumber),
   ifsc: form.ifsc,
+  accountType: optional(form.accountType),
+  branch: optional(form.branch),
   declaration: form.declaration,
 });
 // Property Information > Financial & Bank Details (each call answers with the whole finance view).

@@ -122,3 +122,33 @@
 /* Year fields use the wizard dropdown (ResponsiveSelectField) */
 .pbi-year { display: grid; gap: 6px; min-width: 0; }
 .pbi-year .field-error { color: #a24b3b; font-size: 12px; }
+
+/* Yes / No pills, address editor and nearby places (26 Dec 2026) */
+.pbi-yesno { display: inline-flex; flex-wrap: wrap; gap: 6px; }
+.pbi-yesno button { min-width: 64px; min-height: 36px; padding: 0 14px; border: 1px solid var(--line-input); border-radius: 999px; background: #fff; color: var(--ink-2); font: inherit; font-size: 12px; font-weight: 800; cursor: pointer; }
+.pbi-yesno button:hover { border-color: var(--accent); }
+.pbi-yesno button.is-selected { border-color: var(--accent); background: var(--sage); color: var(--accent-dark); }
+.pbi-yesno button:focus-visible { outline: 3px solid rgba(63, 107, 92, .25); outline-offset: 2px; }
+.pbi-field.has-error .pbi-yesno button { border-color: #c26a58; }
+.pbi-map-edit { height: 280px; overflow: hidden; border: 1px solid var(--line); border-radius: 12px; }
+.pbi-map-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.pbi-check-row.has-error { border-color: #c26a58; }
+.pbi-inline-save { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding-top: 12px; border-top: 1px solid var(--line); }
+.pbi-places { display: grid; gap: 10px; }
+.pbi-place-row { display: grid; grid-template-columns: minmax(130px, 170px) minmax(0, 1fr) 110px 40px; gap: 10px; align-items: end; }
+.pbi-icon-btn { display: grid; place-items: center; width: 40px; height: 40px; border: 1px solid var(--line-input); border-radius: 10px; background: #fff; color: #9a4636; cursor: pointer; }
+.pbi-icon-btn:hover { border-color: #c26a58; background: #fff6f3; }
+.pbi-add-place { justify-self: start; }
+
+@media (max-width: 720px) {
+  .pbi-place-row { grid-template-columns: minmax(0, 1fr) 96px 40px; padding-bottom: 10px; border-bottom: 1px dashed var(--line); }
+  .pbi-place-row > .pbi-field:nth-child(2) { grid-column: 1 / -1; grid-row: 1; }
+  .pbi-map-edit { height: 230px; }
+  .pbi-inline-save { flex-direction: column; align-items: stretch; }
+  .pbi-map-tools .pbi-btn { flex: 1 1 100%; }
+}
+@media (max-width: 380px) {
+  .pbi-place-row { grid-template-columns: minmax(0, 1fr) 40px; }
+  .pbi-place-row > .pbi-field:nth-child(1) { grid-column: 1 / -1; }
+  .pbi-add-place { justify-self: stretch; }
+}
