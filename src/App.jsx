@@ -34,6 +34,7 @@ const PartnerActionCenterPage = lazy(() => import('./pages/PartnerActionCenterPa
 const PartnerModuleSoonPage = lazy(() => import('./pages/PartnerModuleSoonPage.jsx'));
 const AdminLoginPage = lazy(() => import('./pages/admin/AdminLoginPage.jsx'));
 const AdminMonitoringPage = lazy(() => import('./pages/admin/AdminMonitoringPage.jsx'));
+const SuperAdminLoginPage = lazy(() => import('./pages/super-admin/SuperAdminLoginPage.jsx'));
 const SuperAdminPropertyApprovalsPage = lazy(() => import('./pages/super-admin/PropertyApprovalsPage.jsx'));
 const NotFoundPage = lazy(() => import('./pages/NotFoundPage.jsx'));
 
@@ -44,6 +45,7 @@ const isSuperAdminPath = (pathname = '') => pathname === SUPER_ADMIN_PATH || pat
 
 // The admin auth provider + client load only when an /admin page is opened (own chunk).
 const AdminDomain = lazy(() => import('./pages/admin/AdminDomain.jsx'));
+const SuperAdminDomain = lazy(() => import('./pages/super-admin/SuperAdminDomain.jsx'));
 
 // Booking and personal pages need an account; signed-out visitors see a sign-in card (no auto popup).
 function Protected() {
@@ -99,7 +101,7 @@ function AppLayout() {
   const siteChrome = !isHome && !isPartner && !isAdmin && !isSuperAdmin;
   const resolveAccessToken = useCallback(() => {
     const path = typeof window !== 'undefined' ? window.location.pathname : pathname;
-    if (isAdminPath(path)) return readAdminToken();
+    if (isAdminPath(path) || isSuperAdminPath(path)) return readAdminToken();
     if (path === PARTNER_PATH || path.startsWith(`${PARTNER_PATH}/`)) return partnerApi.getToken();
     return travellerApi.getToken();
   }, [pathname]);
@@ -187,9 +189,10 @@ export default function App() {
           <Route path="monitoring" element={<AdminMonitoringPage />} />
           <Route path="monitoring/:view" element={<AdminMonitoringPage />} />
         </Route>
-        {/* Standalone Super Admin Modules (static UI workspace, built module by module) */}
-        <Route path="super-admin">
+        {/* Standalone Super Admin Modules (protected by SuperAdminAuthProvider: in-memory JWT + HttpOnly refresh cookie via /api/v1/super-admin/auth/*) */}
+        <Route path="super-admin" element={<Suspense fallback={<RouteLoading />}><SuperAdminDomain /></Suspense>}>
           <Route index element={<Navigate replace to="/super-admin/property-approvals" />} />
+          <Route path="login" element={<SuperAdminLoginPage />} />
           <Route path="property-approvals" element={<SuperAdminPropertyApprovalsPage />} />
         </Route>
         <Route path="search" element={<LegacySearch />} />
