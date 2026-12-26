@@ -34,10 +34,13 @@ const PartnerActionCenterPage = lazy(() => import('./pages/PartnerActionCenterPa
 const PartnerModuleSoonPage = lazy(() => import('./pages/PartnerModuleSoonPage.jsx'));
 const AdminLoginPage = lazy(() => import('./pages/admin/AdminLoginPage.jsx'));
 const AdminMonitoringPage = lazy(() => import('./pages/admin/AdminMonitoringPage.jsx'));
+const SuperAdminPropertyApprovalsPage = lazy(() => import('./pages/super-admin/PropertyApprovalsPage.jsx'));
 const NotFoundPage = lazy(() => import('./pages/NotFoundPage.jsx'));
 
 const ADMIN_PATH = '/admin';
+const SUPER_ADMIN_PATH = '/super-admin';
 const isAdminPath = (pathname = '') => pathname === ADMIN_PATH || pathname.startsWith(`${ADMIN_PATH}/`);
+const isSuperAdminPath = (pathname = '') => pathname === SUPER_ADMIN_PATH || pathname.startsWith(`${SUPER_ADMIN_PATH}/`);
 
 // The admin auth provider + client load only when an /admin page is opened (own chunk).
 const AdminDomain = lazy(() => import('./pages/admin/AdminDomain.jsx'));
@@ -92,7 +95,8 @@ function AppLayout() {
   // Partner Hub and Super Admin Console are standalone experiences with their own shells.
   const isPartner = pathname.startsWith(PARTNER_PATH);
   const isAdmin = isAdminPath(pathname);
-  const siteChrome = !isHome && !isPartner && !isAdmin;
+  const isSuperAdmin = isSuperAdminPath(pathname);
+  const siteChrome = !isHome && !isPartner && !isAdmin && !isSuperAdmin;
   const resolveAccessToken = useCallback(() => {
     const path = typeof window !== 'undefined' ? window.location.pathname : pathname;
     if (isAdminPath(path)) return readAdminToken();
@@ -113,7 +117,7 @@ function AppLayout() {
         </ErrorBoundary>
       </main>
       {siteChrome && <Footer />}
-      {!isPartner && !isAdmin && <MobileNav />}
+      {!isPartner && !isAdmin && !isSuperAdmin && <MobileNav />}
     </div>
   );
 }
@@ -182,6 +186,11 @@ export default function App() {
           <Route path="login" element={<AdminLoginPage />} />
           <Route path="monitoring" element={<AdminMonitoringPage />} />
           <Route path="monitoring/:view" element={<AdminMonitoringPage />} />
+        </Route>
+        {/* Standalone Super Admin Modules (static UI workspace, built module by module) */}
+        <Route path="super-admin">
+          <Route index element={<Navigate replace to="/super-admin/property-approvals" />} />
+          <Route path="property-approvals" element={<SuperAdminPropertyApprovalsPage />} />
         </Route>
         <Route path="search" element={<LegacySearch />} />
         <Route path="stay/:id" element={<LegacyStay />} />

@@ -1,0 +1,1130 @@
+// Super Admin — Partner Approvals Queue & Property Review Details
+// Static UI-only implementation: shows multiple properties first, then opens full property review on click.
+import { useMemo, useState } from 'react';
+import {
+  AlertCircle,
+  ArrowLeft,
+  ArrowRight,
+  Check,
+  Clock,
+  Flag,
+  Info,
+  MapPin,
+  Menu,
+  RotateCw,
+  X,
+} from 'lucide-react';
+import {
+  ALTERNATE_REVIEWERS,
+  DECISION_OPTIONS,
+  STATIC_ABSENT_CATEGORIES,
+  STATIC_AUTOMATIC_CHECKS,
+  STATIC_CHECKLIST_SECTIONS,
+  STATIC_PROPERTY_APPROVALS,
+  STATIC_PROPERTY_FAQS,
+  SUPER_ADMIN_NAV_GROUPS,
+} from './propertyApprovalsData.js';
+import './superAdmin.css';
+
+const QUEUE_FILTERS = [
+  { id: 'all', label: 'All' },
+  { id: 'pending', label: 'Pending review' },
+  { id: 'resubmission', label: 'Resubmissions' },
+  { id: 'changes_requested', label: 'Changes requested' },
+  { id: 'sla_risk', label: 'SLA at risk' },
+];
+
+const CATEGORY_FILTERS = ['All types', 'Resort', 'Heritage', 'Villa', 'Boutique Hotel', 'Homestay'];
+
+function buildInitialSectionsFor(property) {
+  return STATIC_CHECKLIST_SECTIONS.map((sec) => {
+    if (sec.id === 'basic-info') {
+      return {
+        ...sec,
+        fields: sec.fields.map((f) => {
+          if (f.id === 'bi-name') return { ...f, value: property.name };
+          if (f.id === 'bi-cat') return { ...f, value: `${property.category} · ${property.stars}★` };
+          return { ...f };
+        }),
+      };
+    }
+    if (sec.id === 'location-reach') {
+      return {
+        ...sec,
+        fields: sec.fields.map((f) =>
+          f.id === 'lr-addr' ? { ...f, value: `${property.location}, India` } : { ...f },
+        ),
+      };
+    }
+    if (sec.id === 'property-contacts') {
+      return {
+        ...sec,
+        fields: sec.fields.map((f) =>
+          f.id === 'pc-owner' ? { ...f, value: `${property.partnerName} · ${property.phone}` } : { ...f },
+        ),
+      };
+    }
+    if (sec.id === 'financial-bank') {
+      return {
+        ...sec,
+        fields: sec.fields.map((f) =>
+          f.id === 'fb-pan' ? { ...f, value: `${property.pan} · ${property.partnerName.toUpperCase()}` } : { ...f },
+        ),
+      };
+    }
+    return { ...sec, fields: sec.fields.map((f) => ({ ...f })) };
+  });
+}
+
+export default function PropertyApprovalsPage() {
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [statusFilter, setStatusFilter] = useState('all');
+  const [categoryFilter, setCategoryFilter] = useState('All types');
+  const [selectedPropertyId, setSelectedPropertyId] = useState(null);
+  const [changesModalOpen, setChangesModalOpen] = useState(false);
+  const [emailNote, setEmailNote] = useState('');
+  const [notifyChannels, setNotifyChannels] = useState({ email: true, sms: true, partnerHub: true });
+  const [absentCategories, setAbsentCategories] = useState(STATIC_ABSENT_CATEGORIES);
+  const [customAbsent, setCustomAbsent] = useState('');
+  const [toast, setToast] = useState('');
+
+  // Per-property review state so edits persist when going back to queue and re-opening
+  const [reviewStates, setReviewStates] = useState(() =>
+    Object.fromEntries(
+      STATIC_PROPERTY_APPROVALS.map((prop) => [
+        prop.id,
+        {
+          sections: buildInitialSectionsFor(prop),
+          activeSectionId: 'rules-policies',
+          partnerPreview: false,
+          faqsAllCorrect: false,
+          decision: 'changes',
+          message: prop.defaultMessage,
+          reviewer: prop.reviewer,
+        },
+      ]),
+    ),
+  );
+
+  const selectedProperty = useMemo(
+    () => STATIC_PROPERTY_APPROVALS.find((p) => p.id === selectedPropertyId) ?? null,
+    [selectedPropertyId],
+  );
+
+  const activeReview = selectedPropertyId ? reviewStates[selectedPropertyId] : null;
+
+  const updateActiveReview = (updater) => {
+    if (!selectedPropertyId) return;
+    setReviewStates((prev) => ({
+      ...prev,
+      [selectedPropertyId]: updater(prev[selectedPropertyId]),
+    }));
+  };
+
+  // Queue filtering
+  const filteredProperties = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return STATIC_PROPERTY_APPROVALS.filter((prop) => {
+      if (statusFilter === 'pending' && prop.statusKey !== 'pending') return false;
+      if (statusFilter === 'resubmission' && prop.statusKey !== 'resubmission') return false;
+      if (statusFilter === 'changes_requested' && prop.statusKey !== 'changes_requested') return false;
+      if (statusFilter === 'sla_risk' && !prop.slaRisk) return false;
+      if (categoryFilter !== 'All types' && prop.category !== categoryFilter) return false;
+      if (!q) return true;
+      return (
+        prop.name.toLowerCase().includes(q) ||
+        prop.id.toLowerCase().includes(q) ||
+        prop.partnerName.toLowerCase().includes(q) ||
+        prop.location.toLowerCase().includes(q) ||
+        prop.pan.toLowerCase().includes(q) ||
+        prop.phone.toLowerCase().includes(q)
+      );
+    });
+  }, [searchQuery, statusFilter, categoryFilter]);
+
+  const queueStats = useMemo(
+    () => ({
+      pending: STATIC_PROPERTY_APPROVALS.filter((p) => p.statusKey !== 'changes_requested').length,
+      resubmissions: STATIC_PROPERTY_APPROVALS.filter((p) => p.statusKey === 'resubmission').length,
+      slaRisk: STATIC_PROPERTY_APPROVALS.filter((p) => p.slaRisk).length,
+      avgCompleteness: Math.round(
+        STATIC_PROPERTY_APPROVALS.reduce((s, p) => s + p.completeness, 0) /
+          STATIC_PROPERTY_APPROVALS.length,
+      ),
+    }),
+    [],
+  );
+
+  // Derived metrics for currently opened property detail
+  const sections = activeReview?.sections ?? STATIC_CHECKLIST_SECTIONS;
+  const activeSection = useMemo(
+    () => sections.find((s) => s.id === activeReview?.activeSectionId) ?? sections[0],
+    [sections, activeReview?.activeSectionId],
+  );
+
+  const flaggedItems = useMemo(
+    () =>
+      sections.flatMap((sec) =>
+        sec.fields
+          .filter((f) => f.state === 'flagged')
+          .map((f) => ({
+            sectionId: sec.id,
+            sectionTitle: f.sectionHint || sec.title,
+            fieldId: f.id,
+            label: f.label,
+            note: f.note || '',
+          })),
+      ),
+    [sections],
+  );
+
+  const totalFlags = flaggedItems.length;
+  const selectedAbsentCategories = useMemo(
+    () => absentCategories.filter((c) => c.selected),
+    [absentCategories],
+  );
+
+  const reviewedCount = useMemo(
+    () =>
+      sections.filter((sec) => {
+        if (sec.status === 'approved') return true;
+        return sec.fields.length > 0 && sec.fields.every((f) => f.state === 'approved');
+      }).length,
+    [sections],
+  );
+
+  const setFieldState = (sectionId, fieldId, nextState) => {
+    updateActiveReview((cur) => ({
+      ...cur,
+      sections: cur.sections.map((sec) => {
+        if (sec.id !== sectionId) return sec;
+        const fields = sec.fields.map((f) =>
+          f.id === fieldId ? { ...f, state: f.state === nextState ? 'pending' : nextState } : f,
+        );
+        const flagCount = fields.filter((f) => f.state === 'flagged').length;
+        const allApproved = fields.every((f) => f.state === 'approved');
+        return {
+          ...sec,
+          fields,
+          status: flagCount > 0 ? 'flagged' : allApproved ? 'approved' : 'pending',
+          meta: flagCount > 0 ? `${flagCount} ${flagCount === 1 ? 'flag' : 'flags'}` : sec.meta,
+        };
+      }),
+    }));
+  };
+
+  const markSectionAllCorrect = (sectionId) => {
+    updateActiveReview((cur) => ({
+      ...cur,
+      sections: cur.sections.map((sec) =>
+        sec.id !== sectionId
+          ? sec
+          : {
+              ...sec,
+              status: 'approved',
+              fields: sec.fields.map((f) => ({ ...f, state: 'approved' })),
+            },
+      ),
+    }));
+    setToast(`Marked all fields in "${activeSection.title}" as correct.`);
+  };
+
+  const updateFieldNote = (sectionId, fieldId, note) => {
+    updateActiveReview((cur) => ({
+      ...cur,
+      sections: cur.sections.map((sec) =>
+        sec.id !== sectionId
+          ? sec
+          : {
+              ...sec,
+              fields: sec.fields.map((f) => (f.id === fieldId ? { ...f, note } : f)),
+            },
+      ),
+    }));
+  };
+
+  const toggleAbsentCategory = (id) => {
+    setAbsentCategories((prev) =>
+      prev.map((c) => (c.id === id ? { ...c, selected: !c.selected } : c)),
+    );
+  };
+
+  const addCustomAbsentCategory = () => {
+    const label = customAbsent.trim();
+    if (!label) return;
+    setAbsentCategories((prev) => [
+      ...prev,
+      { id: `abs-custom-${Date.now()}`, label, section: 'Missing category', selected: true },
+    ]);
+    setCustomAbsent('');
+  };
+
+  const handleDecisionSubmit = () => {
+    if (!selectedProperty || !activeReview) return;
+    if (activeReview.decision === 'approve') {
+      setToast(`Static preview: "${selectedProperty.name}" approved and marked live.`);
+    } else if (activeReview.decision === 'reject') {
+      setToast(`Static preview: listing rejection sent to ${selectedProperty.partnerName}.`);
+    } else {
+      const firstWord = selectedProperty.partnerName.split(' ')[0] || 'Partner';
+      setEmailNote(
+        `Hi ${firstWord}, your listing looks great. Please fix the ${totalFlags} ${totalFlags === 1 ? 'item' : 'items'} below and submit again. We'll review it within 24 hours.`,
+      );
+      setChangesModalOpen(true);
+    }
+  };
+
+  const handleConfirmSendChanges = () => {
+    if (!selectedProperty) return;
+    const channels = [
+      notifyChannels.email && 'Email',
+      notifyChannels.sms && 'SMS',
+      notifyChannels.partnerHub && 'Partner Hub notice',
+    ].filter(Boolean);
+    const absentCount = selectedAbsentCategories.length;
+    setChangesModalOpen(false);
+    setToast(
+      `Sent ${totalFlags} flagged ${totalFlags === 1 ? 'change' : 'changes'}${absentCount > 0 ? ` + ${absentCount} absent ${absentCount === 1 ? 'category' : 'categories'}` : ''} to ${selectedProperty.partnerName}${channels.length ? ` via ${channels.join(', ')}` : ''}.`,
+    );
+  };
+
+  const handleReassign = () => {
+    if (!activeReview) return;
+    const idx = ALTERNATE_REVIEWERS.findIndex((r) => r.name === activeReview.reviewer.name);
+    const next = ALTERNATE_REVIEWERS[(idx + 1) % ALTERNATE_REVIEWERS.length];
+    updateActiveReview((cur) => ({ ...cur, reviewer: next }));
+    setToast(`Reassigned review to ${next.name}.`);
+  };
+
+  const ctaLabel =
+    activeReview?.decision === 'approve'
+      ? 'Approve & go live'
+      : activeReview?.decision === 'reject'
+        ? 'Reject listing'
+        : `Send to partner · ${totalFlags} ${totalFlags === 1 ? 'flag' : 'flags'}`;
+
+  return (
+    <div className="sa-shell">
+      {/* Mobile Drawer Backdrop */}
+      <div
+        className={`sa-backdrop ${sidebarOpen ? 'is-open' : ''}`}
+        aria-hidden="true"
+        onClick={() => setSidebarOpen(false)}
+      />
+
+      {/* Left Sidebar */}
+      <aside className={`sa-sidebar ${sidebarOpen ? 'is-open' : ''}`} aria-label="Super Admin navigation">
+        <div className="sa-brand-row">
+          <div className="sa-brand">
+            <span className="sa-brand-mark" aria-hidden="true">T</span>
+            <div className="sa-brand-text">
+              <strong>TriponX</strong>
+              <span>SUPER ADMIN</span>
+            </div>
+          </div>
+          <button
+            type="button"
+            className="sa-sidebar-close"
+            aria-label="Close navigation"
+            onClick={() => setSidebarOpen(false)}
+          >
+            <X size={16} aria-hidden="true" />
+          </button>
+        </div>
+
+        <nav className="sa-nav">
+          {SUPER_ADMIN_NAV_GROUPS.map((group) => (
+            <div key={group.id}>
+              <span className="sa-nav-group-label">{group.label}</span>
+              <div className="sa-nav-list">
+                {group.items.map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    className={`sa-nav-item ${item.active ? 'is-active' : ''}`}
+                    aria-current={item.active ? 'page' : undefined}
+                    onClick={() => {
+                      setSidebarOpen(false);
+                      if (item.id === 'partner-approvals') {
+                        setSelectedPropertyId(null);
+                      } else {
+                        setToast(`${item.label} module will be implemented next (currently viewing Partner Approvals).`);
+                      }
+                    }}
+                  >
+                    <span className="sa-nav-dot" aria-hidden="true" />
+                    <span className="sa-nav-item-label">{item.label}</span>
+                    {item.badge != null && (
+                      <span className={`sa-nav-badge ${item.badgeTone === 'warm' ? 'is-warm' : 'is-dark'}`}>
+                        {item.badge}
+                      </span>
+                    )}
+                  </button>
+                ))}
+              </div>
+            </div>
+          ))}
+        </nav>
+      </aside>
+
+      {/* Main Content Shell */}
+      <div className="sa-main">
+        {/* Top Utility Header */}
+        <header className="sa-topbar">
+          <div className="sa-topbar-left">
+            <button
+              type="button"
+              className="sa-menu-btn"
+              aria-label="Open Super Admin menu"
+              onClick={() => setSidebarOpen(true)}
+            >
+              <Menu size={18} aria-hidden="true" />
+            </button>
+            <div className="sa-breadcrumb">
+              {selectedProperty ? (
+                <>
+                  <button
+                    type="button"
+                    className="sa-breadcrumb-link"
+                    onClick={() => {
+                      setSelectedPropertyId(null);
+                      setToast('');
+                    }}
+                  >
+                    Partner Approvals
+                  </button>
+                  <span className="sa-breadcrumb-sep">/</span>
+                  <span className="sa-breadcrumb-current">{selectedProperty.name}</span>
+                </>
+              ) : (
+                <span className="sa-breadcrumb-current">Partner Approvals</span>
+              )}
+            </div>
+          </div>
+
+          <div className="sa-topbar-right">
+            <input
+              type="search"
+              className="sa-search"
+              placeholder="Search partner, property, PAN, phone or ID..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+            />
+            <button
+              type="button"
+              className="sa-top-icon-btn"
+              aria-label="Help"
+              onClick={() =>
+                setToast(
+                  selectedProperty
+                    ? 'Review each checklist section, flag issues, and send decision to partner.'
+                    : 'Select any submitted property from the queue to open its full approval checklist.',
+                )
+              }
+            >
+              ?
+            </button>
+            <button
+              type="button"
+              className="sa-top-icon-btn"
+              aria-label="Refresh"
+              onClick={() => setToast('Approval queue is up to date (static preview).')}
+            >
+              <RotateCw size={15} aria-hidden="true" />
+              <span className="sa-ping-dot" aria-hidden="true" />
+            </button>
+          </div>
+        </header>
+
+        <div className="sa-content">
+          {toast && (
+            <div className="sa-toast" role="status">
+              <span>{toast}</span>
+              <button type="button" aria-label="Dismiss message" onClick={() => setToast('')}>
+                <X size={14} aria-hidden="true" />
+              </button>
+            </div>
+          )}
+
+          {/* ===================== VIEW 1: MULTIPLE PROPERTIES QUEUE ===================== */}
+          {!selectedProperty ? (
+            <>
+              <section className="sa-queue-head">
+                <div>
+                  <h1 className="sa-hero-title">Partner Approvals</h1>
+                  <p className="sa-queue-sub">
+                    Review submitted and resubmitted partner properties before publishing them live on TriponX.
+                  </p>
+                </div>
+              </section>
+
+              {/* Queue KPI Strip */}
+              <section className="sa-kpi-grid" aria-label="Approval queue metrics">
+                <div className="sa-card sa-kpi-card">
+                  <span>Pending review</span>
+                  <strong>{queueStats.pending}</strong>
+                  <small>Active in queue</small>
+                </div>
+                <div className="sa-card sa-kpi-card">
+                  <span>Resubmissions</span>
+                  <strong>{queueStats.resubmissions}</strong>
+                  <small>Updated after flags</small>
+                </div>
+                <div className="sa-card sa-kpi-card">
+                  <span>SLA at risk</span>
+                  <strong className="is-warn">{queueStats.slaRisk}</strong>
+                  <small>Waiting &gt; 36 h of 48 h SLA</small>
+                </div>
+                <div className="sa-card sa-kpi-card">
+                  <span>Avg completeness</span>
+                  <strong>{queueStats.avgCompleteness}%</strong>
+                  <small>Across {STATIC_PROPERTY_APPROVALS.length} submissions</small>
+                </div>
+              </section>
+
+              {/* Filter Bar */}
+              <section className="sa-card sa-filter-bar" aria-label="Filter submissions">
+                <div className="sa-filter-pills" role="tablist" aria-label="Filter by status">
+                  {QUEUE_FILTERS.map((f) => (
+                    <button
+                      key={f.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={statusFilter === f.id}
+                      className={`sa-filter-pill ${statusFilter === f.id ? 'is-active' : ''}`}
+                      onClick={() => setStatusFilter(f.id)}
+                    >
+                      {f.label}
+                    </button>
+                  ))}
+                </div>
+
+                <select
+                  className="sa-filter-select"
+                  aria-label="Filter by property type"
+                  value={categoryFilter}
+                  onChange={(e) => setCategoryFilter(e.target.value)}
+                >
+                  {CATEGORY_FILTERS.map((cat) => (
+                    <option key={cat} value={cat}>{cat}</option>
+                  ))}
+                </select>
+              </section>
+
+              {/* Properties List */}
+              <section className="sa-queue-list" aria-label="Submitted properties">
+                {filteredProperties.length === 0 ? (
+                  <div className="sa-card sa-queue-empty">
+                    <h3>No matching properties</h3>
+                    <p>Try clearing your search or switching status filters.</p>
+                    <button
+                      type="button"
+                      className="sa-outline-btn"
+                      onClick={() => {
+                        setSearchQuery('');
+                        setStatusFilter('all');
+                        setCategoryFilter('All types');
+                      }}
+                    >
+                      Reset filters
+                    </button>
+                  </div>
+                ) : (
+                  filteredProperties.map((prop) => {
+                    const propReview = reviewStates[prop.id];
+                    const liveFlags = propReview.sections.reduce(
+                      (sum, sec) => sum + sec.fields.filter((f) => f.state === 'flagged').length,
+                      0,
+                    );
+                    const liveReviewed = propReview.sections.filter(
+                      (sec) => sec.status === 'approved' || sec.fields.every((f) => f.state === 'approved'),
+                    ).length;
+
+                    return (
+                      <article
+                        key={prop.id}
+                        className="sa-card sa-queue-row"
+                        onClick={() => {
+                          setSelectedPropertyId(prop.id);
+                          setToast('');
+                          window.scrollTo({ top: 0, behavior: 'smooth' });
+                        }}
+                      >
+                        <div className="sa-queue-row-main">
+                          <div
+                            className="sa-hero-thumb sa-queue-thumb"
+                            style={{ background: prop.thumbGradient }}
+                            aria-hidden="true"
+                          />
+                          <div className="sa-hero-info">
+                            <div className="sa-hero-pills">
+                              <span
+                                className={`sa-pill ${prop.statusKey === 'changes_requested' ? 'sa-pill-red' : 'sa-pill-amber'}`}
+                              >
+                                {prop.statusLabel}
+                              </span>
+                              <span className="sa-pill sa-pill-blue">{prop.resubmissionLabel}</span>
+                              <span className="sa-prop-id">{prop.id}</span>
+                            </div>
+
+                            <h2 className="sa-queue-title">{prop.name}</h2>
+
+                            <div className="sa-hero-meta">
+                              <span>{prop.category} · <strong>{prop.stars}★</strong></span>
+                              <span className="sa-inline-meta">
+                                <MapPin size={12} aria-hidden="true" />
+                                {prop.location}
+                              </span>
+                              <span>Partner <strong>{prop.partnerName}</strong></span>
+                              <span className={`sa-inline-meta ${prop.slaRisk ? 'is-sla-warn' : ''}`}>
+                                <Clock size={12} aria-hidden="true" />
+                                Waiting <strong>{prop.waitingDuration}</strong> ({prop.slaLabel})
+                              </span>
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="sa-queue-row-side">
+                          <div className="sa-queue-metric">
+                            <div className="sa-queue-metric-top">
+                              <span>Completeness</span>
+                              <strong>{prop.completeness}%</strong>
+                            </div>
+                            <div className="sa-progress-track" aria-hidden="true">
+                              <div className="sa-progress-fill" style={{ width: `${prop.completeness}%` }} />
+                            </div>
+                            <small>
+                              {liveReviewed}/10 reviewed ·{' '}
+                              <span className={liveFlags > 0 ? 'sa-flag-txt' : ''}>
+                                {liveFlags} {liveFlags === 1 ? 'flag' : 'flags'}
+                              </span>
+                            </small>
+                          </div>
+
+                          <div className="sa-queue-reviewer">
+                            <span className="sa-reviewer-avatar" aria-hidden="true">
+                              {propReview.reviewer.initials}
+                            </span>
+                            <button
+                              type="button"
+                              className="sa-review-open-btn"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setSelectedPropertyId(prop.id);
+                                setToast('');
+                                window.scrollTo({ top: 0, behavior: 'smooth' });
+                              }}
+                            >
+                              Review
+                              <ArrowRight size={14} aria-hidden="true" />
+                            </button>
+                          </div>
+                        </div>
+                      </article>
+                    );
+                  })
+                )}
+              </section>
+            </>
+          ) : (
+            /* ===================== VIEW 2: SINGLE PROPERTY APPROVAL DETAILS ===================== */
+            <>
+              <div>
+                <button
+                  type="button"
+                  className="sa-back-btn"
+                  onClick={() => {
+                    setSelectedPropertyId(null);
+                    setToast('');
+                  }}
+                >
+                  <ArrowLeft size={15} aria-hidden="true" />
+                  Back to all property approvals ({STATIC_PROPERTY_APPROVALS.length})
+                </button>
+              </div>
+
+              {/* Property Hero Banner */}
+              <section className="sa-card sa-hero" aria-label="Property submission overview">
+                <div className="sa-hero-left">
+                  <div
+                    className="sa-hero-thumb"
+                    style={{ background: selectedProperty.thumbGradient }}
+                    aria-hidden="true"
+                  />
+                  <div className="sa-hero-info">
+                    <div className="sa-hero-pills">
+                      <span
+                        className={`sa-pill ${selectedProperty.statusKey === 'changes_requested' ? 'sa-pill-red' : 'sa-pill-amber'}`}
+                      >
+                        {selectedProperty.statusLabel}
+                      </span>
+                      <span className="sa-pill sa-pill-blue">{selectedProperty.resubmissionLabel}</span>
+                      <span className="sa-prop-id">Property ID · {selectedProperty.id}</span>
+                    </div>
+                    <h1 className="sa-hero-title">{selectedProperty.name}</h1>
+                    <div className="sa-hero-meta">
+                      <span>{selectedProperty.category} · <strong>{selectedProperty.stars}★</strong></span>
+                      <span>{selectedProperty.location}</span>
+                      <span>Partner <strong>{selectedProperty.partnerName}</strong></span>
+                      <span>Submitted <strong>{selectedProperty.submittedAt}</strong></span>
+                      <span>Waiting <strong>{selectedProperty.waitingDuration}</strong> ({selectedProperty.slaLabel})</span>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="sa-hero-right">
+                  <span className="sa-completeness-label">Profile completeness</span>
+                  <strong className="sa-completeness-val">{selectedProperty.completeness}%</strong>
+                  <div className="sa-progress-track" aria-hidden="true">
+                    <div
+                      className="sa-progress-fill"
+                      style={{ width: `${selectedProperty.completeness}%` }}
+                    />
+                  </div>
+                </div>
+              </section>
+
+              {/* 3-Column Approval Workspace */}
+              <div className="sa-workspace-grid">
+                {/* Column 1: Review Checklist */}
+                <aside className="sa-card sa-checklist-card" aria-label="Review checklist">
+                  <div className="sa-checklist-head">REVIEW CHECKLIST</div>
+                  <div className="sa-checklist-list">
+                    {sections.map((sec) => {
+                      const isActive = sec.id === activeSection.id;
+                      return (
+                        <button
+                          key={sec.id}
+                          type="button"
+                          className={`sa-check-row ${isActive ? 'is-active' : ''}`}
+                          aria-current={isActive ? 'step' : undefined}
+                          onClick={() => updateActiveReview((cur) => ({ ...cur, activeSectionId: sec.id }))}
+                        >
+                          <span className={`sa-check-badge is-${sec.status}`} aria-hidden="true">
+                            {sec.status === 'approved' ? (
+                              <Check size={12} strokeWidth={2.8} />
+                            ) : sec.status === 'flagged' ? (
+                              '!'
+                            ) : (
+                              sec.number
+                            )}
+                          </span>
+                          <span className="sa-check-title">{sec.title}</span>
+                          <span className={`sa-check-meta ${sec.status === 'flagged' ? 'is-flagged' : ''}`}>
+                            {sec.meta}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  <div className="sa-checklist-foot">
+                    <span>{reviewedCount} of {sections.length} sections reviewed</span>
+                    <div className="sa-progress-track" aria-hidden="true">
+                      <div
+                        className="sa-progress-fill"
+                        style={{ width: `${Math.round((reviewedCount / sections.length) * 100)}%` }}
+                      />
+                    </div>
+                  </div>
+                </aside>
+
+                {/* Column 2: Active Section Fields + Property FAQs */}
+                <main className="sa-center-col">
+                  <section className="sa-card sa-section-card" aria-labelledby="sa-section-h">
+                    <div className="sa-section-head">
+                      <div>
+                        <h2 id="sa-section-h">{activeSection.title}</h2>
+                        <p>{activeSection.subtitle}</p>
+                      </div>
+                      <div className="sa-head-actions">
+                        <button
+                          type="button"
+                          className="sa-outline-btn"
+                          onClick={() => markSectionAllCorrect(activeSection.id)}
+                        >
+                          Mark all correct
+                        </button>
+                        <button
+                          type="button"
+                          className={`sa-outline-btn ${activeReview.partnerPreview ? 'is-active' : ''}`}
+                          onClick={() =>
+                            updateActiveReview((cur) => ({ ...cur, partnerPreview: !cur.partnerPreview }))
+                          }
+                        >
+                          {activeReview.partnerPreview ? 'Exit partner view' : 'View as partner sees'}
+                        </button>
+                      </div>
+                    </div>
+
+                    {activeReview.partnerPreview && (
+                      <div className="sa-partner-preview-banner">
+                        Partner Preview Mode: Showing how {selectedProperty.partnerName} sees submitted values and flagged notes.
+                      </div>
+                    )}
+
+                    <div className="sa-fields-grid">
+                      {activeSection.fields.map((field) => {
+                        const isFlagged = field.state === 'flagged';
+                        const isApproved = field.state === 'approved';
+                        return (
+                          <div
+                            key={field.id}
+                            className={`sa-field-card ${field.span === 'full' ? 'is-full' : ''} ${isFlagged ? 'is-flagged' : ''}`}
+                          >
+                            <div className="sa-field-top">
+                              <div className="sa-field-copy">
+                                <span className="sa-field-label">{field.label}</span>
+                                <p className="sa-field-value">{field.value}</p>
+                              </div>
+                              <div className="sa-field-actions">
+                                <button
+                                  type="button"
+                                  className={`sa-mark-btn ${isApproved ? 'is-approved' : ''}`}
+                                  aria-label={`Mark ${field.label} correct`}
+                                  aria-pressed={isApproved}
+                                  onClick={() => setFieldState(activeSection.id, field.id, 'approved')}
+                                >
+                                  <Check size={14} strokeWidth={2.5} aria-hidden="true" />
+                                </button>
+                                <button
+                                  type="button"
+                                  className={`sa-mark-btn ${isFlagged ? 'is-flagged' : ''}`}
+                                  aria-label={`Flag ${field.label}`}
+                                  aria-pressed={isFlagged}
+                                  onClick={() => setFieldState(activeSection.id, field.id, 'flagged')}
+                                >
+                                  <Flag size={13} strokeWidth={2.2} aria-hidden="true" />
+                                </button>
+                              </div>
+                            </div>
+
+                            {isFlagged && (
+                              <div className="sa-flag-note">
+                                <Flag size={12} aria-hidden="true" />
+                                <span>
+                                  {field.note || 'Flagged for partner review — please update this field and resubmit.'}
+                                </span>
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </section>
+
+                  {/* Property FAQs Card */}
+                  <section className="sa-card sa-section-card" aria-labelledby="sa-faq-h">
+                    <div className="sa-section-head" style={{ marginBottom: 10 }}>
+                      <div>
+                        <h2 id="sa-faq-h">Property FAQs</h2>
+                        <p>{STATIC_PROPERTY_FAQS.length} questions answered by partner</p>
+                      </div>
+                      <button
+                        type="button"
+                        className={`sa-outline-btn ${activeReview.faqsAllCorrect ? 'is-active' : ''}`}
+                        onClick={() => {
+                          updateActiveReview((cur) => ({ ...cur, faqsAllCorrect: true }));
+                          setToast('All 3 Property FAQs marked as correct.');
+                        }}
+                      >
+                        {activeReview.faqsAllCorrect ? 'All correct ✓' : 'Mark all correct'}
+                      </button>
+                    </div>
+
+                    <div className="sa-faq-list">
+                      {STATIC_PROPERTY_FAQS.map((faq) => (
+                        <div key={faq.id} className="sa-faq-row">
+                          <strong>{faq.question}</strong>
+                          <span>{faq.answer}</span>
+                        </div>
+                      ))}
+                    </div>
+                  </section>
+                </main>
+
+                {/* Column 3: Decision, Automatic Checks, Reviewer */}
+                <aside className="sa-right-col" aria-label="Approval decision and checks">
+                  <section className="sa-card sa-side-card">
+                    <h2 className="sa-side-title">Decision</h2>
+                    <div className="sa-decision-list" role="radiogroup" aria-label="Approval decision">
+                      {DECISION_OPTIONS.map((opt) => {
+                        const isSelected = activeReview.decision === opt.id;
+                        return (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            role="radio"
+                            aria-checked={isSelected}
+                            className={`sa-decision-opt ${isSelected ? 'is-selected' : ''}`}
+                            onClick={() => updateActiveReview((cur) => ({ ...cur, decision: opt.id }))}
+                          >
+                            <span className="sa-radio" aria-hidden="true" />
+                            <span>
+                              <strong>{opt.title}</strong>
+                              <small>{opt.description}</small>
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    <label htmlFor="sa-partner-msg" className="sa-msg-label">
+                      Message to partner
+                    </label>
+                    <textarea
+                      id="sa-partner-msg"
+                      className="sa-msg-input"
+                      value={activeReview.message}
+                      onChange={(e) => updateActiveReview((cur) => ({ ...cur, message: e.target.value }))}
+                    />
+
+                    <button type="button" className="sa-primary-cta" onClick={handleDecisionSubmit}>
+                      {ctaLabel}
+                    </button>
+                    <p className="sa-cta-hint">Approve unlocks once every section is reviewed.</p>
+                  </section>
+
+                  <section className="sa-card sa-side-card">
+                    <h2 className="sa-side-title">Automatic checks</h2>
+                    <div className="sa-auto-list">
+                      {STATIC_AUTOMATIC_CHECKS.map((chk) => (
+                        <div key={chk.id} className={`sa-auto-item is-${chk.tone}`}>
+                          <strong>
+                            {chk.tone === 'success' ? (
+                              <Check size={13} strokeWidth={2.6} aria-hidden="true" />
+                            ) : chk.tone === 'warning' ? (
+                              <AlertCircle size={13} strokeWidth={2.4} aria-hidden="true" />
+                            ) : (
+                              <Info size={13} strokeWidth={2.4} aria-hidden="true" />
+                            )}
+                            {chk.title}
+                          </strong>
+                          <span>
+                            {chk.id === 'chk-pan'
+                              ? `Name matches “${selectedProperty.partnerName.toUpperCase()}”`
+                              : chk.detail}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </section>
+
+                  <section className="sa-card sa-side-card">
+                    <h2 className="sa-side-title">Reviewer</h2>
+                    <div className="sa-reviewer-row">
+                      <div className="sa-reviewer-left">
+                        <span className="sa-reviewer-avatar" aria-hidden="true">
+                          {activeReview.reviewer.initials}
+                        </span>
+                        <div>
+                          <strong>{activeReview.reviewer.name}</strong>
+                          <small>{activeReview.reviewer.assignedAt}</small>
+                        </div>
+                      </div>
+                      <button type="button" className="sa-outline-btn" onClick={handleReassign}>
+                        Reassign
+                      </button>
+                    </div>
+                  </section>
+                </aside>
+              </div>
+            </>
+          )}
+        </div>
+      </div>
+
+      {/* Request Changes Modal (Flagged Fields + Absent Categories List) */}
+      {changesModalOpen && selectedProperty && (
+        <div
+          className="sa-modal-backdrop"
+          role="presentation"
+          onMouseDown={() => setChangesModalOpen(false)}
+        >
+          <div
+            className="sa-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="sa-req-changes-title"
+            onMouseDown={(e) => e.stopPropagation()}
+          >
+            <div className="sa-modal-head">
+              <div>
+                <h2 id="sa-req-changes-title">Request changes</h2>
+                <p>
+                  {selectedProperty.name} · {selectedProperty.partnerName}
+                </p>
+              </div>
+              <button
+                type="button"
+                className="sa-modal-close"
+                aria-label="Close modal"
+                onClick={() => setChangesModalOpen(false)}
+              >
+                <X size={16} aria-hidden="true" />
+              </button>
+            </div>
+
+            <div className="sa-modal-body">
+              <p className="sa-modal-intro">
+                {totalFlags} {totalFlags === 1 ? 'field' : 'fields'} will be sent back. The partner can only edit these.
+              </p>
+
+              {/* Flagged Fields List */}
+              {flaggedItems.length === 0 ? (
+                <div className="sa-modal-empty">
+                  No flagged fields selected. You can still send absent categories below or go back to flag fields.
+                </div>
+              ) : (
+                <div className="sa-modal-flags">
+                  {flaggedItems.map((item) => (
+                    <div key={`${item.sectionId}-${item.fieldId}`} className="sa-modal-flag-item">
+                      <div className="sa-modal-flag-top">
+                        <div className="sa-modal-flag-title">
+                          <Flag size={13} aria-hidden="true" />
+                          <div>
+                            <strong>{item.label}</strong>
+                            <span>{item.sectionTitle}</span>
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          className="sa-modal-remove"
+                          onClick={() => setFieldState(item.sectionId, item.fieldId, 'flagged')}
+                        >
+                          Remove
+                        </button>
+                      </div>
+                      <input
+                        type="text"
+                        className="sa-modal-note-input"
+                        value={item.note}
+                        placeholder="Add a short instruction for the partner…"
+                        onChange={(e) => updateFieldNote(item.sectionId, item.fieldId, e.target.value)}
+                      />
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {/* Absent / Missing Categories Section */}
+              <div className="sa-absent-box">
+                <div className="sa-absent-head">
+                  <div>
+                    <strong>Absent categories to send to partner</strong>
+                    <span>Partner will be notified to complete these missing sections</span>
+                  </div>
+                  <span className="sa-absent-count">{selectedAbsentCategories.length} selected</span>
+                </div>
+
+                <div className="sa-absent-list">
+                  {absentCategories.map((cat) => (
+                    <label
+                      key={cat.id}
+                      className={`sa-absent-chip ${cat.selected ? 'is-selected' : ''}`}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={cat.selected}
+                        onChange={() => toggleAbsentCategory(cat.id)}
+                      />
+                      <span>{cat.label}</span>
+                      <small>{cat.section}</small>
+                    </label>
+                  ))}
+                </div>
+
+                <div className="sa-absent-add">
+                  <input
+                    type="text"
+                    className="sa-modal-note-input"
+                    placeholder="Add another absent category (e.g. Pool Safety Rules)…"
+                    value={customAbsent}
+                    onChange={(e) => setCustomAbsent(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        addCustomAbsentCategory();
+                      }
+                    }}
+                  />
+                  <button
+                    type="button"
+                    className="sa-outline-btn"
+                    onClick={addCustomAbsentCategory}
+                  >
+                    + Add
+                  </button>
+                </div>
+              </div>
+
+              {/* Note on top of email */}
+              <label htmlFor="sa-email-note" className="sa-msg-label" style={{ marginTop: 14 }}>
+                Note on top of the email
+              </label>
+              <textarea
+                id="sa-email-note"
+                className="sa-msg-input"
+                value={emailNote}
+                onChange={(e) => setEmailNote(e.target.value)}
+              />
+
+              {/* Channels & SLA */}
+              <div className="sa-modal-channels-row">
+                <div className="sa-modal-channels">
+                  <label className="sa-check-opt">
+                    <input
+                      type="checkbox"
+                      checked={notifyChannels.email}
+                      onChange={(e) => setNotifyChannels((c) => ({ ...c, email: e.target.checked }))}
+                    />
+                    <span>Email</span>
+                  </label>
+                  <label className="sa-check-opt">
+                    <input
+                      type="checkbox"
+                      checked={notifyChannels.sms}
+                      onChange={(e) => setNotifyChannels((c) => ({ ...c, sms: e.target.checked }))}
+                    />
+                    <span>SMS</span>
+                  </label>
+                  <label className="sa-check-opt">
+                    <input
+                      type="checkbox"
+                      checked={notifyChannels.partnerHub}
+                      onChange={(e) => setNotifyChannels((c) => ({ ...c, partnerHub: e.target.checked }))}
+                    />
+                    <span>Partner Hub notice</span>
+                  </label>
+                </div>
+                <span className="sa-reply-sla">
+                  Reply needed within <strong>7 days</strong>
+                </span>
+              </div>
+            </div>
+
+            <div className="sa-modal-foot">
+              <button
+                type="button"
+                className="sa-outline-btn sa-modal-back-btn"
+                onClick={() => setChangesModalOpen(false)}
+              >
+                Back to review
+              </button>
+              <button
+                type="button"
+                className="sa-warm-cta"
+                disabled={totalFlags === 0 && selectedAbsentCategories.length === 0}
+                onClick={handleConfirmSendChanges}
+              >
+                Send {totalFlags} {totalFlags === 1 ? 'change' : 'changes'}
+                {selectedAbsentCategories.length > 0 ? ` & ${selectedAbsentCategories.length} absent` : ''} to partner
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
