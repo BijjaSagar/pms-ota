@@ -37,42 +37,52 @@ const QUEUE_FILTERS = [
 const CATEGORY_FILTERS = ['All types', 'Resort', 'Heritage', 'Villa', 'Boutique Hotel', 'Homestay'];
 
 function buildInitialSectionsFor(property) {
+  const [city = property.location, state = 'India'] = property.location.split(',').map((s) => s.trim());
+  const emailSlug = property.name.toLowerCase().replace(/[^a-z0-9]+/g, '').slice(0, 18) || 'property';
+
   return STATIC_CHECKLIST_SECTIONS.map((sec) => {
-    if (sec.id === 'basic-info') {
+    if (sec.id === 'basic') {
       return {
         ...sec,
         fields: sec.fields.map((f) => {
           if (f.id === 'bi-name') return { ...f, value: property.name };
-          if (f.id === 'bi-cat') return { ...f, value: `${property.category} · ${property.stars}★` };
+          if (f.id === 'bi-type') return { ...f, value: property.category };
+          if (f.id === 'bi-rating') return { ...f, value: `${property.stars} ${property.stars === 1 ? 'star' : 'stars'}` };
+          if (f.id === 'bi-email') return { ...f, value: `reservations@${emailSlug}.in · Verified` };
+          if (f.id === 'bi-mobile') return { ...f, value: `${property.phone} · Verified` };
           return { ...f };
         }),
       };
     }
-    if (sec.id === 'location-reach') {
+    if (sec.id === 'location') {
       return {
         ...sec,
-        fields: sec.fields.map((f) =>
-          f.id === 'lr-addr' ? { ...f, value: `${property.location}, India` } : { ...f },
-        ),
+        fields: sec.fields.map((f) => {
+          if (f.id === 'loc-apt') return { ...f, value: property.name };
+          if (f.id === 'loc-city') return { ...f, value: city };
+          if (f.id === 'loc-state') return { ...f, value: state };
+          return { ...f };
+        }),
       };
     }
-    if (sec.id === 'property-contacts') {
+    if (sec.id === 'legal') {
       return {
         ...sec,
-        fields: sec.fields.map((f) =>
-          f.id === 'pc-owner' ? { ...f, value: `${property.partnerName} · ${property.phone}` } : { ...f },
-        ),
+        fields: sec.fields.map((f) => {
+          if (f.id === 'leg-name') return { ...f, value: property.partnerName };
+          if (f.id === 'leg-holder') return { ...f, value: property.partnerName };
+          if (f.id === 'leg-pan') return { ...f, value: `${property.pan} (ends with ${property.pan.slice(-4)})` };
+          return { ...f };
+        }),
       };
     }
-    if (sec.id === 'financial-bank') {
-      return {
-        ...sec,
-        fields: sec.fields.map((f) =>
-          f.id === 'fb-pan' ? { ...f, value: `${property.pan} · ${property.partnerName.toUpperCase()}` } : { ...f },
-        ),
-      };
-    }
-    return { ...sec, fields: sec.fields.map((f) => ({ ...f })) };
+    return {
+      ...sec,
+      fields: sec.fields.map((f) => ({
+        ...f,
+        ...(Array.isArray(f.items) ? { items: f.items.map((item) => ({ ...item })) } : {}),
+      })),
+    };
   });
 }
 
@@ -96,7 +106,7 @@ export default function PropertyApprovalsPage() {
         prop.id,
         {
           sections: buildInitialSectionsFor(prop),
-          activeSectionId: 'rules-policies',
+          activeSectionId: 'basic',
           partnerPreview: false,
           faqsAllCorrect: false,
           decision: 'changes',
@@ -211,6 +221,29 @@ export default function PropertyApprovalsPage() {
           meta: flagCount > 0 ? `${flagCount} ${flagCount === 1 ? 'flag' : 'flags'}` : sec.meta,
         };
       }),
+    }));
+  };
+
+  const setAmenityItemAnswer = (sectionId, categoryFieldId, itemId, nextAnswer) => {
+    updateActiveReview((cur) => ({
+      ...cur,
+      sections: cur.sections.map((sec) =>
+        sec.id !== sectionId
+          ? sec
+          : {
+              ...sec,
+              fields: sec.fields.map((f) =>
+                f.id !== categoryFieldId
+                  ? f
+                  : {
+                      ...f,
+                      items: (f.items || []).map((item) =>
+                        item.id === itemId ? { ...item, answer: nextAnswer } : item,
+                      ),
+                    },
+              ),
+            },
+      ),
     }));
   };
 
@@ -595,7 +628,7 @@ export default function PropertyApprovalsPage() {
                               <div className="sa-progress-fill" style={{ width: `${prop.completeness}%` }} />
                             </div>
                             <small>
-                              {liveReviewed}/10 reviewed ·{' '}
+                              {liveReviewed}/{propReview.sections.length} reviewed ·{' '}
                               <span className={liveFlags > 0 ? 'sa-flag-txt' : ''}>
                                 {liveFlags} {liveFlags === 1 ? 'flag' : 'flags'}
                               </span>
@@ -764,6 +797,93 @@ export default function PropertyApprovalsPage() {
                       </div>
                     )}
 
+                    {activeSection.id === 'amenities' ? (
+                      <div className="sa-amenity-stack">
+                        {activeSection.fields.map((catField) => {
+                          const items = catField.items || [];
+                          const yesCount = items.filter((it) => it.answer === 'yes').length;
+                          const isCatApproved = catField.state === 'approved';
+                          const isCatFlagged = catField.state === 'flagged';
+
+                          return (
+                            <div
+                              key={catField.id}
+                              className={`sa-amenity-panel ${isCatFlagged ? 'is-flagged' : ''}`}
+                            >
+                              <div className="sa-amenity-panel-head">
+                                <div>
+                                  <h3>{catField.label}</h3>
+                                  <span>
+                                    {yesCount} Yes · {items.length - yesCount} No ({items.length} items)
+                                  </span>
+                                </div>
+                                <div className="sa-field-actions">
+                                  <button
+                                    type="button"
+                                    className={`sa-mark-btn ${isCatApproved ? 'is-approved' : ''}`}
+                                    aria-label={`Mark ${catField.label} correct`}
+                                    aria-pressed={isCatApproved}
+                                    onClick={() => setFieldState(activeSection.id, catField.id, 'approved')}
+                                  >
+                                    <Check size={14} strokeWidth={2.5} aria-hidden="true" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className={`sa-mark-btn ${isCatFlagged ? 'is-flagged' : ''}`}
+                                    aria-label={`Flag ${catField.label}`}
+                                    aria-pressed={isCatFlagged}
+                                    onClick={() => setFieldState(activeSection.id, catField.id, 'flagged')}
+                                  >
+                                    <Flag size={13} strokeWidth={2.2} aria-hidden="true" />
+                                  </button>
+                                </div>
+                              </div>
+
+                              {isCatFlagged && (
+                                <div className="sa-flag-note">
+                                  <Flag size={12} aria-hidden="true" />
+                                  <span>
+                                    {catField.note ||
+                                      `Flagged "${catField.label}" for partner review — please update and resubmit.`}
+                                  </span>
+                                </div>
+                              )}
+
+                              <div className="sa-amenity-grid">
+                                {items.map((item) => (
+                                  <div key={item.id} className="sa-field-card sa-amenity-item-card">
+                                    <span className="sa-amenity-item-name">{item.label}</span>
+                                    <div
+                                      className="sa-yesno-group"
+                                      role="radiogroup"
+                                      aria-label={`${item.label} availability`}
+                                    >
+                                      {[
+                                        ['yes', 'Yes'],
+                                        ['no', 'No'],
+                                      ].map(([opt, optLabel]) => (
+                                        <button
+                                          key={opt}
+                                          type="button"
+                                          role="radio"
+                                          aria-checked={item.answer === opt}
+                                          className={`sa-yesno-btn ${item.answer === opt ? 'is-on' : ''}`}
+                                          onClick={() =>
+                                            setAmenityItemAnswer(activeSection.id, catField.id, item.id, opt)
+                                          }
+                                        >
+                                          {optLabel}
+                                        </button>
+                                      ))}
+                                    </div>
+                                  </div>
+                                ))}
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    ) : (
                     <div className="sa-fields-grid">
                       {activeSection.fields.map((field) => {
                         const isFlagged = field.state === 'flagged';
@@ -812,6 +932,7 @@ export default function PropertyApprovalsPage() {
                         );
                       })}
                     </div>
+                    )}
                   </section>
 
                   {/* Property FAQs Card */}
