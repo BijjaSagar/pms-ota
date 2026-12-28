@@ -285,6 +285,8 @@ export function createSession({ refreshPath, onRefreshed, onLost, sendGuestId = 
     clear,
     refresh,
     hasToken: () => Boolean(token),
+    /** A valid access token (refreshed first when needed), e.g. for a fetch-read SSE stream. */
+    ensureToken,
     getToken: () => (token && Date.now() < expiresAt ? token : null),
     get: (path, opts) => request(path, { ...opts, method: 'GET' }),
     post: (path, body, opts) => request(path, { ...opts, method: 'POST', body }),

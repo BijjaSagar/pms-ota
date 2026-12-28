@@ -369,6 +369,26 @@ function FieldValue({ field, propertyId, canReveal, onToast }) {
   }
   if (Array.isArray(value) && value.length > 0) {
     if (value.every((v) => v && typeof v === 'object' && !Array.isArray(v))) return <SubItems items={value} />;
+    // Amenity answers ("WiFi: Yes", "Parking: No"): the same Yes / No buttons the partner answered with, read-only.
+    const answers = value.map((v) => /^(.*):\s*(Yes|No)$/i.exec(String(v ?? '')));
+    if (answers.every(Boolean)) {
+      return (
+        <ul className="sa-yn-grid">
+          {answers.map(([, name, answer], i) => {
+            const yes = answer.toLowerCase() === 'yes';
+            return (
+              <li key={`${i}-${name}`} className="sa-yn-item">
+                <span className="sa-yn-name">{name}</span>
+                <span className="sa-yn-segments" aria-label={`${name}: ${yes ? 'Yes' : 'No'}`}>
+                  <span className={`sa-yn-segment ${yes ? 'is-on' : ''}`} aria-hidden="true">Yes</span>
+                  <span className={`sa-yn-segment ${yes ? '' : 'is-on'}`} aria-hidden="true">No</span>
+                </span>
+              </li>
+            );
+          })}
+        </ul>
+      );
+    }
     return (
       <ul className="sa-chip-list">
         {value.map((v, i) => <li key={`${i}-${displayText(v)}`}>{displayText(v)}</li>)}
