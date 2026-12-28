@@ -2904,6 +2904,57 @@
   transition: all 0.14s var(--ease);
 }
 
+/* "Changes requested" detail (RequestedChangeDetail.jsx) */
+.sa-cr-diffs {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.sa-cr-val.is-same {
+  background: var(--bg);
+  color: var(--ink-2);
+  font-weight: 600;
+}
+
+.sa-rq-section {
+  font-weight: 500;
+  color: var(--muted);
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+.sa-rq-note {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: #8C3B2F;
+}
+
+.sa-cr-alert.is-ok {
+  background: #E6F4EC;
+  color: #1F5742;
+}
+
+.sa-cr-detail-card .sa-cr-actions {
+  flex-direction: row;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.sa-cr-detail-card .sa-cr-actions .sa-primary-cta {
+  width: auto;
+  margin: 0;
+  padding: 0 18px;
+  height: 40px;
+}
+
+.sa-cr-btn-reject:disabled,
+.sa-cr-actions .sa-primary-cta:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
 .sa-cr-btn-reject:hover {
   background: #FDF4F2;
   border-color: #B3412F;

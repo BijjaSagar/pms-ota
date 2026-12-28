@@ -53,7 +53,7 @@ function useNavCounts({ enabled, approvalsPending, changesPending, countsVersion
     }
     if (needChanges) {
       listChangeRequests({ status: 'PENDING', page: 1, pageSize: 1 }, opts)
-        .then((d) => setFetched((s) => ({ ...s, changes: d?.counts?.pending ?? null })))
+        .then((d) => setFetched((s) => ({ ...s, changes: d?.counts?.waiting ?? d?.counts?.pending ?? null })))
         .catch((e) => { if (!isAbort(e)) setFetched((s) => ({ ...s, changes: null })); });
     }
     return () => controller.abort();
