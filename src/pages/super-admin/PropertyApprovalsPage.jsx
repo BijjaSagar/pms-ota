@@ -626,14 +626,15 @@ function QueueRow({ prop, onOpen }) {
 // Review detail (routes 2–7)
 // ======================================================================================
 
-function sectionStats(section, marks) {
+// `prevFlags`: fields flagged last round count as flagged until marked correct again.
+function sectionStats(section, marks, prevFlags = {}) {
   const fields = Array.isArray(section.fields) ? section.fields : [];
   let ok = 0;
   let flagged = 0;
   fields.forEach((f) => {
     const st = marks[f.key]?.state;
     if (st === 'OK') ok += 1;
-    else if (st === 'FLAGGED') flagged += 1;
+    else if (st === 'FLAGGED' || prevFlags[f.key]) flagged += 1;
   });
   const total = fields.length;
   const status = flagged > 0 ? 'flagged' : ok === total ? 'approved' : 'pending';
@@ -1096,7 +1097,7 @@ function ReviewDetail({ propertyId, canEdit, onBack, onToast, onChanged, onName,
             <div className="sa-checklist-head">REVIEW CHECKLIST</div>
             <div className="sa-checklist-list">
               {sections.map((sec, idx) => {
-                const st = sectionStats(sec, marks);
+                const st = sectionStats(sec, marks, prevFlags);
                 const isActive = sec.id === activeSection?.id;
                 return (
                   <button
@@ -1484,6 +1485,8 @@ function FieldCard({
 }) {
   const isFlagged = mark?.state === 'FLAGGED';
   const isOk = mark?.state === 'OK';
+  // Flagged in the last round: stays red until the admin marks it correct again.
+  const raised = Boolean(prevFlag) && !isOk;
   const editing = draft !== undefined;
   const draftRef = useRef(null);
 
@@ -1493,12 +1496,18 @@ function FieldCard({
 
   return (
     <div
-      className={`sa-field-card ${isFullWidth(field) ? 'is-full' : ''} ${isFlagged ? 'is-flagged' : ''} ${saving ? 'is-saving' : ''}`}
+      className={`sa-field-card ${isFullWidth(field) ? 'is-full' : ''} ${isFlagged || raised ? 'is-flagged' : ''} ${saving ? 'is-saving' : ''}`}
     >
       <div className="sa-field-top">
         <div className="sa-field-copy">
           <span className="sa-field-label">
             {field.label}
+            {prevFlag && (
+              <span className={`sa-changed-tag ${raised ? 'is-raised' : 'is-was-raised'}`}>
+                <Flag size={9} strokeWidth={2.6} aria-hidden="true" />
+                {raised ? 'Flagged last round' : 'Was flagged'}
+              </span>
+            )}
             {prevFlag && (
               <span className={`sa-changed-tag ${prevFlag.changed ? 'is-changed' : 'is-same'}`}>
                 {prevFlag.changed ? 'Changed' : 'Not changed'}
@@ -1543,7 +1552,7 @@ function FieldCard({
 
       {prevFlag?.note && (
         <div className="sa-prev-note">
-          <span>Flagged last round:</span> {prevFlag.note}
+          <span>Your flag:</span> {prevFlag.note}
         </div>
       )}
 

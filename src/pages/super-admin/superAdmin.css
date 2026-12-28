@@ -4257,6 +4257,26 @@
   color: var(--sand-ink);
 }
 
+/* Flagged last round: red until marked correct, then a quiet "was flagged". */
+.sa-changed-tag.is-raised,
+.sa-changed-tag.is-was-raised {
+  gap: 3px;
+}
+
+.sa-changed-tag.is-raised {
+  background: #FBE3DE;
+  color: #9A3425;
+}
+
+.sa-changed-tag.is-was-raised {
+  background: #F1EFEA;
+  color: var(--muted);
+}
+
+.sa-field-card.is-flagged .sa-prev-note {
+  color: #9A3425;
+}
+
 .sa-prev-note {
   font-size: 11.5px;
   color: var(--sand-ink);
