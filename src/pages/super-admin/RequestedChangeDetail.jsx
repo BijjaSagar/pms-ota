@@ -1,6 +1,6 @@
 // Change Requests > "Changes requested": one property a Super Admin sent back to the partner.
 // Each flagged field: value when it was flagged (old, struck through) -> value now (new). Per field: ✓ accept / 🚩 still
-// wrong (default: ✓ when the partner changed it, 🚩 when not). Approve change = the property goes live (only with no
+// wrong (every field starts 🚩 as the admin raised it; ✓ only after the admin checks the fix). Approve change = the property goes live (only with no
 // 🚩 left); Reject change = back to the partner with a note and the 🚩 fields. Data: GET/POST
 // /super-admin/change-requests/properties/:id(/decision). Updates live (lib/live/useLiveRefresh.js).
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -40,7 +40,7 @@ export function stageText(item) {
 export default function RequestedChangeDetail({ propertyId, round = null, canEdit: canDecideNow, onBack, onToast, onChanged, onName, refreshKey }) {
   const [state, setState] = useState({ data: null, loading: true, error: null });
   const [reload, setReload] = useState(0);
-  const [marks, setMarks] = useState({}); // fieldKey -> 'ok' | 'flag' (admin's choice; default from `changed`)
+  const [marks, setMarks] = useState({}); // fieldKey -> 'ok' | 'flag' (admin's choice; every raised field starts flagged)
   const [mode, setMode] = useState(null); // 'approve' | 'reject' (confirm open)
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
@@ -70,7 +70,8 @@ export default function RequestedChangeDetail({ propertyId, round = null, canEdi
   const rows = useMemo(() => (Array.isArray(data?.rows) ? data.rows : []), [data]);
   const markOf = (row) => (decision
     ? (row.flaggedAgain ? 'flag' : 'ok')
-    : marks[row.fieldKey] ?? (row.changed ? 'ok' : 'flag'));
+    // Stays red (as the admin raised it) until the admin checks the fix and taps ✓.
+    : marks[row.fieldKey] ?? 'flag');
   const flaggedKeys = rows.filter((row) => markOf(row) === 'flag').map((row) => row.fieldKey);
   const acceptedUnchanged = rows.filter((row) => !row.changed && markOf(row) === 'ok').map((row) => row.fieldKey);
   const missing = Array.isArray(data?.missing) ? data.missing : [];
