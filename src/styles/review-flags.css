@@ -1,0 +1,123 @@
+/* TriponX review flags in the Partner Hub ("Changes needed" banner, flagged fields, Your properties card).
+   Warm sand tone (not the red of form errors), light Luxe style. */
+:root {
+  --rf-ink: #8A5A33;
+  --rf-edge: #DDB27C;
+  --rf-tint: #FBF4EA;
+  --rf-bad-ink: #A13A2A;
+  --rf-bad-tint: #FBEDEA;
+  --rf-bad-edge: #E3A79B;
+}
+
+/* ---------- banner (top of the wizard) ---------- */
+.rf-banner {
+  display: grid; gap: 12px; padding: 16px 18px; margin-bottom: 16px;
+  border: 1px solid var(--rf-edge); border-radius: var(--r-md, 18px);
+  background: linear-gradient(180deg, #FDF8F1 0%, var(--rf-tint) 100%);
+  color: var(--ink); box-shadow: 0 18px 40px -30px rgba(138, 90, 51, 0.55);
+}
+.rf-banner.is-rejected { border-color: var(--rf-bad-edge); background: var(--rf-bad-tint); }
+.rf-banner-head { display: flex; align-items: flex-start; gap: 12px; }
+.rf-banner-icon {
+  flex: 0 0 auto; display: grid; place-items: center; width: 38px; height: 38px; border-radius: 12px;
+  background: #fff; color: var(--rf-ink); box-shadow: inset 0 0 0 1px var(--rf-edge);
+}
+.rf-banner.is-rejected .rf-banner-icon { color: var(--rf-bad-ink); box-shadow: inset 0 0 0 1px var(--rf-bad-edge); }
+.rf-banner-text { display: grid; gap: 2px; min-width: 0; }
+.rf-banner-title { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 16px; font-weight: 800; color: var(--rf-ink); }
+.rf-banner.is-rejected .rf-banner-title { color: var(--rf-bad-ink); }
+.rf-banner-text small { font-size: 12px; color: var(--muted); }
+.rf-banner-message {
+  margin: 0; padding: 12px 14px; border-radius: 12px; background: rgba(255, 255, 255, 0.75);
+  font-size: 14px; line-height: 1.55; color: var(--ink); white-space: pre-line; overflow-wrap: anywhere;
+}
+.rf-banner-hint { margin: 0; font-size: 13px; line-height: 1.5; color: var(--muted); }
+.rf-banner-groups { display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); }
+.rf-group { display: grid; gap: 6px; align-content: start; padding: 10px 12px; border-radius: 12px; background: rgba(255, 255, 255, 0.6); border: 1px solid rgba(221, 178, 124, 0.45); }
+.rf-group-head {
+  display: inline-flex; align-items: center; gap: 8px; justify-self: start; padding: 0; border: 0; background: none;
+  font: inherit; font-size: 13px; font-weight: 800; color: var(--ink); text-align: left;
+}
+button.rf-group-head { cursor: pointer; }
+button.rf-group-head:hover { color: var(--accent-dark); }
+button.rf-group-head:focus-visible { outline: 3px solid rgba(138, 90, 51, 0.3); outline-offset: 3px; border-radius: 8px; }
+.rf-group ul, .rf-list { margin: 0; padding-left: 18px; display: grid; gap: 4px; font-size: 13px; line-height: 1.45; color: var(--ink-2, var(--ink)); }
+.rf-group li, .rf-list li { overflow-wrap: anywhere; }
+.rf-group li strong, .rf-list li strong { font-weight: 700; color: var(--ink); }
+
+.rf-count, .rf-step-badge {
+  display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 999px;
+  background: var(--rf-ink); color: #fff; font-size: 10px; font-weight: 800; letter-spacing: 0.03em; text-transform: uppercase; white-space: nowrap;
+}
+.rf-step-badge { justify-self: start; align-self: flex-start; }
+
+/* ---------- step list ("Fix N") ---------- */
+.pi-step.has-flags:not(.is-current) .pi-step-dot { box-shadow: 0 0 0 3px var(--rf-tint), 0 0 0 4px var(--rf-edge); }
+
+/* ---------- note under a flagged field ---------- */
+.rf-note {
+  display: flex; align-items: flex-start; gap: 6px; margin-top: 2px; padding: 7px 10px; border-radius: 10px;
+  background: var(--rf-tint); color: var(--rf-ink); font-size: 12px; font-weight: 600; line-height: 1.45;
+  text-transform: none; letter-spacing: normal; overflow-wrap: anywhere;
+}
+.rf-note svg { flex: 0 0 auto; margin-top: 2px; }
+.rf-note strong { font-weight: 800; }
+.rf-note-block { margin: 10px 0 0; }
+
+/* ---------- flagged fields and blocks ---------- */
+.form-field.has-flag input,
+.form-field.has-flag select,
+.form-field.has-flag textarea,
+.pi-responsive-select.has-flag .pi-responsive-select-trigger { border-color: var(--rf-edge); background-color: var(--rf-tint); }
+.form-field.has-error.has-flag input,
+.form-field.has-error.has-flag textarea { border-color: #B3412F; }
+.pi-field.has-flag,
+.pwx-rows.has-flag,
+.pi-consent.has-flag,
+.pi-policy-yesno.has-flag,
+.pi-policy-check-field.has-flag,
+.pi-amenity-panel.has-flag,
+.pi-amenity-list.has-flag,
+.pi-photo-block.has-flag,
+.pi-photo-card.has-flag,
+.pi-video-row.has-flag,
+.pwx-plan.has-flag,
+.pwx-verify.has-flag {
+  border-color: var(--rf-edge);
+  box-shadow: 0 0 0 1px var(--rf-edge);
+  background-color: var(--rf-tint);
+  border-radius: 14px;
+}
+/* plain fieldsets / rows without their own box get a little room for the tint */
+.pi-field.has-flag:not(.pi-policy-yesno):not(.pi-policy-check-field),
+.pwx-rows.has-flag,
+.pwx-verify.has-flag,
+.pwx-plan.has-flag { padding: 10px 12px; }
+.pi-policy-radio-field.has-flag .pi-policy-radio { border-color: var(--rf-edge); }
+.pi-amenity-tab.has-flag:not(.is-on) { border-color: var(--rf-edge); background: var(--rf-tint); color: var(--rf-ink); }
+.rf-tab-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--rf-ink); box-shadow: 0 0 0 2px #fff; flex: 0 0 auto; }
+.pi-photo-card.has-flag .rf-note { margin: 0; }
+.pi-video-meta .rf-note { margin-top: 4px; }
+
+/* ---------- Your properties card ---------- */
+.pv-card.has-review { border-color: var(--rf-edge); }
+.rf-card {
+  display: grid; gap: 4px; padding: 10px 12px; border-radius: 12px;
+  background: var(--rf-tint); border: 1px solid rgba(221, 178, 124, 0.6); color: var(--rf-ink);
+}
+.rf-card.is-rejected { background: var(--rf-bad-tint); border-color: var(--rf-bad-edge); color: var(--rf-bad-ink); }
+.rf-card-title { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 13px; font-weight: 800; }
+.rf-card p {
+  margin: 0; font-size: 13px; line-height: 1.45; color: var(--ink); overflow-wrap: anywhere;
+  display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
+}
+
+@media (max-width: 720px) {
+  .rf-banner { padding: 14px; gap: 10px; border-radius: 16px; }
+  .rf-banner-icon { width: 34px; height: 34px; border-radius: 10px; }
+  .rf-banner-title { font-size: 15px; }
+  .rf-banner-groups { grid-template-columns: 1fr; }
+  .rf-banner-message { padding: 10px 12px; font-size: 13px; }
+  /* horizontal step list on phones: badge sits under the name */
+  .pi-step .rf-step-badge { font-size: 9px; padding: 1px 6px; }
+}

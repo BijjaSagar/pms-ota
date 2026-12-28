@@ -1,1974 +1,1671 @@
-// Super Admin — Partner Approvals Queue & Property Review Details
-// Static UI-only implementation: shows multiple properties first, then opens full property review on click.
-import { useMemo, useState } from 'react';
-import { Navigate, useLocation, useNavigate } from 'react-router-dom';
+// Super Admin — Partner Approvals queue & property review (live API: /api/v1/super-admin/property-approvals).
+// Queue: route 1. Review: route 2 (sections/fields rendered generically by `kind`), marks route 3, assign route 4,
+// decision route 5, private files route 6 (Bearer fetch -> blob URLs), reveal route 7.
+// Only SUPER_ADMIN may mark / assign / decide / reveal; other roles get a read-only view.
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import {
   AlertCircle,
   ArrowLeft,
   ArrowRight,
   Check,
   Clock,
+  Eye,
+  EyeOff,
+  FileText,
   Flag,
   Info,
-  LogOut,
   MapPin,
-  Menu,
   Play,
-  RotateCw,
   X,
 } from 'lucide-react';
 import { useSuperAdminAuth } from '../../lib/context/SuperAdminAuthContext.jsx';
-import { RouteLoading } from '../../components/AppStatus.jsx';
 import {
-  ALTERNATE_REVIEWERS,
-  DECISION_OPTIONS,
-  STATIC_ABSENT_CATEGORIES,
-  STATIC_AUTOMATIC_CHECKS,
-  STATIC_CHECKLIST_SECTIONS,
-  STATIC_MEDIA_FILTERS,
-  STATIC_MEDIA_FLAG_REASONS,
-  STATIC_PROPERTY_APPROVALS,
-  STATIC_PROPERTY_FAQS,
-  SUPER_ADMIN_NAV_GROUPS,
-} from './propertyApprovalsData.js';
-import './superAdmin.css';
+  approvalDocumentPath,
+  approvalMediaPath,
+  assignPropertyReview,
+  decidePropertyApproval,
+  getPropertyApproval,
+  listPropertyApprovals,
+  revealPropertyField,
+  savePropertyReviewMarks,
+} from '../../lib/api/superAdminApprovals.js';
+import SuperAdminShell, { useSaToast } from './SuperAdminShell.jsx';
+import {
+  SA_ROLE_LABELS,
+  SaErrorBlock,
+  SaHistory,
+  SaLoadingBlock,
+  SaPager,
+  canDecide,
+  errorText,
+  fieldErrorList,
+  formatDate,
+  formatDateTime,
+  formatWaiting,
+  initials,
+  isAbort,
+  isConflict,
+  useAdminFileUrl,
+  useDebounced,
+} from './superAdminCommon.jsx';
 
-const QUEUE_FILTERS = [
-  { id: 'all', label: 'All' },
-  { id: 'pending', label: 'Pending review' },
-  { id: 'resubmission', label: 'Resubmissions' },
-  { id: 'changes_requested', label: 'Changes requested' },
-  { id: 'sla_risk', label: 'SLA at risk' },
+const PAGE_SIZE = 20;
+const MAX_KEYS_PER_CALL = 500;
+const CONFLICT_TEXT =
+  'Someone else already decided this property, or the partner started a new round. Reloading the latest version…';
+
+const QUEUE_TABS = [
+  { id: 'all-pending', label: 'All pending', count: 'allPending' },
+  { id: 'pending', label: 'New submissions', count: 'pending' },
+  { id: 'resubmitted', label: 'Resubmissions', count: 'resubmitted' },
+  { id: 'changes-requested', label: 'Changes requested', count: 'changesRequested' },
+  { id: 'approved', label: 'Approved', count: 'approved' },
+  { id: 'rejected', label: 'Rejected', count: 'rejected' },
 ];
 
-const REJECT_REASONS = [
-  'Documents look fake',
-  'Duplicate listing',
-  "Property doesn't exist",
-  'Not allowed category',
-  'Other',
+const SORT_OPTIONS = [
+  { id: 'oldest', label: 'Oldest first' },
+  { id: 'newest', label: 'Newest first' },
+  { id: 'sla', label: 'SLA risk first' },
 ];
 
-const CATEGORY_FILTERS = ['All types', 'Resort', 'Heritage', 'Villa', 'Boutique Hotel', 'Homestay'];
+const SECTION_SUBTITLES = {
+  basic: 'Property details, star rating, channel manager and guest contacts',
+  location: 'Map pin, address fields, directions and nearby places',
+  amenities: 'Property-level amenities answered Yes/No, one mark per category',
+  rooms: 'Room types, beds, occupancy, extra beds, prices, room amenities and rate plans',
+  photos: 'Cover, photos and videos with their tags and captions',
+  policies: 'Check-in / check-out, house rules, children, pets, meals and cancellation',
+  legal: 'Ownership, tax, bank account and documents',
+};
 
-function buildInitialSectionsFor(property) {
-  const [city = property.location, state = 'India'] = property.location.split(',').map((s) => s.trim());
-  const emailSlug = property.name.toLowerCase().replace(/[^a-z0-9]+/g, '').slice(0, 18) || 'property';
+const DECISION_OPTIONS = [
+  { id: 'approve', title: 'Approve & go live', description: 'Property becomes bookable on TriponX right away.' },
+  { id: 'request-changes', title: 'Request changes', description: 'Partner gets the flagged fields with your notes and can resubmit.' },
+  { id: 'reject', title: 'Reject listing', description: 'Partner is told why the listing was rejected.' },
+];
 
-  return STATIC_CHECKLIST_SECTIONS.map((sec) => {
-    if (sec.id === 'basic') {
-      return {
-        ...sec,
-        fields: sec.fields.map((f) => {
-          if (f.id === 'bi-name') return { ...f, value: property.name };
-          if (f.id === 'bi-type') return { ...f, value: property.category };
-          if (f.id === 'bi-rating') return { ...f, value: `${property.stars} ${property.stars === 1 ? 'star' : 'stars'}` };
-          if (f.id === 'bi-email') return { ...f, value: `reservations@${emailSlug}.in · Verified` };
-          if (f.id === 'bi-mobile') return { ...f, value: `${property.phone} · Verified` };
-          return { ...f };
-        }),
-      };
-    }
-    if (sec.id === 'location') {
-      return {
-        ...sec,
-        fields: sec.fields.map((f) => {
-          if (f.id === 'loc-apt') return { ...f, value: property.name };
-          if (f.id === 'loc-city') return { ...f, value: city };
-          if (f.id === 'loc-state') return { ...f, value: state };
-          return { ...f };
-        }),
-      };
-    }
-    if (sec.id === 'legal') {
-      return {
-        ...sec,
-        fields: sec.fields.map((f) => {
-          if (f.id === 'leg-name') return { ...f, value: property.partnerName };
-          if (f.id === 'leg-holder') return { ...f, value: property.partnerName };
-          if (f.id === 'leg-pan') return { ...f, value: `${property.pan} (ends with ${property.pan.slice(-4)})` };
-          return { ...f };
-        }),
-      };
-    }
-    return {
-      ...sec,
-      fields: sec.fields.map((f) => ({
-        ...f,
-        ...(Array.isArray(f.items) ? { items: f.items.map((item) => ({ ...item })) } : {}),
-      })),
-    };
-  });
+const DECISION_LABELS = {
+  APPROVE: 'Approved',
+  REQUEST_CHANGES: 'Changes requested',
+  REJECT: 'Rejected',
+};
+
+const STATUS_LABELS = {
+  DRAFT: 'Draft',
+  UNDER_REVIEW: 'Under review',
+  CHANGES_REQUESTED: 'Changes requested',
+  LIVE: 'Live',
+  REJECTED: 'Rejected',
+};
+
+const REVEAL_FIELDS = { pan: 'pan', hotelPan: 'hotelPan', gstin: 'gstin', accountNumber: 'account', account: 'account' };
+
+function statusPillClass(status) {
+  if (status === 'LIVE') return 'sa-pill-green';
+  if (status === 'CHANGES_REQUESTED' || status === 'REJECTED') return 'sa-pill-red';
+  return 'sa-pill-amber';
 }
 
-export default function PropertyApprovalsPage() {
-  const navigate = useNavigate();
-  const location = useLocation();
-  const { isAuthenticated, authReady, logout } = useSuperAdminAuth();
+function roundLabel(round) {
+  const r = Number(round) || 0;
+  if (r <= 1) return 'First submission';
+  return `Resubmission · round ${r}`;
+}
 
-  const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [searchQuery, setSearchQuery] = useState('');
-  const [statusFilter, setStatusFilter] = useState('all');
-  const [categoryFilter, setCategoryFilter] = useState('All types');
-  const [selectedPropertyId, setSelectedPropertyId] = useState(null);
-  const [changesModalOpen, setChangesModalOpen] = useState(false);
-  const [approveModalOpen, setApproveModalOpen] = useState(false);
-  const [approveTiming, setApproveTiming] = useState('now');
-  const [approveScheduleDate, setApproveScheduleDate] = useState('2026-12-30');
-  const [approveNewBadge, setApproveNewBadge] = useState(true);
-  const [approveInternalNote, setApproveInternalNote] = useState('Clean listing. Good photos.');
-  const [rejectModalOpen, setRejectModalOpen] = useState(false);
-  const [rejectReason, setRejectReason] = useState(REJECT_REASONS[0]);
-  const [rejectMessage, setRejectMessage] = useState(
-    "The PAN card and GST certificate don't match government records. We can't list this property.",
-  );
-  const [rejectAfterPolicy, setRejectAfterPolicy] = useState('block30');
-  const [rejectSuspendPartner, setRejectSuspendPartner] = useState(false);
-  const [emailNote, setEmailNote] = useState('');
-  const [notifyChannels, setNotifyChannels] = useState({ email: true, sms: true, partnerHub: true });
-  const [absentCategories, setAbsentCategories] = useState(STATIC_ABSENT_CATEGORIES);
-  const [customAbsent, setCustomAbsent] = useState('');
-  const [mediaFilter, setMediaFilter] = useState('all');
-  const [selectedMediaId, setSelectedMediaId] = useState('pv-bath-deluxe');
-  const [fullscreenMediaOpen, setFullscreenMediaOpen] = useState(false);
-  const [toast, setToast] = useState('');
+function starsLabel(stars) {
+  const n = Number(stars);
+  return Number.isFinite(n) && n > 0 ? `${n}★` : null;
+}
 
-  // Per-property review state so edits persist when going back to queue and re-opening
-  const [reviewStates, setReviewStates] = useState(() =>
-    Object.fromEntries(
-      STATIC_PROPERTY_APPROVALS.map((prop) => [
-        prop.id,
-        {
-          sections: buildInitialSectionsFor(prop),
-          activeSectionId: 'basic',
-          partnerPreview: false,
-          faqsAllCorrect: false,
-          decision: 'changes',
-          message: prop.defaultMessage,
-          reviewer: prop.reviewer,
-        },
-      ]),
-    ),
-  );
+function plural(n, one, many = `${one}s`) {
+  return `${n} ${n === 1 ? one : many}`;
+}
 
-  const selectedProperty = useMemo(
-    () => STATIC_PROPERTY_APPROVALS.find((p) => p.id === selectedPropertyId) ?? null,
-    [selectedPropertyId],
-  );
+const isEmptyValue = (v) => v === null || v === undefined || (typeof v === 'string' && !v.trim());
 
-  const activeReview = selectedPropertyId ? reviewStates[selectedPropertyId] : null;
+function displayText(value) {
+  if (isEmptyValue(value)) return 'Not provided';
+  if (typeof value === 'boolean') return value ? 'Yes' : 'No';
+  if (typeof value === 'number') return String(value);
+  if (Array.isArray(value)) return value.length ? value.map(displayText).join(', ') : 'Not provided';
+  if (typeof value === 'object') {
+    if ('label' in value) return `${value.label}: ${displayText(value.value)}`;
+    return Object.values(value).map(displayText).join(' · ');
+  }
+  return String(value);
+}
 
-  const updateActiveReview = (updater) => {
-    if (!selectedPropertyId) return;
-    setReviewStates((prev) => ({
-      ...prev,
-      [selectedPropertyId]: updater(prev[selectedPropertyId]),
-    }));
-  };
+function yesNo(value) {
+  if (value === true) return 'yes';
+  if (value === false) return 'no';
+  const t = String(value ?? '').trim().toLowerCase();
+  if (t === 'yes' || t === 'true') return 'yes';
+  if (t === 'no' || t === 'false') return 'no';
+  return null;
+}
 
-  // Queue filtering
-  const filteredProperties = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    return STATIC_PROPERTY_APPROVALS.filter((prop) => {
-      if (statusFilter === 'pending' && prop.statusKey !== 'pending') return false;
-      if (statusFilter === 'resubmission' && prop.statusKey !== 'resubmission') return false;
-      if (statusFilter === 'changes_requested' && prop.statusKey !== 'changes_requested') return false;
-      if (statusFilter === 'sla_risk' && !prop.slaRisk) return false;
-      if (categoryFilter !== 'All types' && prop.category !== categoryFilter) return false;
-      if (!q) return true;
-      return (
-        prop.name.toLowerCase().includes(q) ||
-        prop.id.toLowerCase().includes(q) ||
-        prop.partnerName.toLowerCase().includes(q) ||
-        prop.location.toLowerCase().includes(q) ||
-        prop.pan.toLowerCase().includes(q) ||
-        prop.phone.toLowerCase().includes(q)
-      );
+function isFullWidth(field) {
+  if (['list', 'image', 'video', 'document'].includes(field.kind)) return true;
+  if (Array.isArray(field.value)) return true;
+  return typeof field.value === 'string' && field.value.length > 48;
+}
+
+/** The longest field key that a server field-error path points at (e.g. "fields.rooms.<id>.name.note"). */
+function matchFieldKey(path, keys) {
+  let best = null;
+  keys.forEach((key) => {
+    const candidates = [key, `fields.${key}`];
+    candidates.forEach((c) => {
+      if (path === c || path.startsWith(`${c}.`)) {
+        if (!best || key.length > best.length) best = key;
+      }
     });
-  }, [searchQuery, statusFilter, categoryFilter]);
+  });
+  return best;
+}
 
-  const queueStats = useMemo(
-    () => ({
-      pending: STATIC_PROPERTY_APPROVALS.filter((p) => p.statusKey !== 'changes_requested').length,
-      resubmissions: STATIC_PROPERTY_APPROVALS.filter((p) => p.statusKey === 'resubmission').length,
-      slaRisk: STATIC_PROPERTY_APPROVALS.filter((p) => p.slaRisk).length,
-      avgCompleteness: Math.round(
-        STATIC_PROPERTY_APPROVALS.reduce((s, p) => s + p.completeness, 0) /
-          STATIC_PROPERTY_APPROVALS.length,
-      ),
-    }),
-    [],
+// ======================================================================================
+// Shared pieces
+// ======================================================================================
+
+function CoverThumb({ url, className }) {
+  const file = useAdminFileUrl(url);
+  return (
+    <div className={`${className} ${file.src ? 'has-img' : ''}`} aria-hidden="true">
+      {file.src && <img src={file.src} alt="" loading="lazy" />}
+    </div>
   );
+}
 
-  // Derived metrics for currently opened property detail
-  const sections = activeReview?.sections ?? STATIC_CHECKLIST_SECTIONS;
-  const activeSection = useMemo(
-    () => sections.find((s) => s.id === activeReview?.activeSectionId) ?? sections[0],
-    [sections, activeReview?.activeSectionId],
-  );
-
-  const flaggedItems = useMemo(
-    () =>
-      sections.flatMap((sec) =>
-        sec.fields
-          .filter((f) => f.state === 'flagged')
-          .map((f) => ({
-            sectionId: sec.id,
-            sectionTitle: f.sectionHint || sec.title,
-            fieldId: f.id,
-            label: f.label,
-            note: f.note || '',
-          })),
-      ),
-    [sections],
-  );
-
-  const totalFlags = flaggedItems.length;
-  const selectedAbsentCategories = useMemo(
-    () => absentCategories.filter((c) => c.selected),
-    [absentCategories],
-  );
-
-  const reviewedCount = useMemo(
-    () =>
-      sections.filter((sec) => {
-        if (sec.status === 'approved') return true;
-        return sec.fields.length > 0 && sec.fields.every((f) => f.state === 'approved');
-      }).length,
-    [sections],
-  );
-
-  const setFieldState = (sectionId, fieldId, nextState) => {
-    updateActiveReview((cur) => ({
-      ...cur,
-      sections: cur.sections.map((sec) => {
-        if (sec.id !== sectionId) return sec;
-        const fields = sec.fields.map((f) =>
-          f.id === fieldId ? { ...f, state: f.state === nextState ? 'pending' : nextState } : f,
-        );
-        const flagCount = fields.filter((f) => f.state === 'flagged').length;
-        const allApproved = fields.every((f) => f.state === 'approved');
-        return {
-          ...sec,
-          fields,
-          status: flagCount > 0 ? 'flagged' : allApproved ? 'approved' : 'pending',
-          meta: flagCount > 0 ? `${flagCount} ${flagCount === 1 ? 'flag' : 'flags'}` : sec.meta,
-        };
-      }),
-    }));
-  };
-
-  const setAmenityItemAnswer = (sectionId, categoryFieldId, itemId, nextAnswer) => {
-    updateActiveReview((cur) => ({
-      ...cur,
-      sections: cur.sections.map((sec) =>
-        sec.id !== sectionId
-          ? sec
-          : {
-              ...sec,
-              fields: sec.fields.map((f) =>
-                f.id !== categoryFieldId
-                  ? f
-                  : {
-                      ...f,
-                      items: (f.items || []).map((item) =>
-                        item.id === itemId ? { ...item, answer: nextAnswer } : item,
-                      ),
-                    },
-              ),
-            },
-      ),
-    }));
-  };
-
-  const markSectionAllCorrect = (sectionId) => {
-    updateActiveReview((cur) => ({
-      ...cur,
-      sections: cur.sections.map((sec) =>
-        sec.id !== sectionId
-          ? sec
-          : {
-              ...sec,
-              status: 'approved',
-              fields: sec.fields.map((f) => ({ ...f, state: 'approved' })),
-            },
-      ),
-    }));
-    setToast(`Marked all fields in "${activeSection.title}" as correct.`);
-  };
-
-  const markRestMediaOk = () => {
-    updateActiveReview((cur) => ({
-      ...cur,
-      sections: cur.sections.map((sec) => {
-        if (sec.id !== 'photos') return sec;
-        const fields = sec.fields.map((f) =>
-          f.state === 'pending' ? { ...f, state: 'approved' } : f,
-        );
-        const flagCount = fields.filter((f) => f.state === 'flagged').length;
-        const allApproved = fields.every((f) => f.state === 'approved');
-        return {
-          ...sec,
-          fields,
-          status: flagCount > 0 ? 'flagged' : allApproved ? 'approved' : 'pending',
-          meta: flagCount > 0 ? `${flagCount} ${flagCount === 1 ? 'flag' : 'flags'}` : `${fields.length}/${fields.length}`,
-        };
-      }),
-    }));
-    setToast('Marked all unchecked photos and videos as OK.');
-  };
-
-  const setMediaItemDecision = (mediaId, nextState, reasonOverride) => {
-    updateActiveReview((cur) => ({
-      ...cur,
-      sections: cur.sections.map((sec) => {
-        if (sec.id !== 'photos') return sec;
-        const fields = sec.fields.map((f) => {
-          if (f.id !== mediaId) return f;
-          if (nextState === 'approved') {
-            return { ...f, state: 'approved' };
-          }
-          const chosenReason = reasonOverride || f.flagReason || 'Blurry';
-          const badge = chosenReason === 'Watermark' ? 'Watermark other site' : chosenReason;
-          return {
-            ...f,
-            state: 'flagged',
-            flagReason: chosenReason,
-            flagBadge: badge,
-            note: f.note || `Flagged (${chosenReason}). Please upload a replacement photo.`,
-          };
-        });
-        const flagCount = fields.filter((f) => f.state === 'flagged').length;
-        const allApproved = fields.every((f) => f.state === 'approved');
-        return {
-          ...sec,
-          fields,
-          status: flagCount > 0 ? 'flagged' : allApproved ? 'approved' : 'pending',
-          meta: flagCount > 0 ? `${flagCount} ${flagCount === 1 ? 'flag' : 'flags'}` : `${fields.length}/${fields.length}`,
-        };
-      }),
-    }));
-  };
-
-  const setMediaReason = (mediaId, reason) => {
-    updateActiveReview((cur) => ({
-      ...cur,
-      sections: cur.sections.map((sec) => {
-        if (sec.id !== 'photos') return sec;
-        return {
-          ...sec,
-          fields: sec.fields.map((f) => {
-            if (f.id !== mediaId) return f;
-            const badge = reason === 'Watermark' ? 'Watermark other site' : reason;
-            return {
-              ...f,
-              flagReason: reason,
-              flagBadge: badge,
-              note: `Flagged (${reason}). Please upload a replacement photo.`,
-            };
-          }),
-        };
-      }),
-    }));
-  };
-
-  const setMediaAsCover = (mediaId) => {
-    updateActiveReview((cur) => ({
-      ...cur,
-      sections: cur.sections.map((sec) => {
-        if (sec.id !== 'photos') return sec;
-        return {
-          ...sec,
-          fields: sec.fields.map((f) => {
-            const baseTitle = f.title || f.label.replace(/^Cover\s*·\s*/i, '');
-            if (f.id === mediaId) {
-              return { ...f, isCover: true, label: `Cover · ${baseTitle}` };
-            }
-            return { ...f, isCover: false, label: baseTitle };
-          }),
-        };
-      }),
-    }));
-    const target = activeSection.fields.find((f) => f.id === mediaId);
-    setToast(`Set "${target?.title || target?.label}" as property cover photo.`);
-  };
-
-  const updateFieldNote = (sectionId, fieldId, note) => {
-    updateActiveReview((cur) => ({
-      ...cur,
-      sections: cur.sections.map((sec) =>
-        sec.id !== sectionId
-          ? sec
-          : {
-              ...sec,
-              fields: sec.fields.map((f) => (f.id === fieldId ? { ...f, note } : f)),
-            },
-      ),
-    }));
-  };
-
-  const toggleAbsentCategory = (id) => {
-    setAbsentCategories((prev) =>
-      prev.map((c) => (c.id === id ? { ...c, selected: !c.selected } : c)),
+function AdminImage({ url, alt }) {
+  const file = useAdminFileUrl(url);
+  if (file.loading) return <div className="sa-media-box is-loading" aria-label="Loading image" />;
+  if (file.error) {
+    return (
+      <div className="sa-media-box is-error">
+        <span>Could not load the image.</span>
+        <button type="button" className="sa-outline-btn" onClick={file.retry}>Retry</button>
+      </div>
     );
-  };
+  }
+  if (!file.src) return <div className="sa-media-box">No image</div>;
+  return (
+    <a className="sa-media-box" href={file.src} target="_blank" rel="noreferrer noopener">
+      <img src={file.src} alt={alt} loading="lazy" />
+    </a>
+  );
+}
 
-  const addCustomAbsentCategory = () => {
-    const label = customAbsent.trim();
-    if (!label) return;
-    setAbsentCategories((prev) => [
-      ...prev,
-      { id: `abs-custom-${Date.now()}`, label, section: 'Missing category', selected: true },
-    ]);
-    setCustomAbsent('');
-  };
+function AdminVideo({ url }) {
+  const [enabled, setEnabled] = useState(false);
+  const file = useAdminFileUrl(url, { enabled });
+  if (!enabled) {
+    return (
+      <button type="button" className="sa-media-box is-action" onClick={() => setEnabled(true)}>
+        <Play size={18} aria-hidden="true" />
+        <span>Load video</span>
+      </button>
+    );
+  }
+  if (file.loading) return <div className="sa-media-box is-loading" aria-label="Loading video" />;
+  if (file.error) {
+    return (
+      <div className="sa-media-box is-error">
+        <span>Could not load the video.</span>
+        <button type="button" className="sa-outline-btn" onClick={file.retry}>Retry</button>
+      </div>
+    );
+  }
+  return (
+    <div className="sa-media-box">
+      <video src={file.src ?? undefined} controls preload="metadata" />
+    </div>
+  );
+}
 
-  const handleDecisionSubmit = () => {
-    if (!selectedProperty || !activeReview) return;
-    if (activeReview.decision === 'approve') {
-      setApproveTiming('now');
-      setApproveNewBadge(true);
-      setApproveInternalNote('Clean listing. Good photos.');
-      setApproveModalOpen(true);
-    } else if (activeReview.decision === 'reject') {
-      setRejectReason(REJECT_REASONS[0]);
-      setRejectMessage(
-        "The PAN card and GST certificate don't match government records. We can't list this property.",
-      );
-      setRejectAfterPolicy('block30');
-      setRejectSuspendPartner(false);
-      setRejectModalOpen(true);
-    } else {
-      const firstWord = selectedProperty.partnerName.split(' ')[0] || 'Partner';
-      setEmailNote(
-        `Hi ${firstWord}, your listing looks great. Please fix the ${totalFlags} ${totalFlags === 1 ? 'item' : 'items'} below and submit again. We'll review it within 24 hours.`,
-      );
-      setChangesModalOpen(true);
+function AdminDocument({ url, label }) {
+  const [enabled, setEnabled] = useState(false);
+  const file = useAdminFileUrl(url, { enabled });
+  if (!url) return null;
+  if (!enabled) {
+    return (
+      <button type="button" className="sa-outline-btn sa-doc-btn" onClick={() => setEnabled(true)}>
+        <FileText size={14} aria-hidden="true" /> View document
+      </button>
+    );
+  }
+  if (file.loading) return <div className="sa-media-box is-loading" aria-label="Loading document" />;
+  if (file.error) {
+    return (
+      <div className="sa-media-box is-error">
+        <span>{errorText(file.error, 'Could not open the document.')}</span>
+        <button type="button" className="sa-outline-btn" onClick={file.retry}>Retry</button>
+      </div>
+    );
+  }
+  if (!file.src) return null;
+  const isImage = file.type.startsWith('image/');
+  const isPdf = file.type === 'application/pdf';
+  return (
+    <div className="sa-doc-preview">
+      {isImage && <img src={file.src} alt={label} />}
+      {isPdf && <iframe src={file.src} title={label} />}
+      <a className="sa-outline-btn sa-doc-btn" href={file.src} target="_blank" rel="noreferrer noopener">
+        <FileText size={14} aria-hidden="true" /> Open in new tab
+      </a>
+    </div>
+  );
+}
+
+function MaskedValue({ field, propertyId, canReveal, onToast }) {
+  const [revealed, setRevealed] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const formKey = String(field.key).split('.').pop();
+  const revealField = REVEAL_FIELDS[formKey];
+
+  const reveal = async () => {
+    setBusy(true);
+    try {
+      const res = await revealPropertyField(propertyId, revealField);
+      setRevealed(typeof res?.value === 'string' ? res.value : '');
+    } catch (error) {
+      onToast(errorText(error, 'Could not reveal this value.'), 'error');
+    } finally {
+      setBusy(false);
     }
-  };
-
-  const handleConfirmApprove = () => {
-    if (!selectedProperty) return;
-    setApproveModalOpen(false);
-    const whenText =
-      approveTiming === 'schedule' && approveScheduleDate
-        ? `scheduled to go live on ${approveScheduleDate}`
-        : 'approved and published live';
-    const badgeText = approveNewBadge ? ' with "New on TriponX" badge' : '';
-    setToast(`Static preview: "${selectedProperty.name}" ${whenText}${badgeText}.`);
-  };
-
-  const needsSecondAdmin = rejectReason === 'Documents look fake' || rejectSuspendPartner;
-
-  const handleConfirmReject = () => {
-    if (!selectedProperty) return;
-    setRejectModalOpen(false);
-    const policyText =
-      rejectAfterPolicy === 'block30' ? 'resubmit blocked for 30 days' : 'resubmit allowed';
-    const suspendText = rejectSuspendPartner ? ' · partner suspension requested' : '';
-    setToast(
-      needsSecondAdmin
-        ? `Static preview: rejection for "${selectedProperty.name}" (${rejectReason}) sent for 2nd Super Admin approval (${policyText}${suspendText}).`
-        : `Static preview: "${selectedProperty.name}" rejected (${rejectReason} · ${policyText}).`,
-    );
-  };
-
-  const handleConfirmSendChanges = () => {
-    if (!selectedProperty) return;
-    const channels = [
-      notifyChannels.email && 'Email',
-      notifyChannels.sms && 'SMS',
-      notifyChannels.partnerHub && 'Partner Hub notice',
-    ].filter(Boolean);
-    const absentCount = selectedAbsentCategories.length;
-    setChangesModalOpen(false);
-    setToast(
-      `Sent ${totalFlags} flagged ${totalFlags === 1 ? 'change' : 'changes'}${absentCount > 0 ? ` + ${absentCount} absent ${absentCount === 1 ? 'category' : 'categories'}` : ''} to ${selectedProperty.partnerName}${channels.length ? ` via ${channels.join(', ')}` : ''}.`,
-    );
-  };
-
-  const handleReassign = () => {
-    if (!activeReview) return;
-    const idx = ALTERNATE_REVIEWERS.findIndex((r) => r.name === activeReview.reviewer.name);
-    const next = ALTERNATE_REVIEWERS[(idx + 1) % ALTERNATE_REVIEWERS.length];
-    updateActiveReview((cur) => ({ ...cur, reviewer: next }));
-    setToast(`Reassigned review to ${next.name}.`);
-  };
-
-  const ctaLabel =
-    activeReview?.decision === 'approve'
-      ? 'Approve & go live'
-      : activeReview?.decision === 'reject'
-        ? 'Reject listing'
-        : `Send to partner · ${totalFlags} ${totalFlags === 1 ? 'flag' : 'flags'}`;
-
-  if (!authReady) {
-    return <RouteLoading />;
-  }
-
-  if (!isAuthenticated) {
-    return <Navigate to="/super-admin/login" state={{ from: location }} replace />;
-  }
-
-  const handleSignOut = async () => {
-    await logout();
-    navigate('/super-admin/login', { replace: true });
   };
 
   return (
-    <div className="sa-shell">
-      {/* Mobile Drawer Backdrop */}
-      <div
-        className={`sa-backdrop ${sidebarOpen ? 'is-open' : ''}`}
-        aria-hidden="true"
-        onClick={() => setSidebarOpen(false)}
-      />
-
-      {/* Left Sidebar */}
-      <aside className={`sa-sidebar ${sidebarOpen ? 'is-open' : ''}`} aria-label="Super Admin navigation">
-        <div className="sa-brand-row">
-          <div className="sa-brand">
-            <span className="sa-brand-mark" aria-hidden="true">T</span>
-            <div className="sa-brand-text">
-              <strong>TriponX</strong>
-              <span>SUPER ADMIN</span>
-            </div>
-          </div>
-          <button
-            type="button"
-            className="sa-sidebar-close"
-            aria-label="Close navigation"
-            onClick={() => setSidebarOpen(false)}
-          >
-            <X size={16} aria-hidden="true" />
+    <span className="sa-masked">
+      <span className="sa-masked-val">{revealed ?? displayText(field.value)}</span>
+      {canReveal && revealField && !isEmptyValue(field.value) && field.value !== 'Not provided' && (
+        revealed == null ? (
+          <button type="button" className="sa-link-btn" onClick={reveal} disabled={busy}>
+            <Eye size={13} aria-hidden="true" /> {busy ? 'Revealing…' : 'Reveal'}
           </button>
+        ) : (
+          <button type="button" className="sa-link-btn" onClick={() => setRevealed(null)}>
+            <EyeOff size={13} aria-hidden="true" /> Hide
+          </button>
+        )
+      )}
+    </span>
+  );
+}
+
+function SubItems({ items }) {
+  return (
+    <div className="sa-amenity-grid sa-sub-grid">
+      {items.map((item, i) => {
+        const label = item.label ?? item.name ?? `Item ${i + 1}`;
+        const yn = yesNo(item.value ?? item.answer);
+        return (
+          <div key={`${label}-${i}`} className="sa-field-card sa-amenity-item-card">
+            <span className="sa-amenity-item-name">{label}</span>
+            {yn ? (
+              <span className={`sa-yn-pill is-${yn}`}>{yn === 'yes' ? 'Yes' : 'No'}</span>
+            ) : (
+              <span className="sa-sub-val">{displayText(item.value ?? item.answer)}</span>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+function FieldValue({ field, propertyId, canReveal, onToast }) {
+  const { kind, value } = field;
+  if (kind === 'image') {
+    const url = field.url || (field.mediaId ? approvalMediaPath(propertyId, field.mediaId) : null);
+    return (
+      <>
+        <AdminImage url={url} alt={field.label} />
+        {!isEmptyValue(value) && <p className="sa-field-value">{displayText(value)}</p>}
+      </>
+    );
+  }
+  if (kind === 'video') {
+    const url = field.url || (field.mediaId ? approvalMediaPath(propertyId, field.mediaId) : null);
+    return (
+      <>
+        {url ? <AdminVideo url={url} /> : null}
+        {!isEmptyValue(value) && <p className="sa-field-value">{displayText(value)}</p>}
+      </>
+    );
+  }
+  if (kind === 'document') {
+    const url = field.url || (field.docType ? approvalDocumentPath(propertyId, field.docType) : null);
+    return (
+      <>
+        <p className="sa-field-value">{displayText(value)}</p>
+        <AdminDocument url={url} label={field.label} />
+      </>
+    );
+  }
+  if (kind === 'masked') {
+    return (
+      <p className="sa-field-value">
+        <MaskedValue field={field} propertyId={propertyId} canReveal={canReveal} onToast={onToast} />
+      </p>
+    );
+  }
+  if (kind === 'yesno') {
+    const yn = yesNo(value);
+    return yn ? (
+      <p className="sa-field-value"><span className={`sa-yn-pill is-${yn}`}>{yn === 'yes' ? 'Yes' : 'No'}</span></p>
+    ) : (
+      <p className="sa-field-value">{displayText(value)}</p>
+    );
+  }
+  if (kind === 'money' && typeof value === 'number') {
+    return (
+      <p className="sa-field-value">
+        {value.toLocaleString('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 2 })}
+      </p>
+    );
+  }
+  if (Array.isArray(value) && value.length > 0) {
+    if (value.every((v) => v && typeof v === 'object' && !Array.isArray(v))) return <SubItems items={value} />;
+    return (
+      <ul className="sa-chip-list">
+        {value.map((v, i) => <li key={`${i}-${displayText(v)}`}>{displayText(v)}</li>)}
+      </ul>
+    );
+  }
+  return <p className={`sa-field-value ${displayText(value) === 'Not provided' ? 'is-empty' : ''}`}>{displayText(value)}</p>;
+}
+
+// ======================================================================================
+// Queue (route 1)
+// ======================================================================================
+
+function QueueView({ list, filters, setFilters, onOpen, onRetry, onReset }) {
+  const { data, loading, error } = list;
+  const counts = data?.counts ?? {};
+  const stats = data?.stats ?? {};
+  const types = Array.isArray(data?.types) ? data.types : [];
+  const items = Array.isArray(data?.items) ? data.items : [];
+
+  return (
+    <>
+      <section className="sa-queue-head">
+        <div>
+          <h1 className="sa-hero-title">Partner Approvals</h1>
+          <p className="sa-queue-sub">
+            Review submitted and resubmitted partner properties before publishing them live on TriponX.
+          </p>
+        </div>
+      </section>
+
+      <section className="sa-kpi-grid" aria-label="Approval queue metrics">
+        <div className="sa-card sa-kpi-card">
+          <span>Pending review</span>
+          <strong>{stats.pending ?? '–'}</strong>
+          <small>Active in queue</small>
+        </div>
+        <div className="sa-card sa-kpi-card">
+          <span>Resubmissions</span>
+          <strong>{stats.resubmissions ?? '–'}</strong>
+          <small>Updated after flags</small>
+        </div>
+        <div className="sa-card sa-kpi-card">
+          <span>SLA at risk</span>
+          <strong className="is-warn">{stats.slaAtRisk ?? '–'}</strong>
+          <small>Waiting &gt; 36 h of 48 h SLA</small>
+        </div>
+        <div className="sa-card sa-kpi-card">
+          <span>Avg completeness</span>
+          <strong>{stats.avgCompleteness != null ? `${Math.round(stats.avgCompleteness)}%` : '–'}</strong>
+          <small>Across pending submissions</small>
+        </div>
+      </section>
+
+      <section className="sa-card sa-filter-bar" aria-label="Filter submissions">
+        <div className="sa-filter-pills" role="tablist" aria-label="Filter by status">
+          {QUEUE_TABS.map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              role="tab"
+              aria-selected={filters.tab === t.id}
+              className={`sa-filter-pill ${filters.tab === t.id ? 'is-active' : ''}`}
+              onClick={() => setFilters({ tab: t.id })}
+            >
+              {t.label}
+              {counts[t.count] != null && <span className="sa-pill-count">{counts[t.count]}</span>}
+            </button>
+          ))}
         </div>
 
-        <nav className="sa-nav">
-          {SUPER_ADMIN_NAV_GROUPS.map((group) => (
-            <div key={group.id}>
-              <span className="sa-nav-group-label">{group.label}</span>
-              <div className="sa-nav-list">
-                {group.items.map((item) => (
-                  <button
-                    key={item.id}
-                    type="button"
-                    className={`sa-nav-item ${item.active ? 'is-active' : ''}`}
-                    aria-current={item.active ? 'page' : undefined}
-                    onClick={() => {
-                      setSidebarOpen(false);
-                      if (item.id === 'dashboard') {
-                        navigate('/super-admin/dashboard');
-                      } else if (item.id === 'partner-approvals') {
-                        setSelectedPropertyId(null);
-                      } else if (item.id === 'change-requests') {
-                        navigate('/super-admin/change-requests');
-                      } else {
-                        setToast(`${item.label} module will be implemented next (currently viewing Partner Approvals).`);
-                      }
-                    }}
-                  >
-                    <span className="sa-nav-dot" aria-hidden="true" />
-                    <span className="sa-nav-item-label">{item.label}</span>
-                    {item.badge != null && (
-                      <span className={`sa-nav-badge ${item.badgeTone === 'warm' ? 'is-warm' : 'is-dark'}`}>
-                        {item.badge}
-                      </span>
-                    )}
+        <div className="sa-filter-selects">
+          <select
+            className="sa-filter-select"
+            aria-label="Filter by property type"
+            value={filters.type}
+            onChange={(e) => setFilters({ type: e.target.value })}
+          >
+            <option value="">All types</option>
+            {types.map((t) => (
+              <option key={t.code} value={t.code}>{t.label}</option>
+            ))}
+          </select>
+          <select
+            className="sa-filter-select"
+            aria-label="Sort"
+            value={filters.sort}
+            onChange={(e) => setFilters({ sort: e.target.value })}
+          >
+            {SORT_OPTIONS.map((s) => (
+              <option key={s.id} value={s.id}>{s.label}</option>
+            ))}
+          </select>
+        </div>
+      </section>
+
+      <section className="sa-queue-list" aria-label="Submitted properties" aria-busy={loading}>
+        {error && !data ? (
+          <SaErrorBlock message={errorText(error, 'Could not load the approval queue.')} onRetry={onRetry} />
+        ) : loading && !data ? (
+          <SaLoadingBlock label="Loading the approval queue…" />
+        ) : (
+          <>
+            {error && (
+              <SaErrorBlock message={errorText(error, 'Could not refresh the approval queue.')} onRetry={onRetry} />
+            )}
+            {items.length === 0 ? (
+              <div className="sa-card sa-queue-empty">
+                <h3>{filters.q || filters.type ? 'No matching properties' : 'Nothing here right now'}</h3>
+                <p>
+                  {filters.q || filters.type
+                    ? 'Try clearing your search or switching filters.'
+                    : 'No properties are in this list. New submissions show up here automatically.'}
+                </p>
+                {(filters.q || filters.type || filters.tab !== 'all-pending') && (
+                  <button type="button" className="sa-outline-btn" onClick={onReset}>
+                    Reset filters
                   </button>
+                )}
+              </div>
+            ) : (
+              <div className={`sa-queue-rows ${loading ? 'sa-is-refreshing' : ''}`}>
+                {items.map((prop) => (
+                  <QueueRow key={prop.propertyId} prop={prop} onOpen={onOpen} />
                 ))}
               </div>
-            </div>
-          ))}
-        </nav>
-      </aside>
+            )}
+            <SaPager
+              page={data?.page ?? filters.page}
+              pageSize={data?.pageSize ?? PAGE_SIZE}
+              total={data?.total ?? 0}
+              onPage={(page) => setFilters({ page }, { keepPage: true })}
+            />
+          </>
+        )}
+      </section>
+    </>
+  );
+}
 
-      {/* Main Content Shell */}
-      <div className="sa-main">
-        {/* Top Utility Header */}
-        <header className="sa-topbar">
-          <div className="sa-topbar-left">
-            <button
-              type="button"
-              className="sa-menu-btn"
-              aria-label="Open Super Admin menu"
-              onClick={() => setSidebarOpen(true)}
-            >
-              <Menu size={18} aria-hidden="true" />
-            </button>
-            <div className="sa-breadcrumb">
-              {selectedProperty ? (
-                <>
-                  <button
-                    type="button"
-                    className="sa-breadcrumb-link"
-                    onClick={() => {
-                      setSelectedPropertyId(null);
-                      setToast('');
-                    }}
-                  >
-                    Partner Approvals
-                  </button>
-                  <span className="sa-breadcrumb-sep">/</span>
-                  <span className="sa-breadcrumb-current">{selectedProperty.name}</span>
-                </>
-              ) : (
-                <span className="sa-breadcrumb-current">Partner Approvals</span>
+function QueueRow({ prop, onOpen }) {
+  const open = () => onOpen(prop.propertyId);
+  const place = [prop.city, prop.state].filter(Boolean).join(', ');
+  const stars = starsLabel(prop.starRating);
+  const completeness = Math.max(0, Math.min(100, Math.round(Number(prop.completeness) || 0)));
+  const flags = Number(prop.flagCount) || 0;
+  return (
+    <article
+      className="sa-card sa-queue-row"
+      onClick={open}
+      onKeyDown={(e) => {
+        if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
+          e.preventDefault();
+          open();
+        }
+      }}
+      tabIndex={0}
+      aria-label={`Review ${prop.name}`}
+    >
+      <div className="sa-queue-row-main">
+        <CoverThumb url={prop.coverUrl} className="sa-hero-thumb sa-queue-thumb" />
+        <div className="sa-hero-info">
+          <div className="sa-hero-pills">
+            <span className={`sa-pill ${statusPillClass(prop.status)}`}>{STATUS_LABELS[prop.status] ?? prop.status}</span>
+            <span className="sa-pill sa-pill-blue">{roundLabel(prop.round)}</span>
+            <span className="sa-prop-id">{prop.reference || prop.hotelCode}</span>
+          </div>
+
+          <h2 className="sa-queue-title">{prop.name || 'Untitled property'}</h2>
+
+          <div className="sa-hero-meta">
+            <span>
+              {prop.typeLabel || 'Property'}
+              {stars && <> · <strong>{stars}</strong></>}
+            </span>
+            {place && (
+              <span className="sa-inline-meta">
+                <MapPin size={12} aria-hidden="true" />
+                {place}
+              </span>
+            )}
+            {prop.partner?.name && <span>Partner <strong>{prop.partner.name}</strong></span>}
+            {prop.submittedAt && (
+              <span className={`sa-inline-meta ${prop.slaAtRisk ? 'is-sla-warn' : ''}`}>
+                <Clock size={12} aria-hidden="true" />
+                Waiting <strong>{formatWaiting(prop.waitingMinutes)}</strong>
+                {prop.status === 'UNDER_REVIEW' && <> ({prop.slaAtRisk ? 'SLA at risk' : `${prop.slaHours ?? 48} h SLA`})</>}
+              </span>
+            )}
+          </div>
+        </div>
+      </div>
+
+      <div className="sa-queue-row-side">
+        <div className="sa-queue-metric">
+          <div className="sa-queue-metric-top">
+            <span>Completeness</span>
+            <strong>{completeness}%</strong>
+          </div>
+          <div className="sa-progress-track" aria-hidden="true">
+            <div className="sa-progress-fill" style={{ width: `${completeness}%` }} />
+          </div>
+          <small>
+            {prop.reviewedFields ?? 0}/{prop.totalFields ?? 0} reviewed ·{' '}
+            <span className={flags > 0 ? 'sa-flag-txt' : ''}>{plural(flags, 'flag')}</span>
+          </small>
+        </div>
+
+        <div className="sa-queue-reviewer">
+          <span
+            className={`sa-reviewer-avatar ${prop.assignee ? '' : 'is-empty'}`}
+            title={prop.assignee ? `Assigned to ${prop.assignee.name}` : 'Unassigned'}
+            aria-label={prop.assignee ? `Assigned to ${prop.assignee.name}` : 'Unassigned'}
+          >
+            {prop.assignee ? initials(prop.assignee.name) : '–'}
+          </span>
+          <button
+            type="button"
+            className="sa-review-open-btn"
+            onClick={(e) => {
+              e.stopPropagation();
+              open();
+            }}
+          >
+            Review
+            <ArrowRight size={14} aria-hidden="true" />
+          </button>
+        </div>
+      </div>
+    </article>
+  );
+}
+
+// ======================================================================================
+// Review detail (routes 2–7)
+// ======================================================================================
+
+function sectionStats(section, marks) {
+  const fields = Array.isArray(section.fields) ? section.fields : [];
+  let ok = 0;
+  let flagged = 0;
+  fields.forEach((f) => {
+    const st = marks[f.key]?.state;
+    if (st === 'OK') ok += 1;
+    else if (st === 'FLAGGED') flagged += 1;
+  });
+  const total = fields.length;
+  const status = flagged > 0 ? 'flagged' : ok === total ? 'approved' : 'pending';
+  const meta = flagged > 0 ? plural(flagged, 'flag') : `${ok}/${total}`;
+  return { ok, flagged, total, status, meta };
+}
+
+function ReviewDetail({ propertyId, canEdit, onBack, onToast, onChanged, onName, queueTotal, refreshKey }) {
+  const [state, setState] = useState({ data: null, loading: true, error: null });
+  const [reload, setReload] = useState(0);
+  const [marks, setMarks] = useState({});
+  const [activeSectionId, setActiveSectionId] = useState('basic');
+  const [saving, setSaving] = useState({});
+  const [fieldErrors, setFieldErrors] = useState({});
+  const [flagDrafts, setFlagDrafts] = useState({});
+  const [decision, setDecision] = useState(null);
+  const [message, setMessage] = useState('');
+  const [internalNote, setInternalNote] = useState('');
+  const [decisionErrors, setDecisionErrors] = useState([]);
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const [deciding, setDeciding] = useState(false);
+  const [assigning, setAssigning] = useState(false);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    setState((s) => ({ ...s, loading: true, error: null }));
+    getPropertyApproval(propertyId, { signal: controller.signal })
+      .then((data) => {
+        if (controller.signal.aborted) return;
+        setState({ data, loading: false, error: null });
+        onName?.(data?.property?.name ?? '');
+        setMarks(data?.review?.fields ?? {});
+        setSaving({});
+        setFieldErrors({});
+        setFlagDrafts({});
+        setDecisionErrors([]);
+        setConfirmOpen(false);
+      })
+      .catch((error) => {
+        if (controller.signal.aborted || isAbort(error)) return;
+        setState((s) => ({ ...s, loading: false, error }));
+      });
+    return () => controller.abort();
+  }, [propertyId, reload, refreshKey, onName]);
+
+  const doReload = useCallback(() => setReload((n) => n + 1), []);
+  const onConflict = useCallback(() => {
+    onToast(CONFLICT_TEXT, 'error');
+    onChanged();
+    doReload();
+  }, [onToast, onChanged, doReload]);
+
+  const data = state.data;
+  const property = data?.property ?? null;
+  const partner = data?.partner ?? null;
+  const review = data?.review ?? null;
+  const previousRound = data?.previousRound ?? null;
+  const sections = useMemo(() => (Array.isArray(data?.sections) ? data.sections : []), [data]);
+  const checks = Array.isArray(data?.checks) ? data.checks : [];
+  const history = Array.isArray(data?.history) ? data.history : [];
+  const superAdmins = useMemo(
+    () => (Array.isArray(data?.admins) ? data.admins.filter((a) => !a.role || a.role === 'SUPER_ADMIN') : []),
+    [data],
+  );
+
+  const editable = Boolean(canEdit && review && review.status === 'OPEN' && property?.status === 'UNDER_REVIEW');
+  const activeSection = sections.find((s) => s.id === activeSectionId) ?? sections[0] ?? null;
+
+  const allKeys = useMemo(() => sections.flatMap((s) => (s.fields ?? []).map((f) => f.key)), [sections]);
+  const fieldLabels = useMemo(() => {
+    const out = {};
+    sections.forEach((s) => (s.fields ?? []).forEach((f) => { out[f.key] = { label: f.label, section: s.label, sectionId: s.id }; }));
+    return out;
+  }, [sections]);
+
+  const flaggedItems = useMemo(
+    () =>
+      allKeys
+        .filter((k) => marks[k]?.state === 'FLAGGED')
+        .map((k) => ({ key: k, ...fieldLabels[k], note: marks[k]?.note ?? '' })),
+    [allKeys, marks, fieldLabels],
+  );
+  const okCount = allKeys.filter((k) => marks[k]?.state === 'OK').length;
+  const unmarkedCount = allKeys.length - okCount - flaggedItems.length;
+  const reviewedSections = sections.filter((s) => sectionStats(s, marks).status === 'approved').length;
+
+  const prevFlags = useMemo(() => {
+    const out = {};
+    (previousRound?.flags ?? []).forEach((f) => { out[f.fieldKey] = f; });
+    return out;
+  }, [previousRound]);
+
+  const effectiveDecision = decision ?? (flaggedItems.length > 0 ? 'request-changes' : 'approve');
+  const trimmedMessage = message.trim();
+
+  // ---------- marks (route 3) ----------
+  const saveMarks = async (patch) => {
+    if (!review) return false;
+    const keys = Object.keys(patch);
+    if (!keys.length) return true;
+    setSaving((s) => ({ ...s, ...Object.fromEntries(keys.map((k) => [k, true])) }));
+    try {
+      let latest = null;
+      for (let i = 0; i < keys.length; i += MAX_KEYS_PER_CALL) {
+        const chunk = Object.fromEntries(keys.slice(i, i + MAX_KEYS_PER_CALL).map((k) => [k, patch[k]]));
+        latest = await savePropertyReviewMarks(propertyId, { round: review.round, fields: chunk });
+      }
+      if (latest && latest.fields && typeof latest.fields === 'object') {
+        setMarks(latest.fields);
+        setState((s) => (s.data ? { ...s, data: { ...s.data, review: { ...s.data.review, ...latest } } } : s));
+      } else {
+        setMarks((m) => {
+          const next = { ...m };
+          keys.forEach((k) => {
+            if (patch[k] === null) delete next[k];
+            else next[k] = { ...next[k], ...patch[k] };
+          });
+          return next;
+        });
+      }
+      setFieldErrors((e) => {
+        const next = { ...e };
+        keys.forEach((k) => delete next[k]);
+        return next;
+      });
+      return true;
+    } catch (error) {
+      if (isConflict(error)) {
+        onConflict();
+        return false;
+      }
+      const list = fieldErrorList(error);
+      const mapped = {};
+      const unmatched = [];
+      list.forEach(({ field, message: msg }) => {
+        const key = matchFieldKey(field, keys);
+        if (key) mapped[key] = mapped[key] ? `${mapped[key]} ${msg}` : msg;
+        else unmatched.push(msg);
+      });
+      if (Object.keys(mapped).length) setFieldErrors((e) => ({ ...e, ...mapped }));
+      if (!Object.keys(mapped).length || unmatched.length) {
+        onToast(unmatched.length ? unmatched.join(' ') : errorText(error, 'Could not save the review mark.'), 'error');
+      }
+      return false;
+    } finally {
+      setSaving((s) => {
+        const next = { ...s };
+        keys.forEach((k) => delete next[k]);
+        return next;
+      });
+    }
+  };
+
+  const toggleOk = (key) => {
+    const current = marks[key]?.state;
+    setFlagDrafts((d) => {
+      const next = { ...d };
+      delete next[key];
+      return next;
+    });
+    saveMarks({ [key]: current === 'OK' ? null : { state: 'OK' } });
+  };
+
+  const openFlag = (key) => {
+    setFlagDrafts((d) => {
+      if (key in d) {
+        const next = { ...d };
+        delete next[key];
+        return next;
+      }
+      return { ...d, [key]: marks[key]?.state === 'FLAGGED' ? marks[key]?.note ?? '' : '' };
+    });
+  };
+
+  const saveFlag = async (key) => {
+    const note = String(flagDrafts[key] ?? '').trim();
+    if (note.length < 3 || note.length > 500) {
+      setFieldErrors((e) => ({ ...e, [key]: 'Write a note for the partner (3–500 characters).' }));
+      return;
+    }
+    const ok = await saveMarks({ [key]: { state: 'FLAGGED', note } });
+    if (ok) {
+      setFlagDrafts((d) => {
+        const next = { ...d };
+        delete next[key];
+        return next;
+      });
+    }
+  };
+
+  const removeFlag = async (key) => {
+    const ok = await saveMarks({ [key]: null });
+    if (ok) {
+      setFlagDrafts((d) => {
+        const next = { ...d };
+        delete next[key];
+        return next;
+      });
+    }
+  };
+
+  const markSectionCorrect = async (section) => {
+    const keys = (section.fields ?? []).map((f) => f.key).filter((k) => !marks[k]?.state);
+    if (!keys.length) {
+      onToast(`Every field in "${section.label}" already has a mark.`);
+      return;
+    }
+    const ok = await saveMarks(Object.fromEntries(keys.map((k) => [k, { state: 'OK' }])));
+    if (ok) onToast(`Marked ${plural(keys.length, 'field')} in "${section.label}" as correct.`);
+  };
+
+  // ---------- assign (route 4) ----------
+  const assign = async (adminId) => {
+    setAssigning(true);
+    try {
+      const updated = await assignPropertyReview(propertyId, adminId || null);
+      setState((s) => (s.data ? { ...s, data: { ...s.data, review: { ...s.data.review, ...(updated ?? {}) } } } : s));
+      const name = superAdmins.find((a) => a.id === adminId)?.name;
+      onToast(adminId ? `Review assigned to ${name ?? 'the selected admin'}.` : 'Review unassigned.');
+      onChanged();
+    } catch (error) {
+      if (isConflict(error)) onConflict();
+      else onToast(errorText(error, 'Could not assign this review.'), 'error');
+    } finally {
+      setAssigning(false);
+    }
+  };
+
+  // ---------- decision (route 5) ----------
+  const decisionBlocker = (() => {
+    if (effectiveDecision === 'approve') {
+      if (flaggedItems.length > 0) return `Remove ${plural(flaggedItems.length, 'flag')} to approve.`;
+      if (unmarkedCount > 0) return `${plural(unmarkedCount, 'field')} still need a mark before you can approve.`;
+      if (trimmedMessage.length > 2000) return 'The message can be at most 2000 characters.';
+      return '';
+    }
+    if (effectiveDecision === 'request-changes' && flaggedItems.length === 0) {
+      return 'Flag at least one field to request changes.';
+    }
+    if (trimmedMessage.length < 10) return 'Write a message to the partner (at least 10 characters).';
+    if (trimmedMessage.length > 2000) return 'The message can be at most 2000 characters.';
+    return '';
+  })();
+  const internalTooLong = internalNote.trim().length > 2000;
+
+  const submitDecision = async () => {
+    if (!review) return;
+    setDeciding(true);
+    setDecisionErrors([]);
+    try {
+      await decidePropertyApproval(propertyId, {
+        round: review.round,
+        action: effectiveDecision,
+        messageToPartner: message,
+        internalNote,
+      });
+      setConfirmOpen(false);
+      const name = property?.name ?? 'The property';
+      onToast(
+        effectiveDecision === 'approve'
+          ? `${name} is approved and live.`
+          : effectiveDecision === 'reject'
+            ? `${name} was rejected. The partner has been told why.`
+            : `Sent ${plural(flaggedItems.length, 'flagged field')} back to the partner.`,
+      );
+      setMessage('');
+      setInternalNote('');
+      setDecision(null);
+      onChanged();
+      doReload();
+    } catch (error) {
+      setConfirmOpen(false);
+      if (isConflict(error)) {
+        onConflict();
+        return;
+      }
+      const list = fieldErrorList(error).map(({ field, message: msg }) => {
+        const label = fieldLabels[field]?.label ?? fieldLabels[matchFieldKey(field, allKeys)]?.label;
+        return label ? `${label}: ${msg}` : msg;
+      });
+      setDecisionErrors(list.length ? list : [errorText(error, 'Could not save the decision.')]);
+    } finally {
+      setDeciding(false);
+    }
+  };
+
+  // ---------- render ----------
+  const backButton = (
+    <div>
+      <button type="button" className="sa-back-btn" onClick={onBack}>
+        <ArrowLeft size={15} aria-hidden="true" />
+        Back to all property approvals{queueTotal != null ? ` (${queueTotal})` : ''}
+      </button>
+    </div>
+  );
+
+  if (!data) {
+    return (
+      <>
+        {backButton}
+        {state.error ? (
+          <SaErrorBlock message={errorText(state.error, 'Could not load this property.')} onRetry={doReload} />
+        ) : (
+          <SaLoadingBlock label="Loading the property review…" />
+        )}
+      </>
+    );
+  }
+
+  const place = [property?.city, property?.state].filter(Boolean).join(', ');
+  const completeness = Math.max(0, Math.min(100, Math.round(Number(property?.completeness) || 0)));
+  const stars = starsLabel(property?.starRating);
+  const prevChanged = (previousRound?.flags ?? []).filter((f) => f.changed).length;
+  const ctaLabel =
+    effectiveDecision === 'approve'
+      ? 'Approve & go live'
+      : effectiveDecision === 'reject'
+        ? 'Reject listing'
+        : `Send to partner · ${plural(flaggedItems.length, 'flag')}`;
+
+  return (
+    <>
+      {backButton}
+
+      {state.error && (
+        <SaErrorBlock message={errorText(state.error, 'Could not refresh this property.')} onRetry={doReload} />
+      )}
+
+      {!canEdit && (
+        <div className="sa-readonly-banner" role="note">
+          <Info size={14} aria-hidden="true" />
+          Read-only view. Only a Super Admin can mark fields, assign, reveal or decide.
+        </div>
+      )}
+
+      <section className={`sa-card sa-hero ${state.loading ? 'sa-is-refreshing' : ''}`} aria-label="Property submission overview">
+        <div className="sa-hero-left">
+          <CoverThumb url={property?.coverUrl} className="sa-hero-thumb" />
+          <div className="sa-hero-info">
+            <div className="sa-hero-pills">
+              <span className={`sa-pill ${statusPillClass(property?.status)}`}>
+                {STATUS_LABELS[property?.status] ?? property?.status}
+              </span>
+              <span className="sa-pill sa-pill-blue">{roundLabel(property?.round)}</span>
+              <span className="sa-prop-id">
+                {[property?.reference, property?.hotelCode].filter(Boolean).join(' · ')}
+              </span>
+            </div>
+            <h1 className="sa-hero-title">{property?.name || 'Untitled property'}</h1>
+            <div className="sa-hero-meta">
+              <span>
+                {property?.typeLabel || 'Property'}
+                {stars && <> · <strong>{stars}</strong></>}
+              </span>
+              {place && <span>{place}</span>}
+              {partner?.name && (
+                <span>
+                  Partner <strong>{partner.name}</strong>
+                  {partner.email ? ` · ${partner.email}` : ''}
+                  {partner.phone ? ` · ${partner.phone}` : ''}
+                </span>
+              )}
+              {partner?.memberSince && <span>Member since <strong>{formatDate(partner.memberSince)}</strong></span>}
+              {partner?.propertyCount != null && <span>{plural(Number(partner.propertyCount) || 0, 'property', 'properties')}</span>}
+              {property?.submittedAt && <span>Submitted <strong>{formatDateTime(property.submittedAt)}</strong></span>}
+              {property?.status === 'UNDER_REVIEW' && (
+                <span className={property?.slaAtRisk ? 'is-sla-warn' : ''}>
+                  Waiting <strong>{formatWaiting(property?.waitingMinutes)}</strong>
+                  {property?.slaAtRisk ? ' (SLA at risk)' : ' (48 h SLA)'}
+                </span>
               )}
             </div>
           </div>
+        </div>
 
-          <div className="sa-topbar-right">
-            <input
-              type="search"
-              className="sa-search"
-              placeholder="Search partner, property, PAN, phone or ID..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-            />
-            <button
-              type="button"
-              className="sa-top-icon-btn"
-              aria-label="Help"
-              onClick={() =>
-                setToast(
-                  selectedProperty
-                    ? 'Review each checklist section, flag issues, and send decision to partner.'
-                    : 'Select any submitted property from the queue to open its full approval checklist.',
-                )
-              }
-            >
-              ?
-            </button>
-            <button
-              type="button"
-              className="sa-top-icon-btn"
-              aria-label="Refresh"
-              onClick={() => setToast('Approval queue is up to date (static preview).')}
-            >
-              <RotateCw size={15} aria-hidden="true" />
-              <span className="sa-ping-dot" aria-hidden="true" />
-            </button>
-            <button
-              type="button"
-              className="sa-top-icon-btn"
-              aria-label="Sign out"
-              title="Sign out"
-              onClick={handleSignOut}
-            >
-              <LogOut size={15} aria-hidden="true" />
-            </button>
+        <div className="sa-hero-right">
+          <span className="sa-completeness-label">Profile completeness</span>
+          <strong className="sa-completeness-val">{completeness}%</strong>
+          <div className="sa-progress-track" aria-hidden="true">
+            <div className="sa-progress-fill" style={{ width: `${completeness}%` }} />
           </div>
-        </header>
+        </div>
+      </section>
 
-        <div className="sa-content">
-          {toast && (
-            <div className="sa-toast" role="status">
-              <span>{toast}</span>
-              <button type="button" aria-label="Dismiss message" onClick={() => setToast('')}>
-                <X size={14} aria-hidden="true" />
-              </button>
-            </div>
+      {previousRound && (
+        <section className="sa-card sa-prev-round" aria-label="Previous round">
+          <div className="sa-prev-round-head">
+            <strong>
+              Round {previousRound.round}: {DECISION_LABELS[previousRound.decision] ?? previousRound.decision ?? 'Decided'}
+            </strong>
+            {(previousRound.flags ?? []).length > 0 && (
+              <span>
+                {prevChanged} of {plural(previousRound.flags.length, 'flagged field')} changed by the partner
+              </span>
+            )}
+          </div>
+          {previousRound.messageToPartner && <p>{previousRound.messageToPartner}</p>}
+          {(previousRound.flags ?? []).length > 0 && (
+            <ul className="sa-prev-flags">
+              {previousRound.flags.map((f) => (
+                <li key={f.fieldKey}>
+                  <span className={`sa-changed-tag ${f.changed ? 'is-changed' : 'is-same'}`}>
+                    {f.changed ? 'Changed' : 'Not changed'}
+                  </span>
+                  <button
+                    type="button"
+                    className="sa-link-btn"
+                    onClick={() => {
+                      const sid = fieldLabels[f.fieldKey]?.sectionId;
+                      if (sid) setActiveSectionId(sid);
+                    }}
+                  >
+                    {f.label || fieldLabels[f.fieldKey]?.label || f.fieldKey}
+                  </button>
+                  {f.note && <small>{f.note}</small>}
+                </li>
+              ))}
+            </ul>
           )}
+        </section>
+      )}
 
-          {/* ===================== VIEW 1: MULTIPLE PROPERTIES QUEUE ===================== */}
-          {!selectedProperty ? (
-            <>
-              <section className="sa-queue-head">
-                <div>
-                  <h1 className="sa-hero-title">Partner Approvals</h1>
-                  <p className="sa-queue-sub">
-                    Review submitted and resubmitted partner properties before publishing them live on TriponX.
-                  </p>
-                </div>
-              </section>
+      {sections.length === 0 ? (
+        <div className="sa-card sa-queue-empty">
+          <h3>No details to review</h3>
+          <p>The partner has not entered any details for this property yet.</p>
+        </div>
+      ) : (
+        <div className="sa-workspace-grid">
+          {/* Column 1: checklist */}
+          <aside className="sa-card sa-checklist-card" aria-label="Review checklist">
+            <div className="sa-checklist-head">REVIEW CHECKLIST</div>
+            <div className="sa-checklist-list">
+              {sections.map((sec, idx) => {
+                const st = sectionStats(sec, marks);
+                const isActive = sec.id === activeSection?.id;
+                return (
+                  <button
+                    key={sec.id}
+                    type="button"
+                    className={`sa-check-row ${isActive ? 'is-active' : ''}`}
+                    aria-current={isActive ? 'step' : undefined}
+                    onClick={() => setActiveSectionId(sec.id)}
+                  >
+                    <span className={`sa-check-badge is-${st.status}`} aria-hidden="true">
+                      {st.status === 'approved' ? <Check size={12} strokeWidth={2.8} /> : st.status === 'flagged' ? '!' : idx + 1}
+                    </span>
+                    <span className="sa-check-title">{sec.label}</span>
+                    <span className={`sa-check-meta ${st.status === 'flagged' ? 'is-flagged' : ''}`}>{st.meta}</span>
+                  </button>
+                );
+              })}
+            </div>
 
-              {/* Queue KPI Strip */}
-              <section className="sa-kpi-grid" aria-label="Approval queue metrics">
-                <div className="sa-card sa-kpi-card">
-                  <span>Pending review</span>
-                  <strong>{queueStats.pending}</strong>
-                  <small>Active in queue</small>
-                </div>
-                <div className="sa-card sa-kpi-card">
-                  <span>Resubmissions</span>
-                  <strong>{queueStats.resubmissions}</strong>
-                  <small>Updated after flags</small>
-                </div>
-                <div className="sa-card sa-kpi-card">
-                  <span>SLA at risk</span>
-                  <strong className="is-warn">{queueStats.slaRisk}</strong>
-                  <small>Waiting &gt; 36 h of 48 h SLA</small>
-                </div>
-                <div className="sa-card sa-kpi-card">
-                  <span>Avg completeness</span>
-                  <strong>{queueStats.avgCompleteness}%</strong>
-                  <small>Across {STATIC_PROPERTY_APPROVALS.length} submissions</small>
-                </div>
-              </section>
+            <div className="sa-checklist-foot">
+              <span>
+                {reviewedSections} of {sections.length} sections reviewed · {okCount}/{allKeys.length} fields
+              </span>
+              <div className="sa-progress-track" aria-hidden="true">
+                <div
+                  className="sa-progress-fill"
+                  style={{ width: `${allKeys.length ? Math.round((okCount / allKeys.length) * 100) : 0}%` }}
+                />
+              </div>
+            </div>
+          </aside>
 
-              {/* Filter Bar */}
-              <section className="sa-card sa-filter-bar" aria-label="Filter submissions">
-                <div className="sa-filter-pills" role="tablist" aria-label="Filter by status">
-                  {QUEUE_FILTERS.map((f) => (
-                    <button
-                      key={f.id}
-                      type="button"
-                      role="tab"
-                      aria-selected={statusFilter === f.id}
-                      className={`sa-filter-pill ${statusFilter === f.id ? 'is-active' : ''}`}
-                      onClick={() => setStatusFilter(f.id)}
-                    >
-                      {f.label}
-                    </button>
-                  ))}
-                </div>
-
-                <select
-                  className="sa-filter-select"
-                  aria-label="Filter by property type"
-                  value={categoryFilter}
-                  onChange={(e) => setCategoryFilter(e.target.value)}
-                >
-                  {CATEGORY_FILTERS.map((cat) => (
-                    <option key={cat} value={cat}>{cat}</option>
-                  ))}
-                </select>
-              </section>
-
-              {/* Properties List */}
-              <section className="sa-queue-list" aria-label="Submitted properties">
-                {filteredProperties.length === 0 ? (
-                  <div className="sa-card sa-queue-empty">
-                    <h3>No matching properties</h3>
-                    <p>Try clearing your search or switching status filters.</p>
-                    <button
-                      type="button"
-                      className="sa-outline-btn"
-                      onClick={() => {
-                        setSearchQuery('');
-                        setStatusFilter('all');
-                        setCategoryFilter('All types');
-                      }}
-                    >
-                      Reset filters
-                    </button>
+          {/* Column 2: active section */}
+          <main className="sa-center-col">
+            {activeSection && (
+              <section className="sa-card sa-section-card" aria-labelledby="sa-section-h">
+                <div className="sa-section-head">
+                  <div>
+                    <h2 id="sa-section-h">{activeSection.label}</h2>
+                    <p>{SECTION_SUBTITLES[activeSection.id] ?? plural((activeSection.fields ?? []).length, 'field')}</p>
                   </div>
+                  {editable && (activeSection.fields ?? []).length > 0 && (
+                    <div className="sa-head-actions">
+                      <button type="button" className="sa-outline-btn" onClick={() => markSectionCorrect(activeSection)}>
+                        Mark all correct
+                      </button>
+                    </div>
+                  )}
+                </div>
+
+                {(activeSection.fields ?? []).length === 0 ? (
+                  <p className="sa-muted-txt">Nothing entered in this section.</p>
                 ) : (
-                  filteredProperties.map((prop) => {
-                    const propReview = reviewStates[prop.id];
-                    const liveFlags = propReview.sections.reduce(
-                      (sum, sec) => sum + sec.fields.filter((f) => f.state === 'flagged').length,
-                      0,
-                    );
-                    const liveReviewed = propReview.sections.filter(
-                      (sec) => sec.status === 'approved' || sec.fields.every((f) => f.state === 'approved'),
-                    ).length;
-
-                    return (
-                      <article
-                        key={prop.id}
-                        className="sa-card sa-queue-row"
-                        onClick={() => {
-                          setSelectedPropertyId(prop.id);
-                          setToast('');
-                          window.scrollTo({ top: 0, behavior: 'smooth' });
-                        }}
-                      >
-                        <div className="sa-queue-row-main">
-                          <div
-                            className="sa-hero-thumb sa-queue-thumb"
-                            style={{ background: prop.thumbGradient }}
-                            aria-hidden="true"
-                          />
-                          <div className="sa-hero-info">
-                            <div className="sa-hero-pills">
-                              <span
-                                className={`sa-pill ${prop.statusKey === 'changes_requested' ? 'sa-pill-red' : 'sa-pill-amber'}`}
-                              >
-                                {prop.statusLabel}
-                              </span>
-                              <span className="sa-pill sa-pill-blue">{prop.resubmissionLabel}</span>
-                              <span className="sa-prop-id">{prop.id}</span>
-                            </div>
-
-                            <h2 className="sa-queue-title">{prop.name}</h2>
-
-                            <div className="sa-hero-meta">
-                              <span>{prop.category} · <strong>{prop.stars}★</strong></span>
-                              <span className="sa-inline-meta">
-                                <MapPin size={12} aria-hidden="true" />
-                                {prop.location}
-                              </span>
-                              <span>Partner <strong>{prop.partnerName}</strong></span>
-                              <span className={`sa-inline-meta ${prop.slaRisk ? 'is-sla-warn' : ''}`}>
-                                <Clock size={12} aria-hidden="true" />
-                                Waiting <strong>{prop.waitingDuration}</strong> ({prop.slaLabel})
-                              </span>
-                            </div>
-                          </div>
-                        </div>
-
-                        <div className="sa-queue-row-side">
-                          <div className="sa-queue-metric">
-                            <div className="sa-queue-metric-top">
-                              <span>Completeness</span>
-                              <strong>{prop.completeness}%</strong>
-                            </div>
-                            <div className="sa-progress-track" aria-hidden="true">
-                              <div className="sa-progress-fill" style={{ width: `${prop.completeness}%` }} />
-                            </div>
-                            <small>
-                              {liveReviewed}/{propReview.sections.length} reviewed ·{' '}
-                              <span className={liveFlags > 0 ? 'sa-flag-txt' : ''}>
-                                {liveFlags} {liveFlags === 1 ? 'flag' : 'flags'}
-                              </span>
-                            </small>
-                          </div>
-
-                          <div className="sa-queue-reviewer">
-                            <span className="sa-reviewer-avatar" aria-hidden="true">
-                              {propReview.reviewer.initials}
-                            </span>
-                            <button
-                              type="button"
-                              className="sa-review-open-btn"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                setSelectedPropertyId(prop.id);
-                                setToast('');
-                                window.scrollTo({ top: 0, behavior: 'smooth' });
-                              }}
-                            >
-                              Review
-                              <ArrowRight size={14} aria-hidden="true" />
-                            </button>
-                          </div>
-                        </div>
-                      </article>
-                    );
-                  })
+                  <div className="sa-fields-grid">
+                    {activeSection.fields.map((field) => (
+                      <FieldCard
+                        key={field.key}
+                        field={field}
+                        propertyId={propertyId}
+                        mark={marks[field.key]}
+                        prevFlag={prevFlags[field.key]}
+                        editable={editable}
+                        canReveal={canEdit}
+                        saving={Boolean(saving[field.key])}
+                        error={fieldErrors[field.key]}
+                        draft={flagDrafts[field.key]}
+                        onDraft={(text) => setFlagDrafts((d) => ({ ...d, [field.key]: text }))}
+                        onOk={() => toggleOk(field.key)}
+                        onFlag={() => openFlag(field.key)}
+                        onSaveFlag={() => saveFlag(field.key)}
+                        onRemoveFlag={() => removeFlag(field.key)}
+                        onToast={onToast}
+                      />
+                    ))}
+                  </div>
                 )}
               </section>
-            </>
-          ) : (
-            /* ===================== VIEW 2: SINGLE PROPERTY APPROVAL DETAILS ===================== */
-            <>
-              <div>
-                <button
-                  type="button"
-                  className="sa-back-btn"
-                  onClick={() => {
-                    setSelectedPropertyId(null);
-                    setToast('');
-                  }}
-                >
-                  <ArrowLeft size={15} aria-hidden="true" />
-                  Back to all property approvals ({STATIC_PROPERTY_APPROVALS.length})
-                </button>
-              </div>
+            )}
+          </main>
 
-              {/* Property Hero Banner */}
-              <section className="sa-card sa-hero" aria-label="Property submission overview">
-                <div className="sa-hero-left">
-                  <div
-                    className="sa-hero-thumb"
-                    style={{ background: selectedProperty.thumbGradient }}
-                    aria-hidden="true"
-                  />
-                  <div className="sa-hero-info">
-                    <div className="sa-hero-pills">
-                      <span
-                        className={`sa-pill ${selectedProperty.statusKey === 'changes_requested' ? 'sa-pill-red' : 'sa-pill-amber'}`}
-                      >
-                        {selectedProperty.statusLabel}
-                      </span>
-                      <span className="sa-pill sa-pill-blue">{selectedProperty.resubmissionLabel}</span>
-                      <span className="sa-prop-id">Property ID · {selectedProperty.id}</span>
-                    </div>
-                    <h1 className="sa-hero-title">{selectedProperty.name}</h1>
-                    <div className="sa-hero-meta">
-                      <span>{selectedProperty.category} · <strong>{selectedProperty.stars}★</strong></span>
-                      <span>{selectedProperty.location}</span>
-                      <span>Partner <strong>{selectedProperty.partnerName}</strong></span>
-                      <span>Submitted <strong>{selectedProperty.submittedAt}</strong></span>
-                      <span>Waiting <strong>{selectedProperty.waitingDuration}</strong> ({selectedProperty.slaLabel})</span>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="sa-hero-right">
-                  <span className="sa-completeness-label">Profile completeness</span>
-                  <strong className="sa-completeness-val">{selectedProperty.completeness}%</strong>
-                  <div className="sa-progress-track" aria-hidden="true">
-                    <div
-                      className="sa-progress-fill"
-                      style={{ width: `${selectedProperty.completeness}%` }}
-                    />
-                  </div>
-                </div>
-              </section>
-
-              {/* 3-Column Approval Workspace */}
-              <div className="sa-workspace-grid">
-                {/* Column 1: Review Checklist */}
-                <aside className="sa-card sa-checklist-card" aria-label="Review checklist">
-                  <div className="sa-checklist-head">REVIEW CHECKLIST</div>
-                  <div className="sa-checklist-list">
-                    {sections.map((sec) => {
-                      const isActive = sec.id === activeSection.id;
+          {/* Column 3: decision, checks, reviewer, history */}
+          <aside className="sa-right-col" aria-label="Approval decision and checks">
+            <section className="sa-card sa-side-card">
+              <h2 className="sa-side-title">Decision</h2>
+              {editable ? (
+                <>
+                  <div className="sa-decision-list" role="radiogroup" aria-label="Approval decision">
+                    {DECISION_OPTIONS.map((opt) => {
+                      const isSelected = effectiveDecision === opt.id;
                       return (
                         <button
-                          key={sec.id}
+                          key={opt.id}
                           type="button"
-                          className={`sa-check-row ${isActive ? 'is-active' : ''}`}
-                          aria-current={isActive ? 'step' : undefined}
-                          onClick={() => updateActiveReview((cur) => ({ ...cur, activeSectionId: sec.id }))}
+                          role="radio"
+                          aria-checked={isSelected}
+                          className={`sa-decision-opt ${isSelected ? 'is-selected' : ''}`}
+                          onClick={() => setDecision(opt.id)}
                         >
-                          <span className={`sa-check-badge is-${sec.status}`} aria-hidden="true">
-                            {sec.status === 'approved' ? (
-                              <Check size={12} strokeWidth={2.8} />
-                            ) : sec.status === 'flagged' ? (
-                              '!'
-                            ) : (
-                              sec.number
-                            )}
-                          </span>
-                          <span className="sa-check-title">{sec.title}</span>
-                          <span className={`sa-check-meta ${sec.status === 'flagged' ? 'is-flagged' : ''}`}>
-                            {sec.meta}
+                          <span className="sa-radio" aria-hidden="true" />
+                          <span>
+                            <strong>{opt.title}</strong>
+                            <small>{opt.description}</small>
                           </span>
                         </button>
                       );
                     })}
                   </div>
 
-                  <div className="sa-checklist-foot">
-                    <span>{reviewedCount} of {sections.length} sections reviewed</span>
-                    <div className="sa-progress-track" aria-hidden="true">
-                      <div
-                        className="sa-progress-fill"
-                        style={{ width: `${Math.round((reviewedCount / sections.length) * 100)}%` }}
-                      />
+                  <label htmlFor="sa-partner-msg" className="sa-msg-label">
+                    Message to partner{effectiveDecision === 'approve' ? ' (optional)' : ''}
+                  </label>
+                  <textarea
+                    id="sa-partner-msg"
+                    className="sa-msg-input"
+                    maxLength={2000}
+                    value={message}
+                    placeholder={
+                      effectiveDecision === 'reject'
+                        ? 'Explain why the listing is rejected…'
+                        : effectiveDecision === 'request-changes'
+                          ? 'Tell the partner what to fix before resubmitting…'
+                          : 'Optional note for the partner…'
+                    }
+                    onChange={(e) => setMessage(e.target.value)}
+                  />
+                  <small className="sa-char-count">{trimmedMessage.length}/2000</small>
+
+                  <label htmlFor="sa-internal-note" className="sa-msg-label">
+                    Internal note (never shown to the partner)
+                  </label>
+                  <textarea
+                    id="sa-internal-note"
+                    className="sa-msg-input is-short"
+                    maxLength={2000}
+                    value={internalNote}
+                    placeholder="Optional, for admins only…"
+                    onChange={(e) => setInternalNote(e.target.value)}
+                  />
+
+                  {decisionErrors.length > 0 && (
+                    <div className="sa-inline-error" role="alert">
+                      <AlertCircle size={13} aria-hidden="true" />
+                      <ul>
+                        {decisionErrors.map((msg, i) => <li key={`${i}-${msg}`}>{msg}</li>)}
+                      </ul>
                     </div>
-                  </div>
-                </aside>
-
-                {/* Column 2: Active Section Fields + Property FAQs */}
-                <main className="sa-center-col">
-                  {activeSection.id === 'photos' ? (() => {
-                    const mediaItems = activeSection.fields;
-                    const checkedCount = mediaItems.filter((m) => m.state === 'approved').length;
-                    const flaggedCount = mediaItems.filter((m) => m.state === 'flagged').length;
-                    const visibleMedia = mediaItems.filter((m) => {
-                      if (mediaFilter === 'all') return m.mediaType !== 'video';
-                      if (mediaFilter === 'flagged') return m.state === 'flagged';
-                      return m.category === mediaFilter;
-                    });
-                    const selectedMedia =
-                      mediaItems.find((m) => m.id === selectedMediaId) ??
-                      visibleMedia[0] ??
-                      mediaItems[0];
-
-                    return (
-                      <>
-                        {/* Top Card: Photos & Videos Grid */}
-                        <section className="sa-card sa-section-card" aria-labelledby="sa-media-h">
-                          <div className="sa-section-head sa-media-head">
-                            <div>
-                              <h2 id="sa-media-h">Photos &amp; Videos</h2>
-                              <p>
-                                {activeSection.totalPhotosDisplay ?? 38} photos · {activeSection.totalVideosDisplay ?? 1} video ·{' '}
-                                {checkedCount} checked · {flaggedCount} flagged · auto quality scan done
-                              </p>
-                            </div>
-                            <div className="sa-head-actions">
-                              <button
-                                type="button"
-                                className="sa-media-head-btn"
-                                onClick={markRestMediaOk}
-                              >
-                                Mark rest as OK
-                              </button>
-                              <button
-                                type="button"
-                                className="sa-media-head-btn"
-                                onClick={() => setFullscreenMediaOpen(true)}
-                              >
-                                Open full screen
-                              </button>
-                            </div>
-                          </div>
-
-                          {/* Filter Pills Bar */}
-                          <div className="sa-media-filter-bar" role="tablist" aria-label="Filter media">
-                            <div className="sa-media-filter-left">
-                              {STATIC_MEDIA_FILTERS.map((flt) => {
-                                const isActive = mediaFilter === flt.id;
-                                return (
-                                  <button
-                                    key={flt.id}
-                                    type="button"
-                                    role="tab"
-                                    aria-selected={isActive}
-                                    className={`sa-media-pill ${isActive ? 'is-active' : ''}`}
-                                    onClick={() => setMediaFilter(flt.id)}
-                                  >
-                                    <span>{flt.label}</span>
-                                    <span className="sa-media-pill-count">{flt.displayCount}</span>
-                                  </button>
-                                );
-                              })}
-                            </div>
-
-                            <button
-                              type="button"
-                              role="tab"
-                              aria-selected={mediaFilter === 'flagged'}
-                              className={`sa-media-pill is-flagged-filter ${mediaFilter === 'flagged' ? 'is-active' : ''}`}
-                              onClick={() => setMediaFilter(mediaFilter === 'flagged' ? 'all' : 'flagged')}
-                            >
-                              <Flag size={12} aria-hidden="true" />
-                              <span>Flagged</span>
-                              <span className="sa-media-pill-count">{flaggedCount}</span>
-                            </button>
-                          </div>
-
-                          {/* 4-Column Media Tiles Grid */}
-                          {visibleMedia.length === 0 ? (
-                            <div className="sa-media-empty">
-                              No media items match this filter.
-                            </div>
-                          ) : (
-                            <div className="sa-media-grid">
-                              {visibleMedia.map((item) => {
-                                const isSelected = selectedMedia?.id === item.id;
-                                const isFlagged = item.state === 'flagged';
-                                const isApproved = item.state === 'approved';
-                                return (
-                                  <button
-                                    key={item.id}
-                                    type="button"
-                                    className={`sa-media-tile ${isFlagged ? 'is-flagged' : ''} ${isSelected ? 'is-selected' : ''}`}
-                                    style={{ background: item.gradient }}
-                                    onClick={() => setSelectedMediaId(item.id)}
-                                    aria-pressed={isSelected}
-                                  >
-                                    <span
-                                      className={`sa-media-status ${
-                                        isApproved ? 'is-ok' : isFlagged ? 'is-flag' : 'is-pending'
-                                      }`}
-                                    >
-                                      {isApproved ? (
-                                        <>
-                                          <Check size={11} strokeWidth={2.8} aria-hidden="true" /> OK
-                                        </>
-                                      ) : isFlagged ? (
-                                        <>
-                                          <Flag size={10} strokeWidth={2.5} aria-hidden="true" />{' '}
-                                          {item.flagBadge || item.flagReason || 'Flagged'}
-                                        </>
-                                      ) : (
-                                        'Not checked'
-                                      )}
-                                    </span>
-
-                                    {item.mediaType === 'video' && (
-                                      <span className="sa-media-play" aria-hidden="true">
-                                        <Play size={18} fill="currentColor" />
-                                      </span>
-                                    )}
-
-                                    <span className="sa-media-caption">{item.label}</span>
-                                  </button>
-                                );
-                              })}
-                            </div>
-                          )}
-                        </section>
-
-                        {/* Bottom Card: Selected Media Inspector */}
-                        {selectedMedia && (
-                          <section className="sa-card sa-media-inspector" aria-label="Selected media details">
-                            <div
-                              className="sa-media-preview"
-                              style={{ background: selectedMedia.gradient }}
-                            >
-                              {selectedMedia.mediaType === 'video' && (
-                                <span className="sa-media-play is-lg" aria-hidden="true">
-                                  <Play size={24} fill="currentColor" />
-                                </span>
-                              )}
-                              <span className="sa-media-caption is-preview">
-                                {selectedMedia.label} · {selectedMedia.resolution} · {selectedMedia.fileSize}
-                              </span>
-                            </div>
-
-                            <div className="sa-media-detail">
-                              <div className="sa-media-detail-head">
-                                <h3>{selectedMedia.label}</h3>
-                                <p>
-                                  Uploaded {selectedMedia.uploadedAt} · tagged to {selectedMedia.taggedTo}
-                                </p>
-                              </div>
-
-                              <div className="sa-media-checks">
-                                {(selectedMedia.checks || []).map((chk, idx) => (
-                                  <div
-                                    key={`${selectedMedia.id}-chk-${idx}`}
-                                    className={`sa-media-check-box is-${chk.tone}`}
-                                  >
-                                    <span className="sa-media-check-mark" aria-hidden="true">
-                                      {chk.tone === 'error' ? '!' : '✓'}
-                                    </span>
-                                    <div className="sa-media-check-copy">
-                                      <strong>{chk.title}</strong>
-                                      {chk.detail && <span>{chk.detail}</span>}
-                                    </div>
-                                  </div>
-                                ))}
-                              </div>
-
-                              <div className="sa-media-reasons-block">
-                                <span className="sa-media-reasons-label">Reason sent to partner</span>
-                                <div className="sa-media-reasons">
-                                  {STATIC_MEDIA_FLAG_REASONS.map((reason) => {
-                                    const isReasonActive = (selectedMedia.flagReason || 'Blurry') === reason;
-                                    return (
-                                      <button
-                                        key={reason}
-                                        type="button"
-                                        className={`sa-media-reason-pill ${isReasonActive ? 'is-active' : ''}`}
-                                        onClick={() => setMediaReason(selectedMedia.id, reason)}
-                                      >
-                                        {reason}
-                                      </button>
-                                    );
-                                  })}
-                                </div>
-                              </div>
-
-                              <div className="sa-media-actions">
-                                <button
-                                  type="button"
-                                  className="sa-media-btn-ok"
-                                  onClick={() => {
-                                    setMediaItemDecision(selectedMedia.id, 'approved');
-                                    setToast(`Marked "${selectedMedia.label}" as OK.`);
-                                  }}
-                                >
-                                  <Check size={14} strokeWidth={2.6} aria-hidden="true" />
-                                  Photo is fine
-                                </button>
-                                <button
-                                  type="button"
-                                  className="sa-media-btn-flag"
-                                  onClick={() => {
-                                    const r = selectedMedia.flagReason || 'Blurry';
-                                    setMediaItemDecision(selectedMedia.id, 'flagged', r);
-                                    setToast(`Flagged "${selectedMedia.label}" (${r}).`);
-                                  }}
-                                >
-                                  <Flag size={13} strokeWidth={2.3} aria-hidden="true" />
-                                  {selectedMedia.state === 'flagged' ? 'Keep flag' : 'Flag photo'}
-                                </button>
-                                {selectedMedia.mediaType !== 'video' && (
-                                  <button
-                                    type="button"
-                                    className="sa-media-btn-cover"
-                                    disabled={selectedMedia.isCover}
-                                    onClick={() => setMediaAsCover(selectedMedia.id)}
-                                  >
-                                    {selectedMedia.isCover ? 'Cover photo' : 'Set as cover'}
-                                  </button>
-                                )}
-                              </div>
-                            </div>
-                          </section>
-                        )}
-                      </>
-                    );
-                  })() : (
-                  <section className="sa-card sa-section-card" aria-labelledby="sa-section-h">
-                    <div className="sa-section-head">
-                      <div>
-                        <h2 id="sa-section-h">{activeSection.title}</h2>
-                        <p>{activeSection.subtitle}</p>
-                      </div>
-                      <div className="sa-head-actions">
-                        <button
-                          type="button"
-                          className="sa-outline-btn"
-                          onClick={() => markSectionAllCorrect(activeSection.id)}
-                        >
-                          Mark all correct
-                        </button>
-                        <button
-                          type="button"
-                          className={`sa-outline-btn ${activeReview.partnerPreview ? 'is-active' : ''}`}
-                          onClick={() =>
-                            updateActiveReview((cur) => ({ ...cur, partnerPreview: !cur.partnerPreview }))
-                          }
-                        >
-                          {activeReview.partnerPreview ? 'Exit partner view' : 'View as partner sees'}
-                        </button>
-                      </div>
-                    </div>
-
-                    {activeReview.partnerPreview && (
-                      <div className="sa-partner-preview-banner">
-                        Partner Preview Mode: Showing how {selectedProperty.partnerName} sees submitted values and flagged notes.
-                      </div>
-                    )}
-
-                    {activeSection.id === 'amenities' ? (
-                      <div className="sa-amenity-stack">
-                        {activeSection.fields.map((catField) => {
-                          const items = catField.items || [];
-                          const yesCount = items.filter((it) => it.answer === 'yes').length;
-                          const isCatApproved = catField.state === 'approved';
-                          const isCatFlagged = catField.state === 'flagged';
-
-                          return (
-                            <div
-                              key={catField.id}
-                              className={`sa-amenity-panel ${isCatFlagged ? 'is-flagged' : ''}`}
-                            >
-                              <div className="sa-amenity-panel-head">
-                                <div>
-                                  <h3>{catField.label}</h3>
-                                  <span>
-                                    {yesCount} Yes · {items.length - yesCount} No ({items.length} items)
-                                  </span>
-                                </div>
-                                <div className="sa-field-actions">
-                                  <button
-                                    type="button"
-                                    className={`sa-mark-btn ${isCatApproved ? 'is-approved' : ''}`}
-                                    aria-label={`Mark ${catField.label} correct`}
-                                    aria-pressed={isCatApproved}
-                                    onClick={() => setFieldState(activeSection.id, catField.id, 'approved')}
-                                  >
-                                    <Check size={14} strokeWidth={2.5} aria-hidden="true" />
-                                  </button>
-                                  <button
-                                    type="button"
-                                    className={`sa-mark-btn ${isCatFlagged ? 'is-flagged' : ''}`}
-                                    aria-label={`Flag ${catField.label}`}
-                                    aria-pressed={isCatFlagged}
-                                    onClick={() => setFieldState(activeSection.id, catField.id, 'flagged')}
-                                  >
-                                    <Flag size={13} strokeWidth={2.2} aria-hidden="true" />
-                                  </button>
-                                </div>
-                              </div>
-
-                              {isCatFlagged && (
-                                <div className="sa-flag-note">
-                                  <Flag size={12} aria-hidden="true" />
-                                  <span>
-                                    {catField.note ||
-                                      `Flagged "${catField.label}" for partner review — please update and resubmit.`}
-                                  </span>
-                                </div>
-                              )}
-
-                              <div className="sa-amenity-grid">
-                                {items.map((item) => (
-                                  <div key={item.id} className="sa-field-card sa-amenity-item-card">
-                                    <span className="sa-amenity-item-name">{item.label}</span>
-                                    <div
-                                      className="sa-yesno-group"
-                                      role="radiogroup"
-                                      aria-label={`${item.label} availability`}
-                                    >
-                                      {[
-                                        ['yes', 'Yes'],
-                                        ['no', 'No'],
-                                      ].map(([opt, optLabel]) => (
-                                        <button
-                                          key={opt}
-                                          type="button"
-                                          role="radio"
-                                          aria-checked={item.answer === opt}
-                                          className={`sa-yesno-btn ${item.answer === opt ? 'is-on' : ''}`}
-                                          onClick={() =>
-                                            setAmenityItemAnswer(activeSection.id, catField.id, item.id, opt)
-                                          }
-                                        >
-                                          {optLabel}
-                                        </button>
-                                      ))}
-                                    </div>
-                                  </div>
-                                ))}
-                              </div>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    ) : (
-                    <div className="sa-fields-grid">
-                      {activeSection.fields.map((field) => {
-                        const isFlagged = field.state === 'flagged';
-                        const isApproved = field.state === 'approved';
-                        return (
-                          <div
-                            key={field.id}
-                            className={`sa-field-card ${field.span === 'full' ? 'is-full' : ''} ${isFlagged ? 'is-flagged' : ''}`}
-                          >
-                            <div className="sa-field-top">
-                              <div className="sa-field-copy">
-                                <span className="sa-field-label">{field.label}</span>
-                                <p className="sa-field-value">{field.value}</p>
-                              </div>
-                              <div className="sa-field-actions">
-                                <button
-                                  type="button"
-                                  className={`sa-mark-btn ${isApproved ? 'is-approved' : ''}`}
-                                  aria-label={`Mark ${field.label} correct`}
-                                  aria-pressed={isApproved}
-                                  onClick={() => setFieldState(activeSection.id, field.id, 'approved')}
-                                >
-                                  <Check size={14} strokeWidth={2.5} aria-hidden="true" />
-                                </button>
-                                <button
-                                  type="button"
-                                  className={`sa-mark-btn ${isFlagged ? 'is-flagged' : ''}`}
-                                  aria-label={`Flag ${field.label}`}
-                                  aria-pressed={isFlagged}
-                                  onClick={() => setFieldState(activeSection.id, field.id, 'flagged')}
-                                >
-                                  <Flag size={13} strokeWidth={2.2} aria-hidden="true" />
-                                </button>
-                              </div>
-                            </div>
-
-                            {isFlagged && (
-                              <div className="sa-flag-note">
-                                <Flag size={12} aria-hidden="true" />
-                                <span>
-                                  {field.note || 'Flagged for partner review — please update this field and resubmit.'}
-                                </span>
-                              </div>
-                            )}
-                          </div>
-                        );
-                      })}
-                    </div>
-                    )}
-                  </section>
                   )}
 
-                  {/* Property FAQs Card (shown on Policies section, not Photos & Videos) */}
-                  {activeSection.id === 'policies' && (
-                  <section className="sa-card sa-section-card" aria-labelledby="sa-faq-h">
-                    <div className="sa-section-head" style={{ marginBottom: 10 }}>
-                      <div>
-                        <h2 id="sa-faq-h">Property FAQs</h2>
-                        <p>{STATIC_PROPERTY_FAQS.length} questions answered by partner</p>
-                      </div>
-                      <button
-                        type="button"
-                        className={`sa-outline-btn ${activeReview.faqsAllCorrect ? 'is-active' : ''}`}
-                        onClick={() => {
-                          updateActiveReview((cur) => ({ ...cur, faqsAllCorrect: true }));
-                          setToast('All 3 Property FAQs marked as correct.');
-                        }}
-                      >
-                        {activeReview.faqsAllCorrect ? 'All correct ✓' : 'Mark all correct'}
-                      </button>
-                    </div>
-
-                    <div className="sa-faq-list">
-                      {STATIC_PROPERTY_FAQS.map((faq) => (
-                        <div key={faq.id} className="sa-faq-row">
-                          <strong>{faq.question}</strong>
-                          <span>{faq.answer}</span>
-                        </div>
-                      ))}
-                    </div>
-                  </section>
-                  )}
-                </main>
-
-                {/* Column 3: Decision, Automatic Checks, Reviewer */}
-                <aside className="sa-right-col" aria-label="Approval decision and checks">
-                  <section className="sa-card sa-side-card">
-                    <h2 className="sa-side-title">Decision</h2>
-                    <div className="sa-decision-list" role="radiogroup" aria-label="Approval decision">
-                      {DECISION_OPTIONS.map((opt) => {
-                        const isSelected = activeReview.decision === opt.id;
-                        return (
-                          <button
-                            key={opt.id}
-                            type="button"
-                            role="radio"
-                            aria-checked={isSelected}
-                            className={`sa-decision-opt ${isSelected ? 'is-selected' : ''}`}
-                            onClick={() => updateActiveReview((cur) => ({ ...cur, decision: opt.id }))}
-                          >
-                            <span className="sa-radio" aria-hidden="true" />
-                            <span>
-                              <strong>{opt.title}</strong>
-                              <small>{opt.description}</small>
-                            </span>
-                          </button>
-                        );
-                      })}
-                    </div>
-
-                    <label htmlFor="sa-partner-msg" className="sa-msg-label">
-                      Message to partner
-                    </label>
-                    <textarea
-                      id="sa-partner-msg"
-                      className="sa-msg-input"
-                      value={activeReview.message}
-                      onChange={(e) => updateActiveReview((cur) => ({ ...cur, message: e.target.value }))}
-                    />
-
-                    <button type="button" className="sa-primary-cta" onClick={handleDecisionSubmit}>
-                      {ctaLabel}
-                    </button>
-                    <p className="sa-cta-hint">Approve unlocks once every section is reviewed.</p>
-                  </section>
-
-                  <section className="sa-card sa-side-card">
-                    <h2 className="sa-side-title">Automatic checks</h2>
-                    <div className="sa-auto-list">
-                      {STATIC_AUTOMATIC_CHECKS.map((chk) => (
-                        <div key={chk.id} className={`sa-auto-item is-${chk.tone}`}>
-                          <strong>
-                            {chk.tone === 'success' ? (
-                              <Check size={13} strokeWidth={2.6} aria-hidden="true" />
-                            ) : chk.tone === 'warning' ? (
-                              <AlertCircle size={13} strokeWidth={2.4} aria-hidden="true" />
-                            ) : (
-                              <Info size={13} strokeWidth={2.4} aria-hidden="true" />
-                            )}
-                            {chk.title}
-                          </strong>
-                          <span>
-                            {chk.id === 'chk-pan'
-                              ? `Name matches “${selectedProperty.partnerName.toUpperCase()}”`
-                              : chk.detail}
-                          </span>
-                        </div>
-                      ))}
-                    </div>
-                  </section>
-
-                  <section className="sa-card sa-side-card">
-                    <h2 className="sa-side-title">Reviewer</h2>
-                    <div className="sa-reviewer-row">
-                      <div className="sa-reviewer-left">
-                        <span className="sa-reviewer-avatar" aria-hidden="true">
-                          {activeReview.reviewer.initials}
-                        </span>
-                        <div>
-                          <strong>{activeReview.reviewer.name}</strong>
-                          <small>{activeReview.reviewer.assignedAt}</small>
-                        </div>
-                      </div>
-                      <button type="button" className="sa-outline-btn" onClick={handleReassign}>
-                        Reassign
-                      </button>
-                    </div>
-                  </section>
-                </aside>
-              </div>
-            </>
-          )}
-        </div>
-      </div>
-
-      {/* Fullscreen Media Preview Modal */}
-      {fullscreenMediaOpen && activeSection.id === 'photos' && (() => {
-        const mediaItems = activeSection.fields;
-        const current = mediaItems.find((m) => m.id === selectedMediaId) ?? mediaItems[0];
-        if (!current) return null;
-        return (
-          <div
-            className="sa-modal-backdrop"
-            role="presentation"
-            onMouseDown={() => setFullscreenMediaOpen(false)}
-          >
-            <div
-              className="sa-modal sa-fullscreen-modal"
-              role="dialog"
-              aria-modal="true"
-              aria-label={`${current.label} full screen preview`}
-              onMouseDown={(e) => e.stopPropagation()}
-            >
-              <div className="sa-modal-head">
-                <div>
-                  <h2>{current.label}</h2>
-                  <p>
-                    {current.resolution} · {current.fileSize} · Tagged to {current.taggedTo}
+                  <button
+                    type="button"
+                    className="sa-primary-cta"
+                    disabled={Boolean(decisionBlocker) || internalTooLong || deciding}
+                    onClick={() => setConfirmOpen(true)}
+                  >
+                    {ctaLabel}
+                  </button>
+                  <p className="sa-cta-hint">
+                    {decisionBlocker || (internalTooLong ? 'The internal note can be at most 2000 characters.' : 'You will confirm before it is sent.')}
                   </p>
-                </div>
-                <button
-                  type="button"
-                  className="sa-modal-close"
-                  aria-label="Close full screen preview"
-                  onClick={() => setFullscreenMediaOpen(false)}
-                >
-                  <X size={16} aria-hidden="true" />
-                </button>
-              </div>
-              <div className="sa-fullscreen-stage" style={{ background: current.gradient }}>
-                {current.mediaType === 'video' && (
-                  <span className="sa-media-play is-lg" aria-hidden="true">
-                    <Play size={28} fill="currentColor" />
-                  </span>
-                )}
-                <span className="sa-media-caption is-preview">
-                  {current.label} · {current.resolution} · {current.fileSize}
-                </span>
-              </div>
-            </div>
-          </div>
-        );
-      })()}
+                </>
+              ) : (
+                <DecisionSummary review={review} property={property} canEdit={canEdit} />
+              )}
+            </section>
 
-      {/* Approve & Go Live Confirmation Modal */}
-      {approveModalOpen && selectedProperty && (
-        <div
-          className="sa-modal-backdrop"
-          role="presentation"
-          onMouseDown={() => setApproveModalOpen(false)}
-        >
-          <div
-            className="sa-modal sa-approve-modal"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="sa-approve-title"
-            onMouseDown={(e) => e.stopPropagation()}
-          >
-            <div className="sa-approve-body">
-              <span className="sa-approve-icon" aria-hidden="true">
-                <Check size={22} strokeWidth={2.4} />
-              </span>
-
-              <div className="sa-approve-head">
-                <h2 id="sa-approve-title">Approve and go live?</h2>
-                <p>
-                  {selectedProperty.name} · {selectedProperty.partnerName}
-                </p>
-              </div>
-
-              <ul className="sa-approve-checklist">
-                <li>
-                  <Check size={14} strokeWidth={2.5} aria-hidden="true" />
-                  <span>
-                    All {sections.length} sections reviewed · {totalFlags} open{' '}
-                    {totalFlags === 1 ? 'flag' : 'flags'}
-                  </span>
-                </li>
-                <li>
-                  <Check size={14} strokeWidth={2.5} aria-hidden="true" />
-                  <span>PAN, GST and bank account verified</span>
-                </li>
-                <li>
-                  <Check size={14} strokeWidth={2.5} aria-hidden="true" />
-                  <span>32 photos approved · cover photo set</span>
-                </li>
-                <li>
-                  <Check size={14} strokeWidth={2.5} aria-hidden="true" />
-                  <span>4 room types · 9 rateplans · inventory loaded for 365 days</span>
-                </li>
-              </ul>
-
-              <div className="sa-approve-options-block">
-                <span className="sa-approve-label">Go-live options</span>
-                <div className="sa-approve-pills">
-                  <button
-                    type="button"
-                    className={`sa-approve-pill ${approveTiming === 'now' ? 'is-dark' : ''}`}
-                    aria-pressed={approveTiming === 'now'}
-                    onClick={() => setApproveTiming('now')}
-                  >
-                    Live now
-                  </button>
-                  <button
-                    type="button"
-                    className={`sa-approve-pill ${approveTiming === 'schedule' ? 'is-dark' : ''}`}
-                    aria-pressed={approveTiming === 'schedule'}
-                    onClick={() => setApproveTiming('schedule')}
-                  >
-                    Schedule date
-                  </button>
-                  <button
-                    type="button"
-                    className={`sa-approve-pill ${approveNewBadge ? 'is-checked' : ''}`}
-                    aria-pressed={approveNewBadge}
-                    onClick={() => setApproveNewBadge((v) => !v)}
-                  >
-                    {approveNewBadge && <Check size={12} strokeWidth={2.6} aria-hidden="true" />}
-                    Add &ldquo;New on TriponX&rdquo; badge
-                  </button>
-                </div>
-
-                {approveTiming === 'schedule' && (
-                  <div className="sa-approve-schedule-row">
-                    <label htmlFor="sa-approve-date">Go-live date</label>
-                    <input
-                      id="sa-approve-date"
-                      type="date"
-                      className="sa-modal-note-input"
-                      value={approveScheduleDate}
-                      onChange={(e) => setApproveScheduleDate(e.target.value)}
-                    />
-                  </div>
-                )}
-              </div>
-
-              <div className="sa-approve-note-block">
-                <label htmlFor="sa-approve-note" className="sa-approve-label">
-                  Internal note (partner does not see)
-                </label>
-                <textarea
-                  id="sa-approve-note"
-                  className="sa-approve-textarea"
-                  value={approveInternalNote}
-                  onChange={(e) => setApproveInternalNote(e.target.value)}
-                  placeholder="Add an internal review note…"
-                />
-              </div>
-
-              <div className="sa-approve-foot">
-                <button
-                  type="button"
-                  className="sa-approve-cancel"
-                  onClick={() => setApproveModalOpen(false)}
-                >
-                  Cancel
-                </button>
-                <button
-                  type="button"
-                  className="sa-approve-publish"
-                  onClick={handleConfirmApprove}
-                >
-                  Approve &amp; publish
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Reject Listing Confirmation Modal */}
-      {rejectModalOpen && selectedProperty && (
-        <div
-          className="sa-modal-backdrop"
-          role="presentation"
-          onMouseDown={() => setRejectModalOpen(false)}
-        >
-          <div
-            className="sa-modal sa-approve-modal sa-reject-modal"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="sa-reject-title"
-            onMouseDown={(e) => e.stopPropagation()}
-          >
-            <div className="sa-approve-body">
-              <span className="sa-reject-icon" aria-hidden="true">
-                <X size={20} strokeWidth={2.4} />
-              </span>
-
-              <div className="sa-approve-head">
-                <h2 id="sa-reject-title">Reject this listing?</h2>
-                <p>
-                  {selectedProperty.name} · {selectedProperty.partnerName}
-                </p>
-              </div>
-
-              <div className="sa-approve-options-block">
-                <span className="sa-approve-label">Reason (required)</span>
-                <div className="sa-approve-pills">
-                  {REJECT_REASONS.map((reason) => (
-                    <button
-                      key={reason}
-                      type="button"
-                      className={`sa-approve-pill ${rejectReason === reason ? 'is-dark' : ''}`}
-                      aria-pressed={rejectReason === reason}
-                      onClick={() => setRejectReason(reason)}
-                    >
-                      {reason}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div className="sa-approve-note-block">
-                <label htmlFor="sa-reject-msg" className="sa-approve-label">
-                  Message to partner
-                </label>
-                <textarea
-                  id="sa-reject-msg"
-                  className="sa-approve-textarea"
-                  value={rejectMessage}
-                  onChange={(e) => setRejectMessage(e.target.value)}
-                  placeholder="Explain why this listing is being rejected…"
-                />
-              </div>
-
-              <div className="sa-approve-options-block">
-                <span className="sa-approve-label">After rejection</span>
-                <div className="sa-approve-pills">
-                  <button
-                    type="button"
-                    className={`sa-approve-pill ${rejectAfterPolicy === 'block30' ? 'is-dark' : ''}`}
-                    aria-pressed={rejectAfterPolicy === 'block30'}
-                    onClick={() => setRejectAfterPolicy('block30')}
-                  >
-                    Block resubmit for 30 days
-                  </button>
-                  <button
-                    type="button"
-                    className={`sa-approve-pill ${rejectAfterPolicy === 'allow' ? 'is-dark' : ''}`}
-                    aria-pressed={rejectAfterPolicy === 'allow'}
-                    onClick={() => setRejectAfterPolicy('allow')}
-                  >
-                    Allow resubmit
-                  </button>
-                  <button
-                    type="button"
-                    className={`sa-approve-pill is-danger-pill ${rejectSuspendPartner ? 'is-danger-on' : ''}`}
-                    aria-pressed={rejectSuspendPartner}
-                    onClick={() => setRejectSuspendPartner((v) => !v)}
-                  >
-                    Also suspend partner account
-                  </button>
-                </div>
-              </div>
-
-              {needsSecondAdmin && (
-                <div className="sa-reject-warn-banner" role="note">
-                  <span className="sa-reject-warn-mark" aria-hidden="true">!</span>
-                  <div>
-                    <strong>Second admin needed</strong>
-                    <span>
-                      {rejectReason === 'Documents look fake'
-                        ? 'Rejecting with "fake documents" needs approval from another Super Admin.'
-                        : 'Suspending a partner account needs approval from another Super Admin.'}
-                    </span>
-                  </div>
+            <section className="sa-card sa-side-card">
+              <h2 className="sa-side-title">Automatic checks</h2>
+              {checks.length === 0 ? (
+                <p className="sa-muted-txt">No automatic checks for this property.</p>
+              ) : (
+                <div className="sa-auto-list">
+                  {checks.map((chk) => {
+                    const tone = { ok: 'success', warn: 'warning', info: 'info', bad: 'bad' }[chk.level] ?? 'info';
+                    return (
+                      <div key={chk.id} className={`sa-auto-item is-${tone}`}>
+                        <strong>
+                          {tone === 'success' ? (
+                            <Check size={13} strokeWidth={2.6} aria-hidden="true" />
+                          ) : tone === 'info' ? (
+                            <Info size={13} strokeWidth={2.4} aria-hidden="true" />
+                          ) : (
+                            <AlertCircle size={13} strokeWidth={2.4} aria-hidden="true" />
+                          )}
+                          {chk.title}
+                        </strong>
+                        {chk.detail && <span>{chk.detail}</span>}
+                      </div>
+                    );
+                  })}
                 </div>
               )}
+            </section>
 
-              <div className="sa-approve-foot">
-                <button
-                  type="button"
-                  className="sa-approve-cancel"
-                  onClick={() => setRejectModalOpen(false)}
-                >
-                  Cancel
-                </button>
-                <button
-                  type="button"
-                  className="sa-reject-submit"
-                  onClick={handleConfirmReject}
-                >
-                  {needsSecondAdmin ? 'Send for 2nd approval' : 'Reject listing'}
-                </button>
+            <section className="sa-card sa-side-card">
+              <h2 className="sa-side-title">Reviewer</h2>
+              <div className="sa-reviewer-row">
+                <div className="sa-reviewer-left">
+                  <span className={`sa-reviewer-avatar ${review?.assignee ? '' : 'is-empty'}`} aria-hidden="true">
+                    {review?.assignee ? initials(review.assignee.name) : '–'}
+                  </span>
+                  <div>
+                    <strong>{review?.assignee?.name ?? 'Unassigned'}</strong>
+                    <small>{review ? `Round ${review.round}` : 'No open review'}</small>
+                  </div>
+                </div>
               </div>
-            </div>
-          </div>
+              {editable && (
+                <label className="sa-assign-row">
+                  <span className="sa-msg-label">Assign to</span>
+                  <select
+                    className="sa-filter-select"
+                    value={review?.assignee?.id ?? ''}
+                    disabled={assigning}
+                    onChange={(e) => assign(e.target.value)}
+                  >
+                    <option value="">Unassigned</option>
+                    {superAdmins.map((a) => (
+                      <option key={a.id} value={a.id}>
+                        {a.name}{a.role ? ` · ${SA_ROLE_LABELS[a.role] ?? a.role}` : ''}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+            </section>
+
+            <section className="sa-card sa-side-card">
+              <h2 className="sa-side-title">History</h2>
+              <SaHistory items={history} />
+            </section>
+          </aside>
         </div>
       )}
 
-      {/* Request Changes Modal (Flagged Fields + Absent Categories List) */}
-      {changesModalOpen && selectedProperty && (
-        <div
-          className="sa-modal-backdrop"
-          role="presentation"
-          onMouseDown={() => setChangesModalOpen(false)}
-        >
+      {confirmOpen && (
+        <div className="sa-modal-backdrop" role="presentation" onMouseDown={() => !deciding && setConfirmOpen(false)}>
           <div
             className="sa-modal"
             role="dialog"
             aria-modal="true"
-            aria-labelledby="sa-req-changes-title"
+            aria-labelledby="sa-confirm-title"
             onMouseDown={(e) => e.stopPropagation()}
           >
             <div className="sa-modal-head">
               <div>
-                <h2 id="sa-req-changes-title">Request changes</h2>
+                <h2 id="sa-confirm-title">
+                  {DECISION_OPTIONS.find((o) => o.id === effectiveDecision)?.title}
+                </h2>
                 <p>
-                  {selectedProperty.name} · {selectedProperty.partnerName}
+                  {property?.name} · {partner?.name}
                 </p>
               </div>
               <button
                 type="button"
                 className="sa-modal-close"
-                aria-label="Close modal"
-                onClick={() => setChangesModalOpen(false)}
+                aria-label="Close"
+                disabled={deciding}
+                onClick={() => setConfirmOpen(false)}
               >
                 <X size={16} aria-hidden="true" />
               </button>
             </div>
 
             <div className="sa-modal-body">
-              <p className="sa-modal-intro">
-                {totalFlags} {totalFlags === 1 ? 'field' : 'fields'} will be sent back. The partner can only edit these.
-              </p>
-
-              {/* Flagged Fields List */}
-              {flaggedItems.length === 0 ? (
-                <div className="sa-modal-empty">
-                  No flagged fields selected. You can still send absent categories below or go back to flag fields.
-                </div>
-              ) : (
-                <div className="sa-modal-flags">
-                  {flaggedItems.map((item) => (
-                    <div key={`${item.sectionId}-${item.fieldId}`} className="sa-modal-flag-item">
-                      <div className="sa-modal-flag-top">
-                        <div className="sa-modal-flag-title">
-                          <Flag size={13} aria-hidden="true" />
-                          <div>
-                            <strong>{item.label}</strong>
-                            <span>{item.sectionTitle}</span>
+              {effectiveDecision === 'request-changes' && (
+                <>
+                  <p className="sa-modal-intro">
+                    {plural(flaggedItems.length, 'field')} will be sent back to the partner with your notes.
+                  </p>
+                  <div className="sa-modal-flags">
+                    {flaggedItems.map((item) => (
+                      <div key={item.key} className="sa-modal-flag-item">
+                        <div className="sa-modal-flag-top">
+                          <div className="sa-modal-flag-title">
+                            <Flag size={13} aria-hidden="true" />
+                            <div>
+                              <strong>{item.label}</strong>
+                              <span>{item.section}</span>
+                            </div>
                           </div>
                         </div>
-                        <button
-                          type="button"
-                          className="sa-modal-remove"
-                          onClick={() => setFieldState(item.sectionId, item.fieldId, 'flagged')}
-                        >
-                          Remove
-                        </button>
+                        <p className="sa-modal-flag-note">{item.note}</p>
                       </div>
-                      <input
-                        type="text"
-                        className="sa-modal-note-input"
-                        value={item.note}
-                        placeholder="Add a short instruction for the partner…"
-                        onChange={(e) => updateFieldNote(item.sectionId, item.fieldId, e.target.value)}
-                      />
-                    </div>
-                  ))}
-                </div>
-              )}
-
-              {/* Absent / Missing Categories Section */}
-              <div className="sa-absent-box">
-                <div className="sa-absent-head">
-                  <div>
-                    <strong>Absent categories to send to partner</strong>
-                    <span>Partner will be notified to complete these missing sections</span>
+                    ))}
                   </div>
-                  <span className="sa-absent-count">{selectedAbsentCategories.length} selected</span>
-                </div>
-
-                <div className="sa-absent-list">
-                  {absentCategories.map((cat) => (
-                    <label
-                      key={cat.id}
-                      className={`sa-absent-chip ${cat.selected ? 'is-selected' : ''}`}
-                    >
-                      <input
-                        type="checkbox"
-                        checked={cat.selected}
-                        onChange={() => toggleAbsentCategory(cat.id)}
-                      />
-                      <span>{cat.label}</span>
-                      <small>{cat.section}</small>
-                    </label>
-                  ))}
-                </div>
-
-                <div className="sa-absent-add">
-                  <input
-                    type="text"
-                    className="sa-modal-note-input"
-                    placeholder="Add another absent category (e.g. Pool Safety Rules)…"
-                    value={customAbsent}
-                    onChange={(e) => setCustomAbsent(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') {
-                        e.preventDefault();
-                        addCustomAbsentCategory();
-                      }
-                    }}
-                  />
-                  <button
-                    type="button"
-                    className="sa-outline-btn"
-                    onClick={addCustomAbsentCategory}
-                  >
-                    + Add
-                  </button>
-                </div>
-              </div>
-
-              {/* Note on top of email */}
-              <label htmlFor="sa-email-note" className="sa-msg-label" style={{ marginTop: 14 }}>
-                Note on top of the email
-              </label>
-              <textarea
-                id="sa-email-note"
-                className="sa-msg-input"
-                value={emailNote}
-                onChange={(e) => setEmailNote(e.target.value)}
-              />
-
-              {/* Channels & SLA */}
-              <div className="sa-modal-channels-row">
-                <div className="sa-modal-channels">
-                  <label className="sa-check-opt">
-                    <input
-                      type="checkbox"
-                      checked={notifyChannels.email}
-                      onChange={(e) => setNotifyChannels((c) => ({ ...c, email: e.target.checked }))}
-                    />
-                    <span>Email</span>
-                  </label>
-                  <label className="sa-check-opt">
-                    <input
-                      type="checkbox"
-                      checked={notifyChannels.sms}
-                      onChange={(e) => setNotifyChannels((c) => ({ ...c, sms: e.target.checked }))}
-                    />
-                    <span>SMS</span>
-                  </label>
-                  <label className="sa-check-opt">
-                    <input
-                      type="checkbox"
-                      checked={notifyChannels.partnerHub}
-                      onChange={(e) => setNotifyChannels((c) => ({ ...c, partnerHub: e.target.checked }))}
-                    />
-                    <span>Partner Hub notice</span>
-                  </label>
-                </div>
-                <span className="sa-reply-sla">
-                  Reply needed within <strong>7 days</strong>
-                </span>
-              </div>
+                </>
+              )}
+              {effectiveDecision === 'approve' && (
+                <p className="sa-modal-intro">
+                  All {plural(allKeys.length, 'field')} are marked correct. The property goes live right away.
+                </p>
+              )}
+              {effectiveDecision === 'reject' && (
+                <p className="sa-modal-intro">The listing will be rejected and the partner will see your message.</p>
+              )}
+              {trimmedMessage && (
+                <>
+                  <span className="sa-msg-label">Message to partner</span>
+                  <p className="sa-modal-quote">{trimmedMessage}</p>
+                </>
+              )}
+              {internalNote.trim() && (
+                <>
+                  <span className="sa-msg-label">Internal note</span>
+                  <p className="sa-modal-quote is-internal">{internalNote.trim()}</p>
+                </>
+              )}
             </div>
 
             <div className="sa-modal-foot">
               <button
                 type="button"
                 className="sa-outline-btn sa-modal-back-btn"
-                onClick={() => setChangesModalOpen(false)}
+                disabled={deciding}
+                onClick={() => setConfirmOpen(false)}
               >
                 Back to review
               </button>
-              <button
-                type="button"
-                className="sa-warm-cta"
-                disabled={totalFlags === 0 && selectedAbsentCategories.length === 0}
-                onClick={handleConfirmSendChanges}
-              >
-                Send {totalFlags} {totalFlags === 1 ? 'change' : 'changes'}
-                {selectedAbsentCategories.length > 0 ? ` & ${selectedAbsentCategories.length} absent` : ''} to partner
+              <button type="button" className="sa-warm-cta" disabled={deciding} onClick={submitDecision}>
+                {deciding ? 'Saving…' : ctaLabel}
               </button>
             </div>
           </div>
         </div>
       )}
+    </>
+  );
+}
+
+function DecisionSummary({ review, property, canEdit }) {
+  if (review && review.status === 'DECIDED') {
+    return (
+      <div className="sa-decided">
+        <span className={`sa-pill ${review.decision === 'APPROVE' ? 'sa-pill-green' : 'sa-pill-red'}`}>
+          {DECISION_LABELS[review.decision] ?? review.decision}
+        </span>
+        {review.messageToPartner && (
+          <>
+            <span className="sa-msg-label">Message to partner</span>
+            <p className="sa-modal-quote">{review.messageToPartner}</p>
+          </>
+        )}
+        {review.internalNote && (
+          <>
+            <span className="sa-msg-label">Internal note</span>
+            <p className="sa-modal-quote is-internal">{review.internalNote}</p>
+          </>
+        )}
+      </div>
+    );
+  }
+  if (review && review.status === 'OPEN' && property?.status === 'UNDER_REVIEW' && !canEdit) {
+    return <p className="sa-muted-txt">Waiting for a Super Admin decision.</p>;
+  }
+  return (
+    <p className="sa-muted-txt">
+      {property?.status === 'UNDER_REVIEW'
+        ? 'This review is not open.'
+        : `No decision is needed: the property is ${String(STATUS_LABELS[property?.status] ?? property?.status ?? '').toLowerCase()}.`}
+    </p>
+  );
+}
+
+function FieldCard({
+  field,
+  propertyId,
+  mark,
+  prevFlag,
+  editable,
+  canReveal,
+  saving,
+  error,
+  draft,
+  onDraft,
+  onOk,
+  onFlag,
+  onSaveFlag,
+  onRemoveFlag,
+  onToast,
+}) {
+  const isFlagged = mark?.state === 'FLAGGED';
+  const isOk = mark?.state === 'OK';
+  const editing = draft !== undefined;
+  const draftRef = useRef(null);
+
+  useEffect(() => {
+    if (editing) draftRef.current?.focus();
+  }, [editing]);
+
+  return (
+    <div
+      className={`sa-field-card ${isFullWidth(field) ? 'is-full' : ''} ${isFlagged ? 'is-flagged' : ''} ${saving ? 'is-saving' : ''}`}
+    >
+      <div className="sa-field-top">
+        <div className="sa-field-copy">
+          <span className="sa-field-label">
+            {field.label}
+            {prevFlag && (
+              <span className={`sa-changed-tag ${prevFlag.changed ? 'is-changed' : 'is-same'}`}>
+                {prevFlag.changed ? 'Changed' : 'Not changed'}
+              </span>
+            )}
+          </span>
+          <FieldValue field={field} propertyId={propertyId} canReveal={canReveal} onToast={onToast} />
+        </div>
+        {editable ? (
+          <div className="sa-field-actions">
+            <button
+              type="button"
+              className={`sa-mark-btn ${isOk ? 'is-approved' : ''}`}
+              aria-label={isOk ? `Clear correct mark on ${field.label}` : `Mark ${field.label} correct`}
+              aria-pressed={isOk}
+              disabled={saving}
+              onClick={onOk}
+            >
+              <Check size={14} strokeWidth={2.5} aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              className={`sa-mark-btn ${isFlagged || editing ? 'is-flagged' : ''}`}
+              aria-label={isFlagged ? `Edit flag on ${field.label}` : `Flag ${field.label}`}
+              aria-pressed={isFlagged}
+              aria-expanded={editing}
+              disabled={saving}
+              onClick={onFlag}
+            >
+              <Flag size={13} strokeWidth={2.2} aria-hidden="true" />
+            </button>
+          </div>
+        ) : (
+          mark?.state && (
+            <span className={`sa-mark-chip ${isOk ? 'is-ok' : 'is-flagged'}`}>
+              {isOk ? <Check size={12} aria-hidden="true" /> : <Flag size={11} aria-hidden="true" />}
+              {isOk ? 'Correct' : 'Flagged'}
+            </span>
+          )
+        )}
+      </div>
+
+      {prevFlag?.note && (
+        <div className="sa-prev-note">
+          <span>Flagged last round:</span> {prevFlag.note}
+        </div>
+      )}
+
+      {editing ? (
+        <div className="sa-flag-editor">
+          <label className="sa-msg-label" htmlFor={`flag-${field.key}`}>Note for the partner</label>
+          <textarea
+            ref={draftRef}
+            id={`flag-${field.key}`}
+            className="sa-modal-note-input"
+            rows={2}
+            maxLength={500}
+            value={draft}
+            placeholder="What should the partner fix? (3–500 characters)"
+            onChange={(e) => onDraft(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+                e.preventDefault();
+                onSaveFlag();
+              }
+            }}
+          />
+          <div className="sa-flag-editor-actions">
+            <small>{String(draft).trim().length}/500</small>
+            {isFlagged && (
+              <button type="button" className="sa-link-btn is-danger" disabled={saving} onClick={onRemoveFlag}>
+                Remove flag
+              </button>
+            )}
+            <button type="button" className="sa-outline-btn" disabled={saving} onClick={onFlag}>
+              Cancel
+            </button>
+            <button type="button" className="sa-warm-cta sa-small-cta" disabled={saving} onClick={onSaveFlag}>
+              {saving ? 'Saving…' : 'Save flag'}
+            </button>
+          </div>
+        </div>
+      ) : (
+        isFlagged && (
+          <div className="sa-flag-note">
+            <Flag size={12} aria-hidden="true" />
+            <span>{mark?.note}</span>
+          </div>
+        )
+      )}
+
+      {error && (
+        <div className="sa-inline-error" role="alert">
+          <AlertCircle size={13} aria-hidden="true" />
+          <span>{error}</span>
+        </div>
+      )}
     </div>
+  );
+}
+
+// ======================================================================================
+// Page
+// ======================================================================================
+
+const DEFAULT_FILTERS = { tab: 'all-pending', type: '', sort: 'oldest', page: 1 };
+
+export default function PropertyApprovalsPage() {
+  const { admin, isAuthenticated } = useSuperAdminAuth();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const selectedId = searchParams.get('property');
+  const [toast, setToast] = useSaToast();
+  const [search, setSearch] = useState('');
+  const q = useDebounced(search.trim(), 350);
+  const [filters, setFiltersState] = useState(DEFAULT_FILTERS);
+  const [list, setList] = useState({ data: null, loading: true, error: null });
+  const [listReload, setListReload] = useState(0);
+  const [countsVersion, setCountsVersion] = useState(0);
+  const [detailRefresh, setDetailRefresh] = useState(0);
+  const [detailName, setDetailName] = useState('');
+  const canEdit = canDecide(admin);
+
+  const setFilters = useCallback((patch, { keepPage = false } = {}) => {
+    setFiltersState((f) => ({ ...f, ...patch, page: keepPage ? patch.page ?? f.page : 1 }));
+  }, []);
+
+  // A new search goes back to page 1.
+  useEffect(() => {
+    setFiltersState((f) => (f.page === 1 ? f : { ...f, page: 1 }));
+  }, [q]);
+
+  // Also reloaded while a property is open, so the queue count stays right after a decision.
+  useEffect(() => {
+    if (!isAuthenticated) return undefined;
+    const controller = new AbortController();
+    setList((s) => ({ ...s, loading: true, error: null }));
+    listPropertyApprovals(
+      { tab: filters.tab, type: filters.type, q, sort: filters.sort, page: filters.page, pageSize: PAGE_SIZE },
+      { signal: controller.signal },
+    )
+      .then((data) => {
+        if (!controller.signal.aborted) setList({ data, loading: false, error: null });
+      })
+      .catch((error) => {
+        if (controller.signal.aborted || isAbort(error)) return;
+        setList((s) => ({ ...s, loading: false, error }));
+      });
+    return () => controller.abort();
+  }, [isAuthenticated, filters, q, listReload]);
+
+  const openProperty = (id) => {
+    setToast('');
+    setDetailName('');
+    setSearchParams({ property: id });
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const backToQueue = useCallback(() => {
+    setSearchParams({});
+  }, [setSearchParams]);
+
+  const onChanged = useCallback(() => {
+    setCountsVersion((n) => n + 1);
+    setListReload((n) => n + 1);
+  }, []);
+
+  return (
+    <SuperAdminShell
+      active="partner-approvals"
+      crumbs={
+        selectedId
+          ? [{ label: 'Partner Approvals', onClick: backToQueue }, { label: detailName || 'Property review' }]
+          : [{ label: 'Partner Approvals' }]
+      }
+      search={search}
+      onSearch={(value) => {
+        setSearch(value);
+        if (selectedId) backToQueue();
+      }}
+      searchPlaceholder="Search property, reference, hotel code, partner or city…"
+      onRefresh={() => {
+        setCountsVersion((n) => n + 1);
+        setListReload((n) => n + 1);
+        if (selectedId) setDetailRefresh((n) => n + 1);
+      }}
+      helpText={
+        selectedId
+          ? 'Mark every field correct or flag it with a note, then choose a decision and send it to the partner.'
+          : 'Open any submitted property from the queue to review it field by field.'
+      }
+      toast={toast}
+      onToast={setToast}
+      approvalsPending={!selectedId && list.data?.counts?.allPending != null ? list.data.counts.allPending : undefined}
+      countsVersion={countsVersion}
+    >
+      {selectedId ? (
+        <ReviewDetail
+          key={selectedId}
+          propertyId={selectedId}
+          canEdit={canEdit}
+          onBack={backToQueue}
+          onToast={setToast}
+          onChanged={onChanged}
+          onName={setDetailName}
+          refreshKey={detailRefresh}
+          queueTotal={list.data?.total}
+        />
+      ) : (
+        <QueueView
+          list={list}
+          filters={{ ...filters, q }}
+          setFilters={setFilters}
+          onOpen={openProperty}
+          onRetry={() => setListReload((n) => n + 1)}
+          onReset={() => {
+            setSearch('');
+            setFiltersState(DEFAULT_FILTERS);
+          }}
+        />
+      )}
+    </SuperAdminShell>
   );
 }

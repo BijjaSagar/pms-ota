@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { CheckCircle2, ChevronDown, X } from 'lucide-react';
+import { FlagNote } from './ReviewFlags.jsx';
 
 // The dropdown of the "Add a property" wizard, shared with Property Information
 // so both look and behave the same: a menu under (or above) the field on wide
@@ -11,7 +12,7 @@ const SHEET_QUERY = '(max-width: 720px)';
 const MENU_MAX_HEIGHT = 280;
 const STICKY_BAR_SPACE = 96; // sticky Save / Back bar at the bottom of the form
 
-export function ResponsiveSelectField({ label, value, onChange, options, error, required = false, labelClassName = 'pi-label', className = '' }) {
+export function ResponsiveSelectField({ label, value, onChange, options, error, flag, required = false, labelClassName = 'pi-label', className = '' }) {
   const [open, setOpen] = useState(false);
   // { sheet: bottom sheet (phones), up: open above the field, maxHeight: px that fit on screen }
   const [placement, setPlacement] = useState({ sheet: false, up: false, maxHeight: MENU_MAX_HEIGHT });
@@ -112,7 +113,7 @@ export function ResponsiveSelectField({ label, value, onChange, options, error, 
   );
 
   return (
-    <div ref={rootRef} className={`pi-responsive-select form-field ${className} ${error ? 'has-error' : ''}`}>
+    <div ref={rootRef} className={`pi-responsive-select form-field ${className} ${error ? 'has-error' : ''} ${flag ? 'has-flag' : ''}`}>
       <span className={labelClassName}>{label}{required ? <em aria-hidden="true"> *</em> : null}</span>
       <div className="pi-responsive-select-anchor">
         <button
@@ -131,6 +132,7 @@ export function ResponsiveSelectField({ label, value, onChange, options, error, 
         {open && (placement.sheet ? createPortal(menu, document.body) : menu)}
       </div>
       {error && <span className="field-error" role="alert">{error}</span>}
+      <FlagNote flag={flag} />
     </div>
   );
 }

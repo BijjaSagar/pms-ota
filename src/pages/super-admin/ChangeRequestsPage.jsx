@@ -1,567 +1,573 @@
-// Super Admin — Change Requests (Static UI, matches reference design & TriponX Super Admin theme)
-import { useMemo, useState } from 'react';
-import { Navigate, useLocation, useNavigate } from 'react-router-dom';
-import { Check, Flag, LogOut, Menu, RotateCw, X } from 'lucide-react';
+// Super Admin — Change Requests (edits partners made to LIVE properties).
+// List: route 8, detail: route 9 (old -> new rows), decision: route 10. Read-only for non-SUPER_ADMIN roles.
+import { useCallback, useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import { AlertCircle, ArrowLeft, ArrowRight, Check, Clock, Info, MapPin, X } from 'lucide-react';
 import { useSuperAdminAuth } from '../../lib/context/SuperAdminAuthContext.jsx';
-import { RouteLoading } from '../../components/AppStatus.jsx';
-import { SUPER_ADMIN_NAV_GROUPS } from './propertyApprovalsData.js';
-import './superAdmin.css';
+import { decideChangeRequest, getChangeRequest, listChangeRequests } from '../../lib/api/superAdminApprovals.js';
+import SuperAdminShell, { useSaToast } from './SuperAdminShell.jsx';
+import {
+  SaErrorBlock,
+  SaHistory,
+  SaLoadingBlock,
+  SaPager,
+  canDecide,
+  errorText,
+  fieldErrorList,
+  formatDateTime,
+  formatWaiting,
+  isAbort,
+  isConflict,
+  useAdminFileUrl,
+  useDebounced,
+} from './superAdminCommon.jsx';
 
-const INITIAL_CHANGE_REQUESTS = [
-  {
-    id: 'CR-9041',
-    propertyName: 'Hotel Lotus Inn',
-    locationMeta: 'Nashik · Live',
-    whatChanged: 'Bank account, Name',
-    waiting: '2 h',
-    riskLabel: 'High risk',
-    riskTone: 'danger',
-    thumbGradient: 'linear-gradient(135deg, #98ABC5 0%, #5F779B 100%)',
-    changesCountLabel: '2 changes',
-    editedMeta: 'Edited by Sanjay Patil (owner) · 26 Dec, 8:14 AM · from new device in Surat',
-    partnerPhone: '+91 98231 44019',
-    diffs: [
-      {
-        id: 'cr1-bank',
-        label: 'BANK ACCOUNT',
-        oldVal: 'HDFC Bank · •••• 4410 · HDFC0000812',
-        newVal: 'Kotak Bank · •••• 9932 · KKBK0001777',
-        state: 'pending',
-      },
-      {
-        id: 'cr1-holder',
-        label: 'ACCOUNT HOLDER NAME',
-        oldVal: 'LOTUS INN HOSPITALITY',
-        newVal: 'S PATIL TRADERS',
-        state: 'pending',
-      },
-    ],
-    alerts: [
-      {
-        tone: 'error',
-        title: 'Name does not match PAN',
-        detail:
-          'New account holder "S PATIL TRADERS" ≠ PAN name "LOTUS INN HOSPITALITY". Payouts are on hold until this is cleared.',
-      },
-      {
-        tone: 'warn',
-        title: 'Login from a new device',
-        detail: 'Chrome on Windows · Surat, GJ · first time seen. OTP passed.',
-      },
-    ],
-    history: [
-      { id: 'h1', tone: 'approved', title: 'Description updated · approved', meta: 'Priya Menon · 14 Nov 2026' },
-      { id: 'h2', tone: 'approved', title: 'Went live', meta: 'Arjun Joshi · 02 Aug 2026' },
-      { id: 'h3', tone: 'changes', title: 'Changes requested · 3 flags', meta: 'Arjun Joshi · 30 Jul 2026' },
-      { id: 'h4', tone: 'changes', title: 'Submitted for review', meta: 'Sanjay Patil · 28 Jul 2026' },
-    ],
-  },
-  {
-    id: 'CR-9038',
-    propertyName: 'Misty Hills Homestay',
-    locationMeta: 'Coorg · Live',
-    whatChanged: '12 photos',
-    waiting: '5 h',
-    riskLabel: 'Normal',
-    riskTone: 'neutral',
-    thumbGradient: 'linear-gradient(135deg, #B5BE98 0%, #7F8E5B 100%)',
-    changesCountLabel: '12 photos updated',
-    editedMeta: 'Edited by Kavya Nair (manager) · 26 Dec, 5:40 AM · Coorg',
-    partnerPhone: '+91 99004 22810',
-    diffs: [
-      {
-        id: 'cr2-cover',
-        label: 'COVER PHOTO',
-        oldVal: 'Estate_View_2025.jpg (1440×960)',
-        newVal: 'Coffee_Mist_Morning_2026.jpg (1920×1080)',
-        state: 'approved',
-      },
-      {
-        id: 'cr2-gallery',
-        label: 'GALLERY PHOTOS',
-        oldVal: '14 property photos active',
-        newVal: '26 property photos (+12 new room & garden shots)',
-        state: 'pending',
-      },
-    ],
-    alerts: [],
-    history: [
-      { id: 'h21', tone: 'approved', title: 'Went live', meta: 'Neha Shah · 18 Oct 2026' },
-      { id: 'h22', tone: 'changes', title: 'Submitted for review', meta: 'Kavya Nair · 15 Oct 2026' },
-    ],
-  },
-  {
-    id: 'CR-9032',
-    propertyName: 'Coral Bay Villas',
-    locationMeta: 'Goa · Live',
-    whatChanged: 'Cancellation policy',
-    waiting: '8 h',
-    riskLabel: 'Guest impact',
-    riskTone: 'warn',
-    thumbGradient: 'linear-gradient(135deg, #87B0A2 0%, #4E786B 100%)',
-    changesCountLabel: '1 change',
-    editedMeta: 'Edited by Rohan Fernandes (owner) · 25 Dec, 11:20 PM · Panaji',
-    partnerPhone: '+91 98221 71045',
-    diffs: [
-      {
-        id: 'cr3-cancel',
-        label: 'CANCELLATION POLICY',
-        oldVal: 'Free cancellation up to 48 hours before check-in',
-        newVal: 'Non-refundable for all bookings',
-        state: 'pending',
-      },
-    ],
-    alerts: [
-      {
-        tone: 'warn',
-        title: 'Stricter policy affects upcoming guests',
-        detail:
-          'Existing 14 confirmed bookings will retain the previous 48-hour free cancellation rule automatically.',
-      },
-    ],
-    history: [
-      { id: 'h31', tone: 'approved', title: 'Pool photos updated · approved', meta: 'Neha Shah · 05 Dec 2026' },
-      { id: 'h32', tone: 'approved', title: 'Went live', meta: 'Priya Menon · 11 Sep 2026' },
-      { id: 'h33', tone: 'changes', title: 'Submitted for review', meta: 'Rohan Fernandes · 08 Sep 2026' },
-    ],
-  },
-  {
-    id: 'CR-9025',
-    propertyName: 'The Orchid Suites',
-    locationMeta: 'Mumbai · Live',
-    whatChanged: 'Description, amenities',
-    waiting: '1 d',
-    riskLabel: 'Normal',
-    riskTone: 'neutral',
-    thumbGradient: 'linear-gradient(135deg, #D5B084 0%, #AC7C46 100%)',
-    changesCountLabel: '2 changes',
-    editedMeta: 'Edited by Meera Shah (ops) · 25 Dec, 10:05 AM · Mumbai',
-    partnerPhone: '+91 98201 66120',
-    diffs: [
-      {
-        id: 'cr4-desc',
-        label: 'PROPERTY DESCRIPTION',
-        oldVal: 'Business boutique suites near Bandra Kurla Complex.',
-        newVal: 'Business & family suites near BKC with rooftop café and EV charging.',
-        state: 'pending',
-      },
-      {
-        id: 'cr4-amen',
-        label: 'AMENITIES ADDED',
-        oldVal: 'Wi-Fi, Parking, Restaurant',
-        newVal: 'Wi-Fi, Parking, Restaurant, Rooftop Café, EV Charging Station',
-        state: 'pending',
-      },
-    ],
-    alerts: [],
-    history: [
-      { id: 'h41', tone: 'approved', title: 'Went live', meta: 'Arjun Joshi · 22 Jun 2026' },
-      { id: 'h42', tone: 'changes', title: 'Submitted for review', meta: 'Meera Shah · 19 Jun 2026' },
-    ],
-  },
+const PAGE_SIZE = 20;
+
+const STATUS_TABS = [
+  { id: 'PENDING', label: 'Pending', count: 'pending' },
+  { id: 'APPROVED', label: 'Approved', count: 'approved' },
+  { id: 'REJECTED', label: 'Rejected', count: 'rejected' },
+  { id: 'WITHDRAWN', label: 'Withdrawn', count: 'withdrawn' },
 ];
 
-export default function ChangeRequestsPage() {
-  const navigate = useNavigate();
-  const location = useLocation();
-  const { isAuthenticated, authReady, logout } = useSuperAdminAuth();
+const SECTION_OPTIONS = [
+  { id: '', label: 'All sections' },
+  { id: 'BASIC_DETAILS', label: 'Basic details' },
+  { id: 'LOCATION', label: 'Location' },
+];
 
-  const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [searchQuery, setSearchQuery] = useState('');
-  const [requests, setRequests] = useState(INITIAL_CHANGE_REQUESTS);
-  const [selectedId, setSelectedId] = useState(INITIAL_CHANGE_REQUESTS[0].id);
-  const [toast, setToast] = useState('');
+const STATUS_LABELS = {
+  PENDING: 'Pending',
+  APPROVED: 'Approved',
+  REJECTED: 'Rejected',
+  WITHDRAWN: 'Withdrawn',
+  SUPERSEDED: 'Superseded',
+};
 
-  const filteredRequests = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    if (!q) return requests;
-    return requests.filter(
-      (r) =>
-        r.propertyName.toLowerCase().includes(q) ||
-        r.locationMeta.toLowerCase().includes(q) ||
-        r.whatChanged.toLowerCase().includes(q) ||
-        r.id.toLowerCase().includes(q),
-    );
-  }, [requests, searchQuery]);
+function statusPill(status) {
+  if (status === 'APPROVED') return 'sa-pill-green';
+  if (status === 'REJECTED') return 'sa-pill-red';
+  if (status === 'PENDING') return 'sa-pill-amber';
+  return 'sa-pill-blue';
+}
 
-  const selectedRequest = useMemo(
-    () => requests.find((r) => r.id === selectedId) ?? filteredRequests[0] ?? requests[0],
-    [requests, selectedId, filteredRequests],
+const CONFLICT_TEXT = 'Someone else already decided this change request. Reloading the latest version…';
+
+function Thumb({ url }) {
+  const file = useAdminFileUrl(url);
+  return (
+    <div className={`sa-hero-thumb sa-queue-thumb ${file.src ? 'has-img' : ''}`} aria-hidden="true">
+      {file.src && <img src={file.src} alt="" loading="lazy" />}
+    </div>
   );
+}
 
-  if (!authReady) {
-    return <RouteLoading />;
-  }
+const showValue = (v) => (v === null || v === undefined || (typeof v === 'string' && !v.trim()) ? 'Not provided' : String(v));
 
-  if (!isAuthenticated) {
-    return <Navigate to="/super-admin/login" state={{ from: location }} replace />;
-  }
+// ---------------------------------------------------------------------------------------
 
-  const handleSignOut = async () => {
-    await logout();
-    navigate('/super-admin/login', { replace: true });
-  };
-
-  const toggleDiffState = (reqId, diffId, nextState) => {
-    setRequests((prev) =>
-      prev.map((r) =>
-        r.id !== reqId
-          ? r
-          : {
-              ...r,
-              diffs: r.diffs.map((d) =>
-                d.id === diffId
-                  ? { ...d, state: d.state === nextState ? 'pending' : nextState }
-                  : d,
-              ),
-            },
-      ),
-    );
-  };
+function RequestList({ list, filters, setFilters, onOpen, onRetry, onReset }) {
+  const { data, loading, error } = list;
+  const counts = data?.counts ?? {};
+  const items = Array.isArray(data?.items) ? data.items : [];
 
   return (
-    <div className="sa-shell">
-      {/* Mobile Drawer Backdrop */}
-      <div
-        className={`sa-backdrop ${sidebarOpen ? 'is-open' : ''}`}
-        aria-hidden="true"
-        onClick={() => setSidebarOpen(false)}
-      />
-
-      {/* Left Sidebar */}
-      <aside className={`sa-sidebar ${sidebarOpen ? 'is-open' : ''}`} aria-label="Super Admin navigation">
-        <div className="sa-brand-row">
-          <div className="sa-brand">
-            <span className="sa-brand-mark" aria-hidden="true">T</span>
-            <div className="sa-brand-text">
-              <strong>TriponX</strong>
-              <span>SUPER ADMIN</span>
-            </div>
-          </div>
-          <button
-            type="button"
-            className="sa-sidebar-close"
-            aria-label="Close navigation"
-            onClick={() => setSidebarOpen(false)}
-          >
-            <X size={16} aria-hidden="true" />
-          </button>
+    <>
+      <section className="sa-queue-head">
+        <div>
+          <h1 className="sa-hero-title">Change Requests</h1>
+          <p className="sa-queue-sub">
+            Edits partners made to live properties. Approve to publish them, or reject with a note.
+          </p>
         </div>
+      </section>
 
-        <nav className="sa-nav">
-          {SUPER_ADMIN_NAV_GROUPS.map((group) => (
-            <div key={group.id}>
-              <span className="sa-nav-group-label">{group.label}</span>
-              <div className="sa-nav-list">
-                {group.items.map((item) => {
-                  const isActive = item.id === 'change-requests';
-                  return (
-                    <button
-                      key={item.id}
-                      type="button"
-                      className={`sa-nav-item ${isActive ? 'is-active' : ''}`}
-                      aria-current={isActive ? 'page' : undefined}
-                      onClick={() => {
-                        setSidebarOpen(false);
-                        if (item.id === 'dashboard') {
-                          navigate('/super-admin/dashboard');
-                        } else if (item.id === 'partner-approvals') {
-                          navigate('/super-admin/property-approvals');
-                        } else if (item.id === 'change-requests') {
-                          navigate('/super-admin/change-requests');
-                        } else {
-                          setToast(`${item.label} module will be implemented next.`);
-                        }
-                      }}
-                    >
-                      <span className="sa-nav-dot" aria-hidden="true" />
-                      <span className="sa-nav-item-label">{item.label}</span>
-                      {item.badge != null && (
-                        <span
-                          className={`sa-nav-badge ${
-                            isActive ? 'is-warm' : 'is-dark'
-                          }`}
-                        >
-                          {item.badge}
-                        </span>
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
+      <section className="sa-card sa-filter-bar" aria-label="Filter change requests">
+        <div className="sa-filter-pills" role="tablist" aria-label="Filter by status">
+          {STATUS_TABS.map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              role="tab"
+              aria-selected={filters.status === t.id}
+              className={`sa-filter-pill ${filters.status === t.id ? 'is-active' : ''}`}
+              onClick={() => setFilters({ status: t.id })}
+            >
+              {t.label}
+              {counts[t.count] != null && <span className="sa-pill-count">{counts[t.count]}</span>}
+            </button>
           ))}
-        </nav>
-      </aside>
+        </div>
+        <div className="sa-filter-selects">
+          <select
+            className="sa-filter-select"
+            aria-label="Filter by section"
+            value={filters.section}
+            onChange={(e) => setFilters({ section: e.target.value })}
+          >
+            {SECTION_OPTIONS.map((s) => (
+              <option key={s.id} value={s.id}>{s.label}</option>
+            ))}
+          </select>
+        </div>
+      </section>
 
-      {/* Main Content Shell */}
-      <div className="sa-main">
-        {/* Top Utility Header */}
-        <header className="sa-topbar">
-          <div className="sa-topbar-left">
-            <button
-              type="button"
-              className="sa-menu-btn"
-              aria-label="Open Super Admin menu"
-              onClick={() => setSidebarOpen(true)}
-            >
-              <Menu size={18} aria-hidden="true" />
-            </button>
-            <div className="sa-breadcrumb">
-              <span className="sa-breadcrumb-muted">Super Admin</span>
-              <span className="sa-breadcrumb-sep">/</span>
-              <span className="sa-breadcrumb-current">Change Requests</span>
-            </div>
-          </div>
-
-          <div className="sa-topbar-right">
-            <input
-              type="search"
-              className="sa-search"
-              placeholder="Search partner, property, PAN, phone or ID..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-            />
-            <button
-              type="button"
-              className="sa-top-icon-btn"
-              aria-label="Help"
-              onClick={() =>
-                setToast('Review edits made by partners on live properties. Guests see old details until approved.')
-              }
-            >
-              ?
-            </button>
-            <button
-              type="button"
-              className="sa-top-icon-btn"
-              aria-label="Refresh"
-              onClick={() => setToast('Change requests queue is up to date (static preview).')}
-            >
-              <RotateCw size={15} aria-hidden="true" />
-              <span className="sa-ping-dot" aria-hidden="true" />
-            </button>
-            <button
-              type="button"
-              className="sa-top-icon-btn"
-              aria-label="Sign out"
-              title="Sign out"
-              onClick={handleSignOut}
-            >
-              <LogOut size={15} aria-hidden="true" />
-            </button>
-          </div>
-        </header>
-
-        <div className="sa-content">
-          {toast && (
-            <div className="sa-toast" role="status">
-              <span>{toast}</span>
-              <button type="button" aria-label="Dismiss message" onClick={() => setToast('')}>
-                <X size={14} aria-hidden="true" />
-              </button>
-            </div>
-          )}
-
-          {/* Header */}
-          <section className="sa-cr-head">
-            <h1 className="sa-dash-title">Change Requests</h1>
-            <p className="sa-dash-sub">
-              Edits made by partners on properties that are already live. Guests keep seeing the old details until you approve.
-            </p>
-          </section>
-
-          {/* 2-Column Split: Left Table + Right Detail & History */}
-          <div className="sa-cr-grid">
-            {/* Left Queue Card */}
-            <section className="sa-card sa-cr-list-card" aria-label="Pending change requests">
-              <div className="sa-cr-table-head">
-                <span>PROPERTY</span>
-                <span>WHAT CHANGED</span>
-                <span>WAITING</span>
-                <span aria-hidden="true" />
-              </div>
-
-              <div className="sa-cr-rows">
-                {filteredRequests.length === 0 ? (
-                  <p className="sa-dash-empty">No matching change requests.</p>
-                ) : (
-                  filteredRequests.map((req) => {
-                    const isSelected = selectedRequest?.id === req.id;
-                    return (
-                      <button
-                        key={req.id}
-                        type="button"
-                        className={`sa-cr-row ${isSelected ? 'is-selected' : ''}`}
-                        aria-current={isSelected ? 'true' : undefined}
-                        onClick={() => {
-                          setSelectedId(req.id);
-                          setToast('');
-                        }}
-                      >
-                        <div className="sa-cr-prop-cell">
-                          <span
-                            className="sa-dash-prop-thumb"
-                            style={{ background: req.thumbGradient }}
-                            aria-hidden="true"
-                          />
-                          <div className="sa-cr-prop-copy">
-                            <strong>{req.propertyName}</strong>
-                            <span>{req.locationMeta}</span>
-                          </div>
-                        </div>
-
-                        <span className="sa-cr-what">{req.whatChanged}</span>
-                        <span className="sa-cr-wait">{req.waiting}</span>
-
-                        <span className="sa-cr-risk-cell">
-                          <span className={`sa-cr-risk-pill is-${req.riskTone}`}>
-                            {req.riskLabel}
-                          </span>
-                        </span>
-                      </button>
-                    );
-                  })
+      <section className="sa-queue-list" aria-label="Change requests" aria-busy={loading}>
+        {error && !data ? (
+          <SaErrorBlock message={errorText(error, 'Could not load change requests.')} onRetry={onRetry} />
+        ) : loading && !data ? (
+          <SaLoadingBlock label="Loading change requests…" />
+        ) : (
+          <>
+            {error && <SaErrorBlock message={errorText(error, 'Could not refresh change requests.')} onRetry={onRetry} />}
+            {items.length === 0 ? (
+              <div className="sa-card sa-queue-empty">
+                <h3>{filters.q || filters.section ? 'No matching change requests' : 'Nothing here right now'}</h3>
+                <p>
+                  {filters.q || filters.section
+                    ? 'Try clearing your search or switching filters.'
+                    : 'When a partner edits a live property, the request shows up here.'}
+                </p>
+                {(filters.q || filters.section || filters.status !== 'PENDING') && (
+                  <button type="button" className="sa-outline-btn" onClick={onReset}>Reset filters</button>
                 )}
               </div>
-            </section>
-
-            {/* Right Detail + History Column */}
-            {selectedRequest && (
-              <div className="sa-cr-right-col">
-                {/* Detail Card */}
-                <section className="sa-card sa-cr-detail-card" aria-labelledby="sa-cr-detail-h">
-                  <div className="sa-cr-detail-head">
-                    <div>
-                      <h2 id="sa-cr-detail-h">
-                        {selectedRequest.propertyName} · {selectedRequest.changesCountLabel}
-                      </h2>
-                      <p>{selectedRequest.editedMeta}</p>
-                    </div>
-                    <span className={`sa-cr-risk-pill is-${selectedRequest.riskTone} has-dot`}>
-                      {selectedRequest.riskTone === 'danger' && <i aria-hidden="true" />}
-                      {selectedRequest.riskLabel}
-                    </span>
-                  </div>
-
-                  {/* Diff Cards */}
-                  <div className="sa-cr-diffs">
-                    {selectedRequest.diffs.map((diff) => {
-                      const isApproved = diff.state === 'approved';
-                      const isFlagged = diff.state === 'flagged';
-                      return (
-                        <div
-                          key={diff.id}
-                          className={`sa-cr-diff-card ${isFlagged ? 'is-flagged' : ''}`}
-                        >
-                          <div className="sa-cr-diff-top">
-                            <span className="sa-field-label">{diff.label}</span>
-                            <div className="sa-field-actions">
-                              <button
-                                type="button"
-                                className={`sa-mark-btn ${isApproved ? 'is-approved' : ''}`}
-                                aria-label={`Approve ${diff.label} change`}
-                                aria-pressed={isApproved}
-                                onClick={() => toggleDiffState(selectedRequest.id, diff.id, 'approved')}
-                              >
-                                <Check size={14} strokeWidth={2.5} aria-hidden="true" />
-                              </button>
-                              <button
-                                type="button"
-                                className={`sa-mark-btn ${isFlagged ? 'is-flagged' : ''}`}
-                                aria-label={`Flag ${diff.label} change`}
-                                aria-pressed={isFlagged}
-                                onClick={() => toggleDiffState(selectedRequest.id, diff.id, 'flagged')}
-                              >
-                                <Flag size={13} strokeWidth={2.2} aria-hidden="true" />
-                              </button>
-                            </div>
-                          </div>
-
-                          <div className="sa-cr-diff-values">
-                            <span className="sa-cr-val is-old">{diff.oldVal}</span>
-                            <span className="sa-cr-arrow" aria-hidden="true">→</span>
-                            <span className="sa-cr-val is-new">{diff.newVal}</span>
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-
-                  {/* Alert Banners */}
-                  {selectedRequest.alerts.length > 0 && (
-                    <div className="sa-cr-alerts">
-                      {selectedRequest.alerts.map((al, idx) => (
-                        <div
-                          key={`${selectedRequest.id}-al-${idx}`}
-                          className={`sa-cr-alert is-${al.tone}`}
-                        >
-                          <span className="sa-cr-alert-mark" aria-hidden="true">!</span>
-                          <div>
-                            <strong>{al.title}</strong>
-                            <span>{al.detail}</span>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-
-                  {/* Footer Actions */}
-                  <div className="sa-cr-actions">
-                    <div className="sa-cr-actions-left">
-                      <button
-                        type="button"
-                        className="sa-approve-cancel"
-                        onClick={() =>
-                          setToast(`Static preview: calling ${selectedRequest.propertyName} (${selectedRequest.partnerPhone}).`)
-                        }
-                      >
-                        Call partner
-                      </button>
-                      <button
-                        type="button"
-                        className="sa-cr-btn-reject"
-                        onClick={() =>
-                          setToast(`Static preview: change request for "${selectedRequest.propertyName}" rejected.`)
-                        }
-                      >
-                        Reject change
-                      </button>
-                    </div>
-                    <button
-                      type="button"
-                      className="sa-approve-publish"
-                      onClick={() =>
-                        setToast(`Static preview: change request for "${selectedRequest.propertyName}" approved and published.`)
-                      }
-                    >
-                      Approve change
-                    </button>
-                  </div>
-                </section>
-
-                {/* History Card */}
-                <section className="sa-card sa-dash-card" aria-labelledby="sa-cr-hist-h">
-                  <div className="sa-dash-card-head is-compact">
-                    <h2 id="sa-cr-hist-h">History for this property</h2>
-                  </div>
-                  <ol className="sa-dash-timeline">
-                    {selectedRequest.history.map((item) => (
-                      <li key={item.id} className="sa-dash-timeline-item">
-                        <span className={`sa-dash-dot is-${item.tone}`} aria-hidden="true" />
-                        <div className="sa-dash-timeline-copy">
-                          <strong>{item.title}</strong>
-                          <span>{item.meta}</span>
-                        </div>
-                      </li>
-                    ))}
-                  </ol>
-                </section>
+            ) : (
+              <div className={`sa-queue-rows ${loading ? 'sa-is-refreshing' : ''}`}>
+                {items.map((item) => (
+                  <RequestRow key={item.id} item={item} onOpen={onOpen} />
+                ))}
               </div>
             )}
+            <SaPager
+              page={data?.page ?? filters.page}
+              pageSize={data?.pageSize ?? PAGE_SIZE}
+              total={data?.total ?? 0}
+              onPage={(page) => setFilters({ page }, { keepPage: true })}
+            />
+          </>
+        )}
+      </section>
+    </>
+  );
+}
+
+function RequestRow({ item, onOpen }) {
+  const open = () => onOpen(item.id);
+  const fields = Array.isArray(item.changedFields) ? item.changedFields : [];
+  return (
+    <article
+      className="sa-card sa-queue-row"
+      tabIndex={0}
+      aria-label={`Open change request for ${item.property?.name ?? 'property'}`}
+      onClick={open}
+      onKeyDown={(e) => {
+        if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
+          e.preventDefault();
+          open();
+        }
+      }}
+    >
+      <div className="sa-queue-row-main">
+        <Thumb url={item.property?.coverUrl} />
+        <div className="sa-hero-info">
+          <div className="sa-hero-pills">
+            <span className={`sa-pill ${statusPill(item.status)}`}>{STATUS_LABELS[item.status] ?? item.status}</span>
+            <span className="sa-pill sa-pill-blue">{item.sectionLabel ?? item.section}</span>
+            {item.property?.reference && <span className="sa-prop-id">{item.property.reference}</span>}
           </div>
+          <h2 className="sa-queue-title">{item.property?.name ?? 'Property'}</h2>
+          <div className="sa-hero-meta">
+            {item.property?.city && (
+              <span className="sa-inline-meta">
+                <MapPin size={12} aria-hidden="true" />
+                {item.property.city}
+              </span>
+            )}
+            {item.partner?.name && <span>Partner <strong>{item.partner.name}</strong></span>}
+            <span className="sa-inline-meta">
+              <Clock size={12} aria-hidden="true" />
+              {item.status === 'PENDING' ? (
+                <>Waiting <strong>{formatWaiting(item.waitingMinutes)}</strong></>
+              ) : (
+                <>Sent {formatDateTime(item.createdAt)}</>
+              )}
+            </span>
+          </div>
+          {fields.length > 0 && (
+            <ul className="sa-chip-list is-compact" aria-label="Changed fields">
+              {fields.slice(0, 6).map((f) => <li key={f}>{f}</li>)}
+              {fields.length > 6 && <li>+{fields.length - 6} more</li>}
+            </ul>
+          )}
         </div>
       </div>
+      <div className="sa-queue-row-side is-compact">
+        <button
+          type="button"
+          className="sa-review-open-btn"
+          onClick={(e) => {
+            e.stopPropagation();
+            open();
+          }}
+        >
+          {item.status === 'PENDING' ? 'Review' : 'View'}
+          <ArrowRight size={14} aria-hidden="true" />
+        </button>
+      </div>
+    </article>
+  );
+}
+
+// ---------------------------------------------------------------------------------------
+
+function RequestDetail({ requestId, canEdit, onBack, onToast, onChanged, onName, refreshKey }) {
+  const [state, setState] = useState({ data: null, loading: true, error: null });
+  const [reload, setReload] = useState(0);
+  const [mode, setMode] = useState(null); // 'approve' | 'reject' (confirm open)
+  const [note, setNote] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [errors, setErrors] = useState([]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    setState((s) => ({ ...s, loading: true, error: null }));
+    getChangeRequest(requestId, { signal: controller.signal })
+      .then((data) => {
+        if (controller.signal.aborted) return;
+        setState({ data, loading: false, error: null });
+        onName?.(data?.property?.name ?? '');
+      })
+      .catch((error) => {
+        if (controller.signal.aborted || isAbort(error)) return;
+        setState((s) => ({ ...s, loading: false, error }));
+      });
+    return () => controller.abort();
+  }, [requestId, reload, refreshKey, onName]);
+
+  const doReload = useCallback(() => setReload((n) => n + 1), []);
+  const data = state.data;
+  const rows = Array.isArray(data?.rows) ? data.rows : [];
+  const editable = canEdit && data?.status === 'PENDING';
+  const noteLen = note.trim().length;
+  const noteInvalid = mode === 'reject' ? noteLen < 10 || noteLen > 1000 : noteLen > 1000;
+
+  const submit = async () => {
+    setBusy(true);
+    setErrors([]);
+    try {
+      await decideChangeRequest(requestId, { action: mode, note });
+      onToast(mode === 'approve' ? 'Change approved and published.' : 'Change rejected. The partner can see your note.');
+      setMode(null);
+      setNote('');
+      onChanged();
+      doReload();
+    } catch (error) {
+      if (isConflict(error)) {
+        setMode(null);
+        onToast(CONFLICT_TEXT, 'error');
+        onChanged();
+        doReload();
+        return;
+      }
+      const list = fieldErrorList(error).map((e) => e.message);
+      setErrors(list.length ? list : [errorText(error, 'Could not save the decision.')]);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const back = (
+    <div>
+      <button type="button" className="sa-back-btn" onClick={onBack}>
+        <ArrowLeft size={15} aria-hidden="true" />
+        Back to all change requests
+      </button>
     </div>
+  );
+
+  if (!data) {
+    return (
+      <>
+        {back}
+        {state.error ? (
+          <SaErrorBlock message={errorText(state.error, 'Could not load this change request.')} onRetry={doReload} />
+        ) : (
+          <SaLoadingBlock label="Loading the change request…" />
+        )}
+      </>
+    );
+  }
+
+  return (
+    <>
+      {back}
+      {state.error && <SaErrorBlock message={errorText(state.error, 'Could not refresh this change request.')} onRetry={doReload} />}
+
+      {!canEdit && (
+        <div className="sa-readonly-banner" role="note">
+          <Info size={14} aria-hidden="true" />
+          Read-only view. Only a Super Admin can approve or reject change requests.
+        </div>
+      )}
+
+      <section className={`sa-card sa-hero ${state.loading ? 'sa-is-refreshing' : ''}`} aria-label="Change request overview">
+        <div className="sa-hero-left">
+          <Thumb url={data.property?.coverUrl} />
+          <div className="sa-hero-info">
+            <div className="sa-hero-pills">
+              <span className={`sa-pill ${statusPill(data.status)}`}>{STATUS_LABELS[data.status] ?? data.status}</span>
+              <span className="sa-pill sa-pill-blue">{data.sectionLabel ?? data.section}</span>
+              {data.property?.reference && <span className="sa-prop-id">{data.property.reference}</span>}
+            </div>
+            <h1 className="sa-hero-title">{data.property?.name ?? 'Property'}</h1>
+            <div className="sa-hero-meta">
+              {data.property?.city && <span>{data.property.city}</span>}
+              {data.partner?.name && (
+                <span>
+                  Partner <strong>{data.partner.name}</strong>
+                  {data.partner.email ? ` · ${data.partner.email}` : ''}
+                </span>
+              )}
+              <span>Sent <strong>{formatDateTime(data.createdAt)}</strong></span>
+              {data.decidedAt && (
+                <span>
+                  Decided <strong>{formatDateTime(data.decidedAt)}</strong>
+                  {data.decidedBy ? ` by ${typeof data.decidedBy === 'object' ? data.decidedBy.name : data.decidedBy}` : ''}
+                </span>
+              )}
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <div className="sa-cr-grid">
+        <section className="sa-card sa-section-card" aria-labelledby="sa-cr-rows-h">
+          <div className="sa-section-head">
+            <div>
+              <h2 id="sa-cr-rows-h">Proposed changes</h2>
+              <p>{rows.length} {rows.length === 1 ? 'field' : 'fields'} changed · live value → proposed value</p>
+            </div>
+          </div>
+          {rows.length === 0 ? (
+            <p className="sa-muted-txt">No field changes in this request.</p>
+          ) : (
+            <div className="sa-diff-table" role="table" aria-label="Changed fields">
+              <div className="sa-diff-row is-head" role="row">
+                <span role="columnheader">Field</span>
+                <span role="columnheader">Live now</span>
+                <span role="columnheader">Proposed</span>
+              </div>
+              {rows.map((row) => (
+                <div key={row.field} className="sa-diff-row" role="row">
+                  <span role="cell" className="sa-diff-label">{row.label ?? row.field}</span>
+                  <span role="cell" className={data.status === 'APPROVED' ? 'sa-diff-old' : 'sa-diff-live'} data-label="Live now">{showValue(row.live)}</span>
+                  <span role="cell" className="sa-diff-new" data-label="Proposed">{showValue(row.proposed)}</span>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+
+        <aside className="sa-right-col sa-cr-side" aria-label="Decision and history">
+          <section className="sa-card sa-side-card">
+            <h2 className="sa-side-title">Decision</h2>
+            {editable ? (
+              <>
+                <p className="sa-muted-txt">Approving publishes the proposed values on the live property right away.</p>
+                <div className="sa-cr-actions">
+                  <button type="button" className="sa-primary-cta" onClick={() => { setMode('approve'); setErrors([]); }}>
+                    <Check size={14} aria-hidden="true" /> Approve
+                  </button>
+                  <button type="button" className="sa-outline-btn sa-danger-btn" onClick={() => { setMode('reject'); setErrors([]); }}>
+                    <X size={14} aria-hidden="true" /> Reject
+                  </button>
+                </div>
+              </>
+            ) : data.status === 'PENDING' ? (
+              <p className="sa-muted-txt">Waiting for a Super Admin decision.</p>
+            ) : (
+              <div className="sa-decided">
+                <span className={`sa-pill ${statusPill(data.status)}`}>{STATUS_LABELS[data.status] ?? data.status}</span>
+                {data.decisionNote && (
+                  <>
+                    <span className="sa-msg-label">Note</span>
+                    <p className="sa-modal-quote">{data.decisionNote}</p>
+                  </>
+                )}
+              </div>
+            )}
+          </section>
+          <section className="sa-card sa-side-card">
+            <h2 className="sa-side-title">History</h2>
+            <SaHistory items={data.history} />
+          </section>
+        </aside>
+      </div>
+
+      {mode && (
+        <div className="sa-modal-backdrop" role="presentation" onMouseDown={() => !busy && setMode(null)}>
+          <div
+            className="sa-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="sa-cr-confirm"
+            onMouseDown={(e) => e.stopPropagation()}
+          >
+            <div className="sa-modal-head">
+              <div>
+                <h2 id="sa-cr-confirm">{mode === 'approve' ? 'Approve change' : 'Reject change'}</h2>
+                <p>{data.property?.name} · {data.sectionLabel ?? data.section}</p>
+              </div>
+              <button type="button" className="sa-modal-close" aria-label="Close" disabled={busy} onClick={() => setMode(null)}>
+                <X size={16} aria-hidden="true" />
+              </button>
+            </div>
+            <div className="sa-modal-body">
+              <p className="sa-modal-intro">
+                {mode === 'approve'
+                  ? `${rows.length} ${rows.length === 1 ? 'field' : 'fields'} will be updated on the live property.`
+                  : 'The live property stays as it is. Tell the partner why the change was rejected.'}
+              </p>
+              <label className="sa-msg-label" htmlFor="sa-cr-note">
+                {mode === 'reject' ? 'Reason for the partner (10–1000 characters)' : 'Note (optional)'}
+              </label>
+              <textarea
+                id="sa-cr-note"
+                className="sa-msg-input"
+                maxLength={1000}
+                value={note}
+                onChange={(e) => setNote(e.target.value)}
+              />
+              <small className="sa-char-count">{noteLen}/1000</small>
+              {errors.length > 0 && (
+                <div className="sa-inline-error" role="alert">
+                  <AlertCircle size={13} aria-hidden="true" />
+                  <ul>{errors.map((m, i) => <li key={`${i}-${m}`}>{m}</li>)}</ul>
+                </div>
+              )}
+            </div>
+            <div className="sa-modal-foot">
+              <button type="button" className="sa-outline-btn sa-modal-back-btn" disabled={busy} onClick={() => setMode(null)}>
+                Cancel
+              </button>
+              <button type="button" className="sa-warm-cta" disabled={busy || noteInvalid} onClick={submit}>
+                {busy ? 'Saving…' : mode === 'approve' ? 'Approve & publish' : 'Reject change'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </>
+  );
+}
+
+// ---------------------------------------------------------------------------------------
+
+const DEFAULT_FILTERS = { status: 'PENDING', section: '', page: 1 };
+
+export default function ChangeRequestsPage() {
+  const { admin, isAuthenticated } = useSuperAdminAuth();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const selectedId = searchParams.get('id');
+  const [toast, setToast] = useSaToast();
+  const [search, setSearch] = useState('');
+  const q = useDebounced(search.trim(), 350);
+  const [filters, setFiltersState] = useState(DEFAULT_FILTERS);
+  const [list, setList] = useState({ data: null, loading: true, error: null });
+  const [listReload, setListReload] = useState(0);
+  const [countsVersion, setCountsVersion] = useState(0);
+  const [detailRefresh, setDetailRefresh] = useState(0);
+  const [detailName, setDetailName] = useState('');
+  const canEdit = canDecide(admin);
+
+  const setFilters = useCallback((patch, { keepPage = false } = {}) => {
+    setFiltersState((f) => ({ ...f, ...patch, page: keepPage ? patch.page ?? f.page : 1 }));
+  }, []);
+
+  useEffect(() => {
+    setFiltersState((f) => (f.page === 1 ? f : { ...f, page: 1 }));
+  }, [q]);
+
+  useEffect(() => {
+    if (!isAuthenticated || selectedId) return undefined;
+    const controller = new AbortController();
+    setList((s) => ({ ...s, loading: true, error: null }));
+    listChangeRequests(
+      { status: filters.status, section: filters.section, q, page: filters.page, pageSize: PAGE_SIZE },
+      { signal: controller.signal },
+    )
+      .then((data) => {
+        if (!controller.signal.aborted) setList({ data, loading: false, error: null });
+      })
+      .catch((error) => {
+        if (controller.signal.aborted || isAbort(error)) return;
+        setList((s) => ({ ...s, loading: false, error }));
+      });
+    return () => controller.abort();
+  }, [isAuthenticated, selectedId, filters, q, listReload]);
+
+  const back = useCallback(() => setSearchParams({}), [setSearchParams]);
+  const onChanged = useCallback(() => {
+    setCountsVersion((n) => n + 1);
+    setListReload((n) => n + 1);
+  }, []);
+
+  return (
+    <SuperAdminShell
+      active="change-requests"
+      crumbs={
+        selectedId
+          ? [{ label: 'Change Requests', onClick: back }, { label: detailName || 'Change request' }]
+          : [{ label: 'Change Requests' }]
+      }
+      search={search}
+      onSearch={(value) => {
+        setSearch(value);
+        if (selectedId) back();
+      }}
+      searchPlaceholder="Search property, reference or partner…"
+      onRefresh={() => {
+        setCountsVersion((n) => n + 1);
+        setListReload((n) => n + 1);
+        if (selectedId) setDetailRefresh((n) => n + 1);
+      }}
+      helpText="Open a change request to compare the live value with the partner's proposed value, then approve or reject it."
+      toast={toast}
+      onToast={setToast}
+      changesPending={!selectedId && list.data?.counts?.pending != null ? list.data.counts.pending : undefined}
+      countsVersion={countsVersion}
+    >
+      {selectedId ? (
+        <RequestDetail
+          key={selectedId}
+          requestId={selectedId}
+          canEdit={canEdit}
+          onBack={back}
+          onToast={setToast}
+          onChanged={onChanged}
+          onName={setDetailName}
+          refreshKey={detailRefresh}
+        />
+      ) : (
+        <RequestList
+          list={list}
+          filters={{ ...filters, q }}
+          setFilters={setFilters}
+          onOpen={(id) => {
+            setToast('');
+            setDetailName('');
+            setSearchParams({ id });
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }}
+          onRetry={() => setListReload((n) => n + 1)}
+          onReset={() => {
+            setSearch('');
+            setFiltersState(DEFAULT_FILTERS);
+          }}
+        />
+      )}
+    </SuperAdminShell>
   );
 }
