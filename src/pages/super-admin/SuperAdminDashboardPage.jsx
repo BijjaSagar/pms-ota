@@ -209,6 +209,8 @@ export default function SuperAdminDashboardPage() {
                           navigate('/super-admin/dashboard');
                         } else if (item.id === 'partner-approvals') {
                           navigate('/super-admin/property-approvals');
+                        } else if (item.id === 'change-requests') {
+                          navigate('/super-admin/change-requests');
                         } else {
                           setToast(`${item.label} module will be implemented next.`);
                         }
