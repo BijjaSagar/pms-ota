@@ -35,6 +35,7 @@ const PartnerModuleSoonPage = lazy(() => import('./pages/PartnerModuleSoonPage.j
 const AdminLoginPage = lazy(() => import('./pages/admin/AdminLoginPage.jsx'));
 const AdminMonitoringPage = lazy(() => import('./pages/admin/AdminMonitoringPage.jsx'));
 const SuperAdminLoginPage = lazy(() => import('./pages/super-admin/SuperAdminLoginPage.jsx'));
+const SuperAdminDashboardPage = lazy(() => import('./pages/super-admin/SuperAdminDashboardPage.jsx'));
 const SuperAdminPropertyApprovalsPage = lazy(() => import('./pages/super-admin/PropertyApprovalsPage.jsx'));
 const NotFoundPage = lazy(() => import('./pages/NotFoundPage.jsx'));
 
@@ -191,8 +192,9 @@ export default function App() {
         </Route>
         {/* Standalone Super Admin Modules (protected by SuperAdminAuthProvider: in-memory JWT + HttpOnly refresh cookie via /api/v1/super-admin/auth/*) */}
         <Route path="super-admin" element={<Suspense fallback={<RouteLoading />}><SuperAdminDomain /></Suspense>}>
-          <Route index element={<Navigate replace to="/super-admin/property-approvals" />} />
+          <Route index element={<Navigate replace to="/super-admin/dashboard" />} />
           <Route path="login" element={<SuperAdminLoginPage />} />
+          <Route path="dashboard" element={<SuperAdminDashboardPage />} />
           <Route path="property-approvals" element={<SuperAdminPropertyApprovalsPage />} />
         </Route>
         <Route path="search" element={<LegacySearch />} />

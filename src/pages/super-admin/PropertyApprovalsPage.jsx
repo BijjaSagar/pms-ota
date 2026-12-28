@@ -13,6 +13,7 @@ import {
   LogOut,
   MapPin,
   Menu,
+  Play,
   RotateCw,
   X,
 } from 'lucide-react';
@@ -24,6 +25,8 @@ import {
   STATIC_ABSENT_CATEGORIES,
   STATIC_AUTOMATIC_CHECKS,
   STATIC_CHECKLIST_SECTIONS,
+  STATIC_MEDIA_FILTERS,
+  STATIC_MEDIA_FLAG_REASONS,
   STATIC_PROPERTY_APPROVALS,
   STATIC_PROPERTY_FAQS,
   SUPER_ADMIN_NAV_GROUPS,
@@ -105,6 +108,9 @@ export default function PropertyApprovalsPage() {
   const [notifyChannels, setNotifyChannels] = useState({ email: true, sms: true, partnerHub: true });
   const [absentCategories, setAbsentCategories] = useState(STATIC_ABSENT_CATEGORIES);
   const [customAbsent, setCustomAbsent] = useState('');
+  const [mediaFilter, setMediaFilter] = useState('all');
+  const [selectedMediaId, setSelectedMediaId] = useState('pv-bath-deluxe');
+  const [fullscreenMediaOpen, setFullscreenMediaOpen] = useState(false);
   const [toast, setToast] = useState('');
 
   // Per-property review state so edits persist when going back to queue and re-opening
@@ -271,6 +277,102 @@ export default function PropertyApprovalsPage() {
     setToast(`Marked all fields in "${activeSection.title}" as correct.`);
   };
 
+  const markRestMediaOk = () => {
+    updateActiveReview((cur) => ({
+      ...cur,
+      sections: cur.sections.map((sec) => {
+        if (sec.id !== 'photos') return sec;
+        const fields = sec.fields.map((f) =>
+          f.state === 'pending' ? { ...f, state: 'approved' } : f,
+        );
+        const flagCount = fields.filter((f) => f.state === 'flagged').length;
+        const allApproved = fields.every((f) => f.state === 'approved');
+        return {
+          ...sec,
+          fields,
+          status: flagCount > 0 ? 'flagged' : allApproved ? 'approved' : 'pending',
+          meta: flagCount > 0 ? `${flagCount} ${flagCount === 1 ? 'flag' : 'flags'}` : `${fields.length}/${fields.length}`,
+        };
+      }),
+    }));
+    setToast('Marked all unchecked photos and videos as OK.');
+  };
+
+  const setMediaItemDecision = (mediaId, nextState, reasonOverride) => {
+    updateActiveReview((cur) => ({
+      ...cur,
+      sections: cur.sections.map((sec) => {
+        if (sec.id !== 'photos') return sec;
+        const fields = sec.fields.map((f) => {
+          if (f.id !== mediaId) return f;
+          if (nextState === 'approved') {
+            return { ...f, state: 'approved' };
+          }
+          const chosenReason = reasonOverride || f.flagReason || 'Blurry';
+          const badge = chosenReason === 'Watermark' ? 'Watermark other site' : chosenReason;
+          return {
+            ...f,
+            state: 'flagged',
+            flagReason: chosenReason,
+            flagBadge: badge,
+            note: f.note || `Flagged (${chosenReason}). Please upload a replacement photo.`,
+          };
+        });
+        const flagCount = fields.filter((f) => f.state === 'flagged').length;
+        const allApproved = fields.every((f) => f.state === 'approved');
+        return {
+          ...sec,
+          fields,
+          status: flagCount > 0 ? 'flagged' : allApproved ? 'approved' : 'pending',
+          meta: flagCount > 0 ? `${flagCount} ${flagCount === 1 ? 'flag' : 'flags'}` : `${fields.length}/${fields.length}`,
+        };
+      }),
+    }));
+  };
+
+  const setMediaReason = (mediaId, reason) => {
+    updateActiveReview((cur) => ({
+      ...cur,
+      sections: cur.sections.map((sec) => {
+        if (sec.id !== 'photos') return sec;
+        return {
+          ...sec,
+          fields: sec.fields.map((f) => {
+            if (f.id !== mediaId) return f;
+            const badge = reason === 'Watermark' ? 'Watermark other site' : reason;
+            return {
+              ...f,
+              flagReason: reason,
+              flagBadge: badge,
+              note: `Flagged (${reason}). Please upload a replacement photo.`,
+            };
+          }),
+        };
+      }),
+    }));
+  };
+
+  const setMediaAsCover = (mediaId) => {
+    updateActiveReview((cur) => ({
+      ...cur,
+      sections: cur.sections.map((sec) => {
+        if (sec.id !== 'photos') return sec;
+        return {
+          ...sec,
+          fields: sec.fields.map((f) => {
+            const baseTitle = f.title || f.label.replace(/^Cover\s*·\s*/i, '');
+            if (f.id === mediaId) {
+              return { ...f, isCover: true, label: `Cover · ${baseTitle}` };
+            }
+            return { ...f, isCover: false, label: baseTitle };
+          }),
+        };
+      }),
+    }));
+    const target = activeSection.fields.find((f) => f.id === mediaId);
+    setToast(`Set "${target?.title || target?.label}" as property cover photo.`);
+  };
+
   const updateFieldNote = (sectionId, fieldId, note) => {
     updateActiveReview((cur) => ({
       ...cur,
@@ -400,7 +502,9 @@ export default function PropertyApprovalsPage() {
                     aria-current={item.active ? 'page' : undefined}
                     onClick={() => {
                       setSidebarOpen(false);
-                      if (item.id === 'partner-approvals') {
+                      if (item.id === 'dashboard') {
+                        navigate('/super-admin/dashboard');
+                      } else if (item.id === 'partner-approvals') {
                         setSelectedPropertyId(null);
                       } else {
                         setToast(`${item.label} module will be implemented next (currently viewing Partner Approvals).`);
@@ -795,6 +899,239 @@ export default function PropertyApprovalsPage() {
 
                 {/* Column 2: Active Section Fields + Property FAQs */}
                 <main className="sa-center-col">
+                  {activeSection.id === 'photos' ? (() => {
+                    const mediaItems = activeSection.fields;
+                    const checkedCount = mediaItems.filter((m) => m.state === 'approved').length;
+                    const flaggedCount = mediaItems.filter((m) => m.state === 'flagged').length;
+                    const visibleMedia = mediaItems.filter((m) => {
+                      if (mediaFilter === 'all') return m.mediaType !== 'video';
+                      if (mediaFilter === 'flagged') return m.state === 'flagged';
+                      return m.category === mediaFilter;
+                    });
+                    const selectedMedia =
+                      mediaItems.find((m) => m.id === selectedMediaId) ??
+                      visibleMedia[0] ??
+                      mediaItems[0];
+
+                    return (
+                      <>
+                        {/* Top Card: Photos & Videos Grid */}
+                        <section className="sa-card sa-section-card" aria-labelledby="sa-media-h">
+                          <div className="sa-section-head sa-media-head">
+                            <div>
+                              <h2 id="sa-media-h">Photos &amp; Videos</h2>
+                              <p>
+                                {activeSection.totalPhotosDisplay ?? 38} photos · {activeSection.totalVideosDisplay ?? 1} video ·{' '}
+                                {checkedCount} checked · {flaggedCount} flagged · auto quality scan done
+                              </p>
+                            </div>
+                            <div className="sa-head-actions">
+                              <button
+                                type="button"
+                                className="sa-media-head-btn"
+                                onClick={markRestMediaOk}
+                              >
+                                Mark rest as OK
+                              </button>
+                              <button
+                                type="button"
+                                className="sa-media-head-btn"
+                                onClick={() => setFullscreenMediaOpen(true)}
+                              >
+                                Open full screen
+                              </button>
+                            </div>
+                          </div>
+
+                          {/* Filter Pills Bar */}
+                          <div className="sa-media-filter-bar" role="tablist" aria-label="Filter media">
+                            <div className="sa-media-filter-left">
+                              {STATIC_MEDIA_FILTERS.map((flt) => {
+                                const isActive = mediaFilter === flt.id;
+                                return (
+                                  <button
+                                    key={flt.id}
+                                    type="button"
+                                    role="tab"
+                                    aria-selected={isActive}
+                                    className={`sa-media-pill ${isActive ? 'is-active' : ''}`}
+                                    onClick={() => setMediaFilter(flt.id)}
+                                  >
+                                    <span>{flt.label}</span>
+                                    <span className="sa-media-pill-count">{flt.displayCount}</span>
+                                  </button>
+                                );
+                              })}
+                            </div>
+
+                            <button
+                              type="button"
+                              role="tab"
+                              aria-selected={mediaFilter === 'flagged'}
+                              className={`sa-media-pill is-flagged-filter ${mediaFilter === 'flagged' ? 'is-active' : ''}`}
+                              onClick={() => setMediaFilter(mediaFilter === 'flagged' ? 'all' : 'flagged')}
+                            >
+                              <Flag size={12} aria-hidden="true" />
+                              <span>Flagged</span>
+                              <span className="sa-media-pill-count">{flaggedCount}</span>
+                            </button>
+                          </div>
+
+                          {/* 4-Column Media Tiles Grid */}
+                          {visibleMedia.length === 0 ? (
+                            <div className="sa-media-empty">
+                              No media items match this filter.
+                            </div>
+                          ) : (
+                            <div className="sa-media-grid">
+                              {visibleMedia.map((item) => {
+                                const isSelected = selectedMedia?.id === item.id;
+                                const isFlagged = item.state === 'flagged';
+                                const isApproved = item.state === 'approved';
+                                return (
+                                  <button
+                                    key={item.id}
+                                    type="button"
+                                    className={`sa-media-tile ${isFlagged ? 'is-flagged' : ''} ${isSelected ? 'is-selected' : ''}`}
+                                    style={{ background: item.gradient }}
+                                    onClick={() => setSelectedMediaId(item.id)}
+                                    aria-pressed={isSelected}
+                                  >
+                                    <span
+                                      className={`sa-media-status ${
+                                        isApproved ? 'is-ok' : isFlagged ? 'is-flag' : 'is-pending'
+                                      }`}
+                                    >
+                                      {isApproved ? (
+                                        <>
+                                          <Check size={11} strokeWidth={2.8} aria-hidden="true" /> OK
+                                        </>
+                                      ) : isFlagged ? (
+                                        <>
+                                          <Flag size={10} strokeWidth={2.5} aria-hidden="true" />{' '}
+                                          {item.flagBadge || item.flagReason || 'Flagged'}
+                                        </>
+                                      ) : (
+                                        'Not checked'
+                                      )}
+                                    </span>
+
+                                    {item.mediaType === 'video' && (
+                                      <span className="sa-media-play" aria-hidden="true">
+                                        <Play size={18} fill="currentColor" />
+                                      </span>
+                                    )}
+
+                                    <span className="sa-media-caption">{item.label}</span>
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          )}
+                        </section>
+
+                        {/* Bottom Card: Selected Media Inspector */}
+                        {selectedMedia && (
+                          <section className="sa-card sa-media-inspector" aria-label="Selected media details">
+                            <div
+                              className="sa-media-preview"
+                              style={{ background: selectedMedia.gradient }}
+                            >
+                              {selectedMedia.mediaType === 'video' && (
+                                <span className="sa-media-play is-lg" aria-hidden="true">
+                                  <Play size={24} fill="currentColor" />
+                                </span>
+                              )}
+                              <span className="sa-media-caption is-preview">
+                                {selectedMedia.label} · {selectedMedia.resolution} · {selectedMedia.fileSize}
+                              </span>
+                            </div>
+
+                            <div className="sa-media-detail">
+                              <div className="sa-media-detail-head">
+                                <h3>{selectedMedia.label}</h3>
+                                <p>
+                                  Uploaded {selectedMedia.uploadedAt} · tagged to {selectedMedia.taggedTo}
+                                </p>
+                              </div>
+
+                              <div className="sa-media-checks">
+                                {(selectedMedia.checks || []).map((chk, idx) => (
+                                  <div
+                                    key={`${selectedMedia.id}-chk-${idx}`}
+                                    className={`sa-media-check-box is-${chk.tone}`}
+                                  >
+                                    <span className="sa-media-check-mark" aria-hidden="true">
+                                      {chk.tone === 'error' ? '!' : '✓'}
+                                    </span>
+                                    <div className="sa-media-check-copy">
+                                      <strong>{chk.title}</strong>
+                                      {chk.detail && <span>{chk.detail}</span>}
+                                    </div>
+                                  </div>
+                                ))}
+                              </div>
+
+                              <div className="sa-media-reasons-block">
+                                <span className="sa-media-reasons-label">Reason sent to partner</span>
+                                <div className="sa-media-reasons">
+                                  {STATIC_MEDIA_FLAG_REASONS.map((reason) => {
+                                    const isReasonActive = (selectedMedia.flagReason || 'Blurry') === reason;
+                                    return (
+                                      <button
+                                        key={reason}
+                                        type="button"
+                                        className={`sa-media-reason-pill ${isReasonActive ? 'is-active' : ''}`}
+                                        onClick={() => setMediaReason(selectedMedia.id, reason)}
+                                      >
+                                        {reason}
+                                      </button>
+                                    );
+                                  })}
+                                </div>
+                              </div>
+
+                              <div className="sa-media-actions">
+                                <button
+                                  type="button"
+                                  className="sa-media-btn-ok"
+                                  onClick={() => {
+                                    setMediaItemDecision(selectedMedia.id, 'approved');
+                                    setToast(`Marked "${selectedMedia.label}" as OK.`);
+                                  }}
+                                >
+                                  <Check size={14} strokeWidth={2.6} aria-hidden="true" />
+                                  Photo is fine
+                                </button>
+                                <button
+                                  type="button"
+                                  className="sa-media-btn-flag"
+                                  onClick={() => {
+                                    const r = selectedMedia.flagReason || 'Blurry';
+                                    setMediaItemDecision(selectedMedia.id, 'flagged', r);
+                                    setToast(`Flagged "${selectedMedia.label}" (${r}).`);
+                                  }}
+                                >
+                                  <Flag size={13} strokeWidth={2.3} aria-hidden="true" />
+                                  {selectedMedia.state === 'flagged' ? 'Keep flag' : 'Flag photo'}
+                                </button>
+                                {selectedMedia.mediaType !== 'video' && (
+                                  <button
+                                    type="button"
+                                    className="sa-media-btn-cover"
+                                    disabled={selectedMedia.isCover}
+                                    onClick={() => setMediaAsCover(selectedMedia.id)}
+                                  >
+                                    {selectedMedia.isCover ? 'Cover photo' : 'Set as cover'}
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+                          </section>
+                        )}
+                      </>
+                    );
+                  })() : (
                   <section className="sa-card sa-section-card" aria-labelledby="sa-section-h">
                     <div className="sa-section-head">
                       <div>
@@ -964,8 +1301,10 @@ export default function PropertyApprovalsPage() {
                     </div>
                     )}
                   </section>
+                  )}
 
-                  {/* Property FAQs Card */}
+                  {/* Property FAQs Card (shown on Policies section, not Photos & Videos) */}
+                  {activeSection.id === 'policies' && (
                   <section className="sa-card sa-section-card" aria-labelledby="sa-faq-h">
                     <div className="sa-section-head" style={{ marginBottom: 10 }}>
                       <div>
@@ -993,6 +1332,7 @@ export default function PropertyApprovalsPage() {
                       ))}
                     </div>
                   </section>
+                  )}
                 </main>
 
                 {/* Column 3: Decision, Automatic Checks, Reviewer */}
@@ -1085,6 +1425,55 @@ export default function PropertyApprovalsPage() {
           )}
         </div>
       </div>
+
+      {/* Fullscreen Media Preview Modal */}
+      {fullscreenMediaOpen && activeSection.id === 'photos' && (() => {
+        const mediaItems = activeSection.fields;
+        const current = mediaItems.find((m) => m.id === selectedMediaId) ?? mediaItems[0];
+        if (!current) return null;
+        return (
+          <div
+            className="sa-modal-backdrop"
+            role="presentation"
+            onMouseDown={() => setFullscreenMediaOpen(false)}
+          >
+            <div
+              className="sa-modal sa-fullscreen-modal"
+              role="dialog"
+              aria-modal="true"
+              aria-label={`${current.label} full screen preview`}
+              onMouseDown={(e) => e.stopPropagation()}
+            >
+              <div className="sa-modal-head">
+                <div>
+                  <h2>{current.label}</h2>
+                  <p>
+                    {current.resolution} · {current.fileSize} · Tagged to {current.taggedTo}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  className="sa-modal-close"
+                  aria-label="Close full screen preview"
+                  onClick={() => setFullscreenMediaOpen(false)}
+                >
+                  <X size={16} aria-hidden="true" />
+                </button>
+              </div>
+              <div className="sa-fullscreen-stage" style={{ background: current.gradient }}>
+                {current.mediaType === 'video' && (
+                  <span className="sa-media-play is-lg" aria-hidden="true">
+                    <Play size={28} fill="currentColor" />
+                  </span>
+                )}
+                <span className="sa-media-caption is-preview">
+                  {current.label} · {current.resolution} · {current.fileSize}
+                </span>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* Request Changes Modal (Flagged Fields + Absent Categories List) */}
       {changesModalOpen && selectedProperty && (
