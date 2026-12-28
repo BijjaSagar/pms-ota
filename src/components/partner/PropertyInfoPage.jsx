@@ -10,7 +10,8 @@ import { IN_PROGRESS_TAB, PARTNER_PATHS, propertiesTab } from './paths.js';
 import { PrivateImage } from './PrivateImage.jsx';
 import { PropertyLegalForm } from './PropertyLegalForm.jsx';
 import { FlagNote, ReviewBanner } from './ReviewFlags.jsx';
-import { flagsByStep, flagsUnder, reviewOf, stepFlagger } from '../../lib/reviewFlags.js';
+import { REVIEW_STEPS, flagsByStep, flagsUnder, reviewOf, stepFlagger } from '../../lib/reviewFlags.js';
+import { trackEvent } from '../../lib/analytics/monitoringTracker.js';
 import { useAuth } from '../../lib/context/useAuth.js';
 import {
   AMENITY_CATEGORIES, CANCELLATION_OPTIONS, EMPTY_ROOMS_INFO, TEXT_MAX, EXTRA_BED_TYPE_OPTIONS,
@@ -28,7 +29,7 @@ import { CURRENCY_OPTIONS, HOTEL_CHAIN_OPTIONS, SAMPLE_DIRECTIONS, TIMEZONE_OPTI
 import {
   IMAGE_ACCEPT, IMAGE_MAX_BYTES, IMAGE_TYPES, VIDEO_ACCEPT, videoFileProblem, amenitiesFromApi, deleteMedia,
   deleteRoom, formErrors, locationFromApi, photosFromApi, requestContactOtp, sameEmail,
-  sameMobile, getAmenities, saveAmenities, saveAmenityAnswers, setCover, setImageTag as saveImageTag,
+  sameMobile, getAmenities, saveAmenities, saveAmenityAnswers, setCover, setImageTag as saveImageTag, submitProperty,
   uploadImage, uploadVideo, usePrivateUrl, verifyContactOtp,
 } from '../../lib/api/properties.js';
 import {
@@ -507,6 +508,40 @@ export function PropertyInfoPage({ property, onPropertyChange }) {
   const fPhoto = useMemo(() => stepFlagger(review, 'photos'), [review]);
   const fPol = useMemo(() => stepFlagger(review, 'policies'), [review]);
   const fRoom = useMemo(() => stepFlagger(review, `rooms.${editingRoom}`), [review, editingRoom]);
+  // "Changes needed" round: saving a flagged step marks it fixed. Once every flagged step is saved, the property goes
+  // back to TriponX from that step; the partner does not have to go on to Financial & legal and press Submit.
+  const fixRound = property.status === 'CHANGES_REQUESTED' && Boolean(review) && review.decision !== 'REJECT';
+  const flaggedSteps = REVIEW_STEPS.filter((step) => stepFlags[step].length);
+  const reviewFlagCount = Object.values(stepFlags).reduce((sum, list) => sum + list.length, 0);
+  const fixedStepsRef = useRef(new Set());
+  const fixedAmenityGroupsRef = useRef(new Set());
+  const fixedRoomsRef = useRef(new Set());
+  const flaggedRoomIds = [...new Set(stepFlags.rooms.map((flag) => flag.fieldKey.split('.')[1]).filter(Boolean))];
+  const stepLabel = (step) => PROPERTY_INFO_SECTIONS.find(({ id }) => id === step)?.label ?? step;
+  // Call after a step saved. Not a fix round (or a step with no flag): just open `nextSection`, as before.
+  const finishStep = async (step, nextSection) => {
+    if (!fixRound || !flaggedSteps.includes(step)) {
+      goToSection(nextSection);
+      return;
+    }
+    fixedStepsRef.current.add(step);
+    const remaining = flaggedSteps.filter((flagged) => !fixedStepsRef.current.has(flagged));
+    if (remaining.length) {
+      goToSection(remaining[0]);
+      setNotice({ kind: 'success', text: `Saved. Still to fix: ${remaining.map(stepLabel).join(', ')}.` });
+      return;
+    }
+    try {
+      await submitProperty(propertyId);
+      trackEvent({ actionName: 'PROPERTY_SUBMITTED_FOR_REVIEW', moduleName: 'PARTNER_HUB', recordType: 'PROPERTY', recordId: propertyId });
+      if (mountedRef.current) navigate(propertiesTab(IN_PROGRESS_TAB), { replace: true });
+    } catch (error) {
+      if (!mountedRef.current) return;
+      // Something else still blocks Submit (e.g. a document): Financial & legal lists it.
+      goToSection('legal');
+      setNotice({ kind: 'error', text: `Your changes are saved, but the property could not be sent for review: ${toUserMessage(error, { fallback: 'please try again.' })}` });
+    }
+  };
   const [roomsInfo, setRoomsInfo] = useState(() => ({ ...EMPTY_ROOMS_INFO }));
   const [activeRoomCategoryId, setActiveRoomCategoryId] = useState(ROOM_CATEGORIES[0].id);
   const [roomUnlockedIndex, setRoomUnlockedIndex] = useState(0);
@@ -768,6 +803,15 @@ export function PropertyInfoPage({ property, onPropertyChange }) {
         code: item.id,
         available: amenitiesInfo[activeCategory.id]?.[item.id] === 'yes',
       })));
+      // Fix round: "Save & next" on a flagged group fixes it; the last flagged group sends the property back for review.
+      if (fixRound && fAm(activeCategory.id)) {
+        fixedAmenityGroupsRef.current.add(activeCategory.id);
+        const flaggedGroups = AMENITY_CATEGORIES.filter((category) => fAm(category.id));
+        if (flaggedGroups.every((category) => fixedAmenityGroupsRef.current.has(category.id))) {
+          if (mountedRef.current) await finishStep('amenities', 'rooms');
+          return;
+        }
+      }
     } catch (error) {
       if (mountedRef.current) {
         setNotice({ kind: 'error', text: toUserMessage(error, { fallback: 'Could not save these answers. Please try again.' }) });
@@ -1073,7 +1117,8 @@ export function PropertyInfoPage({ property, onPropertyChange }) {
       const next = await request();
       if (!mountedRef.current) return;
       onPropertyChange(next);
-      onSaved(next);
+      // Awaited: after the last fix of a "Changes needed" round, onSaved also sends the property back for review.
+      await onSaved(next);
     } catch (error) {
       if (!mountedRef.current) return;
       const found = Object.fromEntries(Object.entries(formErrors(error, FIELD_LABELS)).map(([field, message]) => [field.split('.')[0], message]));
@@ -1109,11 +1154,13 @@ export function PropertyInfoPage({ property, onPropertyChange }) {
     save(() => saveWizardBasic(propertyId, info), (found) => setErrors(basicApiErrors(found)), (next) => {
       setInfo(wizardBasicFromApi(next.basic, user));
       setBasicComplete(true);
-      goToSection('location');
       // A listed property: a new name or star rating waits for TriponX review.
       if (next.pendingChanges?.some((change) => change.section === 'BASIC_DETAILS')) {
+        goToSection('location');
         setNotice({ kind: 'success', text: 'Sent for review. Guests see the new name or star rating once TriponX approves it.' });
+        return undefined;
       }
+      return finishStep('basic', 'location');
     });
   };
 
@@ -1137,11 +1184,13 @@ export function PropertyInfoPage({ property, onPropertyChange }) {
       setReachErrors(Object.fromEntries(Object.entries(found).filter(([field]) => reachKeys.includes(field))));
     }, (next) => {
       setLocationComplete(true);
-      goToSection('amenities');
       // A listed property: a new address or map pin waits for TriponX review.
       if (next.pendingChanges?.some((change) => change.section === 'LOCATION')) {
+        goToSection('amenities');
         setNotice({ kind: 'success', text: 'Sent for review. Guests see the new address once TriponX approves it.' });
+        return undefined;
       }
+      return finishStep('location', 'amenities');
     });
   };
 
@@ -1157,7 +1206,7 @@ export function PropertyInfoPage({ property, onPropertyChange }) {
     }
     save(() => saveAmenities(propertyId, amenitiesInfo), null, () => {
       setAmenitiesComplete(true);
-      goToSection('rooms');
+      return finishStep('amenities', 'rooms');
     });
   };
 
@@ -1184,8 +1233,14 @@ export function PropertyInfoPage({ property, onPropertyChange }) {
       if (category) setActiveRoomCategoryId(category.id);
     }, () => {
       setEditingRoom(null);
+      // Fix round: once every flagged room is saved, the Rooms step counts as fixed.
+      if (fixRound && roomId && flaggedRoomIds.includes(roomId)) {
+        fixedRoomsRef.current.add(roomId);
+        if (flaggedRoomIds.every((id) => fixedRoomsRef.current.has(id))) return finishStep('rooms', 'photos');
+      }
       setNotice({ kind: 'success', text: `${roomsInfo.roomName.trim()} saved. Add another room type or continue.` });
       window.scrollTo({ top: 0, behavior: 'smooth' });
+      return undefined;
     });
   };
 
@@ -1356,6 +1411,17 @@ export function PropertyInfoPage({ property, onPropertyChange }) {
     }
     // Already on the server; nothing more to send.
     setNotice(null);
+    if (fixRound && flaggedSteps.includes('photos')) {
+      // Sending it back for review takes a moment: one click only.
+      if (savingRef.current) return;
+      savingRef.current = true;
+      setSaving(true);
+      finishStep('photos', 'policies').finally(() => {
+        savingRef.current = false;
+        if (mountedRef.current) setSaving(false);
+      });
+      return;
+    }
     goToSection('policies');
   };
 
@@ -1378,7 +1444,7 @@ export function PropertyInfoPage({ property, onPropertyChange }) {
       // Keep the answers on screen (they include what the Rules endpoints saved); refresh the rules view quietly.
       getRules(propertyId).then((data) => { if (mountedRef.current) setRulesView(data); }).catch(() => {});
       setPoliciesComplete(true);
-      goToSection('legal');
+      return finishStep('policies', 'legal');
     });
   };
 
@@ -1503,8 +1569,15 @@ export function PropertyInfoPage({ property, onPropertyChange }) {
         />
       </div>
       <div className="pi-content">
+        {/* With flags: the box shows only on a step that has something to fix, listing that step's fixes
+            (flags the page can't place go on Basic info). Rejected, or a message with no flags: on every step. */}
         {(property.status === 'CHANGES_REQUESTED' || property.status === 'REJECTED') && (
-          <ReviewBanner review={review} status={property.status} fallbackNote={property.reviewNote} onOpenStep={openFlaggedStep} />
+          !fixRound || !reviewFlagCount ? (
+            <ReviewBanner review={review} status={property.status} fallbackNote={property.reviewNote} onOpenStep={openFlaggedStep} />
+          ) : (stepFlags[activeSection]?.length > 0 || (activeSection === 'basic' && stepFlags.other.length > 0)) && (
+            <ReviewBanner review={review} status={property.status} fallbackNote={property.reviewNote}
+              onlySteps={activeSection === 'basic' ? ['basic', 'other'] : [activeSection]} />
+          )
         )}
         {activeSection === 'location' ? (
           <>
@@ -1813,7 +1886,21 @@ export function PropertyInfoPage({ property, onPropertyChange }) {
             </SectionCard>
             <div className="pi-actions pi-amenity-actions">
               <button type="button" className="btn btn-light" onClick={() => selectSection('amenities')}>Back to Amenities</button>
-              <button type="button" className="btn btn-primary" onClick={() => { setNotice(null); goToSection('photos'); }} disabled={saving || !roomsComplete}>Continue<ArrowRight size={16} aria-hidden="true" /></button>
+              <button type="button" className="btn btn-primary" onClick={() => {
+                if (fixRound && flaggedSteps.includes('rooms')) {
+                  if (savingRef.current) return;
+                  savingRef.current = true;
+                  setSaving(true);
+                  setNotice(null);
+                  finishStep('rooms', 'photos').finally(() => {
+                    savingRef.current = false;
+                    if (mountedRef.current) setSaving(false);
+                  });
+                  return;
+                }
+                setNotice(null);
+                goToSection('photos');
+              }} disabled={saving || !roomsComplete}>Continue<ArrowRight size={16} aria-hidden="true" /></button>
             </div>
           </>
         ) : activeSection === 'rooms' ? (
@@ -2364,7 +2451,7 @@ export function PropertyInfoPage({ property, onPropertyChange }) {
             review={review}
             SectionCard={SectionCard}
             allOtherComplete={basicComplete && locationComplete && amenitiesComplete && roomsComplete && photosComplete && policiesComplete}
-            onSaved={onPropertyChange}
+            onSaved={(next) => { onPropertyChange(next); fixedStepsRef.current.add('legal'); }}
             onSubmitted={() => navigate(propertiesTab(IN_PROGRESS_TAB), { replace: true })}
             onBack={() => selectSection('policies')}
             notify={setNotice}

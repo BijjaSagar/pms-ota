@@ -53,7 +53,22 @@ export function connectLiveFeed({ kinds = LIVE_KINDS, onEvent, onStatus } = {}) 
   const url = `${API_BASE}/admin/monitoring/live?kinds=${encodeURIComponent(
     (wanted.length ? wanted : LIVE_KINDS).join(','),
   )}`;
+  return connectSseFeed({
+    url,
+    eventNames: EVENT_NAMES,
+    ensureToken: ensureAdminAccessToken,
+    refreshToken: () => adminApi.refresh(),
+    onEvent,
+    onStatus,
+  });
+}
 
+/**
+ * The same stream reader for any SSE endpoint that takes a bearer token (e.g. the partner's GET /partner/live).
+ * ensureToken() → a valid access token; refreshToken() → { accessToken } after a forced refresh.
+ */
+export function connectSseFeed({ url, eventNames, ensureToken, refreshToken, onEvent, onStatus }) {
+  const EVENT_NAMES = eventNames;
   let closed = false;
   let controller = null;
   let wake = null; // resolves the current backoff sleep early
@@ -89,10 +104,10 @@ export function connectLiveFeed({ kinds = LIVE_KINDS, onEvent, onStatus } = {}) 
   async function getToken(forceRefresh) {
     try {
       if (forceRefresh) {
-        const data = await adminApi.refresh();
+        const data = await refreshToken();
         return data?.accessToken ?? null;
       }
-      return await ensureAdminAccessToken();
+      return await ensureToken();
     } catch (error) {
       if (error?.status === 401 || error?.status === 403) throw new FatalFeedError('signed-out');
       throw error; // network / 5xx: retry with backoff

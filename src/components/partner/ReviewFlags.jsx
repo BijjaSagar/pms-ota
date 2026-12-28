@@ -26,13 +26,14 @@ export function FlagNote({ flag, className = '' }) {
  * Top of the wizard. `review` from reviewOf(property); `fallbackNote` = property.reviewNote (older data without review).
  * Lists every flag (label + note) by step so nothing is hidden, even a field the page cannot point at.
  */
-export function ReviewBanner({ review, status, fallbackNote, onOpenStep }) {
+// `onlySteps`: show just these steps' fixes (the step on screen), without links to other steps.
+export function ReviewBanner({ review, status, fallbackNote, onOpenStep, onlySteps = null }) {
   const rejected = review ? review.decision === 'REJECT' : status === 'REJECTED';
   const message = review?.message || fallbackNote;
-  const flags = reviewFlags(review);
   if (!review && !message) return null;
   const groups = flagsByStep(review);
-  const steps = [...REVIEW_STEPS, 'other'].filter((step) => groups[step].length);
+  const steps = [...REVIEW_STEPS, 'other'].filter((step) => groups[step].length && (!onlySteps || onlySteps.includes(step)));
+  const flags = onlySteps ? steps.flatMap((step) => groups[step]) : reviewFlags(review);
   const reviewed = dateOf(review?.decidedAt);
   const Icon = rejected ? XCircle : AlertTriangle;
 
@@ -70,7 +71,11 @@ export function ReviewBanner({ review, status, fallbackNote, onOpenStep }) {
         </div>
       )}
       {!rejected && (
-        <p className="rf-banner-hint">Fix the highlighted details in each step, then press <strong>Submit property</strong> in Financial &amp; legal to send it for review again.</p>
+        <p className="rf-banner-hint">
+          {onlySteps
+            ? <>Fix the highlighted details below and press <strong>Save</strong>. When every flagged step is saved, the property goes back to TriponX for review on its own.</>
+            : <>Fix the highlighted details and press <strong>Save</strong> in that step. When every flagged step is saved, the property goes back to TriponX for review on its own.</>}
+        </p>
       )}
     </section>
   );
