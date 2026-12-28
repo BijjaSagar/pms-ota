@@ -90,7 +90,7 @@ export default function SuperAdminLoginPage() {
     location.state.from.pathname.startsWith('/super-admin') &&
     location.state.from.pathname !== '/super-admin/login'
       ? `${location.state.from.pathname}${location.state.from.search || ''}`
-      : '/super-admin/property-approvals';
+      : '/super-admin/dashboard';
 
   const backToPassword = useCallback((err = null) => {
     setStep('password');

@@ -13,7 +13,7 @@ const NAV_GROUPS = [
     id: 'workspace',
     label: 'WORKSPACE',
     items: [
-      { id: 'dashboard', label: 'Dashboard' },
+      { id: 'dashboard', label: 'Dashboard', path: '/super-admin/dashboard' },
       { id: 'partner-approvals', label: 'Partner Approvals', path: '/super-admin/property-approvals', badgeTone: 'warm' },
       { id: 'change-requests', label: 'Change Requests', path: '/super-admin/change-requests', badgeTone: 'dark' },
       { id: 'properties', label: 'Properties' },
