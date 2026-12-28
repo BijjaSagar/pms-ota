@@ -702,6 +702,21 @@ function ReviewDetail({ propertyId, canEdit, onBack, onToast, onChanged, onName,
   const editable = Boolean(canEdit && review && review.status === 'OPEN' && property?.status === 'UNDER_REVIEW');
   const activeSection = sections.find((s) => s.id === activeSectionId) ?? sections[0] ?? null;
 
+  // Resubmission: answers marked correct last round and not changed come back marked; show only the rest.
+  const recheck = editable ? data?.recheck ?? null : null;
+  const toCheck = useMemo(() => new Set(recheck?.toCheck ?? []), [recheck]);
+  const [onlyToCheck, setOnlyToCheck] = useState(true);
+  const filtering = Boolean(recheck && toCheck.size > 0 && onlyToCheck);
+  const shownFields = (activeSection?.fields ?? []).filter((field) => !filtering || toCheck.has(field.key));
+  // Open on the first section that has something to check.
+  const jumpedRef = useRef(false);
+  useEffect(() => {
+    if (jumpedRef.current || !recheck || !toCheck.size) return;
+    jumpedRef.current = true;
+    const first = sections.find((s) => (s.fields ?? []).some((f) => toCheck.has(f.key)));
+    if (first) setActiveSectionId(first.id);
+  }, [recheck, toCheck, sections]);
+
   const allKeys = useMemo(() => sections.flatMap((s) => (s.fields ?? []).map((f) => f.key)), [sections]);
   const fieldLabels = useMemo(() => {
     const out = {};
@@ -1031,6 +1046,19 @@ function ReviewDetail({ propertyId, canEdit, onBack, onToast, onChanged, onName,
             )}
           </div>
           {previousRound.messageToPartner && <p>{previousRound.messageToPartner}</p>}
+          {recheck && (
+            <div className="sa-recheck">
+              <span>
+                <strong>{recheck.kept}</strong> {recheck.kept === 1 ? 'answer' : 'answers'} kept from round {recheck.fromRound} (marked correct, not changed).{' '}
+                <strong>{toCheck.size}</strong> {toCheck.size === 1 ? 'field' : 'fields'} left to check: the flagged ones and anything the partner changed.
+              </span>
+              {toCheck.size > 0 && (
+                <button type="button" className="sa-outline-btn" aria-pressed={!onlyToCheck} onClick={() => setOnlyToCheck((v) => !v)}>
+                  {onlyToCheck ? 'Show all fields' : 'Show only fields to check'}
+                </button>
+              )}
+            </div>
+          )}
           {(previousRound.flags ?? []).length > 0 && (
             <ul className="sa-prev-flags">
               {previousRound.flags.map((f) => (
@@ -1121,9 +1149,14 @@ function ReviewDetail({ propertyId, canEdit, onBack, onToast, onChanged, onName,
 
                 {(activeSection.fields ?? []).length === 0 ? (
                   <p className="sa-muted-txt">Nothing entered in this section.</p>
+                ) : shownFields.length === 0 ? (
+                  <p className="sa-muted-txt">
+                    Nothing to check here: every answer was kept from round {recheck?.fromRound}.{' '}
+                    <button type="button" className="sa-link-btn" onClick={() => setOnlyToCheck(false)}>Show all fields</button>
+                  </p>
                 ) : (
                   <div className="sa-fields-grid">
-                    {activeSection.fields.map((field) => (
+                    {shownFields.map((field) => (
                       <FieldCard
                         key={field.key}
                         field={field}

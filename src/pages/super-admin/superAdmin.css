@@ -2904,6 +2904,22 @@
   transition: all 0.14s var(--ease);
 }
 
+/* Partner Approvals, resubmission: answers kept from the last round + "only fields to check" switch */
+.sa-recheck {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #E6F4EC;
+  color: #1F5742;
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
 /* "Changes requested" detail (RequestedChangeDetail.jsx) */
 .sa-cr-diffs {
   display: flex;
