@@ -37,6 +37,7 @@ const AdminMonitoringPage = lazy(() => import('./pages/admin/AdminMonitoringPage
 const SuperAdminLoginPage = lazy(() => import('./pages/super-admin/SuperAdminLoginPage.jsx'));
 const SuperAdminDashboardPage = lazy(() => import('./pages/super-admin/SuperAdminDashboardPage.jsx'));
 const SuperAdminPropertyApprovalsPage = lazy(() => import('./pages/super-admin/PropertyApprovalsPage.jsx'));
+const SuperAdminChangeRequestsPage = lazy(() => import('./pages/super-admin/ChangeRequestsPage.jsx'));
 const NotFoundPage = lazy(() => import('./pages/NotFoundPage.jsx'));
 
 const ADMIN_PATH = '/admin';
@@ -196,6 +197,7 @@ export default function App() {
           <Route path="login" element={<SuperAdminLoginPage />} />
           <Route path="dashboard" element={<SuperAdminDashboardPage />} />
           <Route path="property-approvals" element={<SuperAdminPropertyApprovalsPage />} />
+          <Route path="change-requests" element={<SuperAdminChangeRequestsPage />} />
         </Route>
         <Route path="search" element={<LegacySearch />} />
         <Route path="stay/:id" element={<LegacyStay />} />

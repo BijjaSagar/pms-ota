@@ -41,6 +41,14 @@ const QUEUE_FILTERS = [
   { id: 'sla_risk', label: 'SLA at risk' },
 ];
 
+const REJECT_REASONS = [
+  'Documents look fake',
+  'Duplicate listing',
+  "Property doesn't exist",
+  'Not allowed category',
+  'Other',
+];
+
 const CATEGORY_FILTERS = ['All types', 'Resort', 'Heritage', 'Villa', 'Boutique Hotel', 'Homestay'];
 
 function buildInitialSectionsFor(property) {
@@ -104,6 +112,18 @@ export default function PropertyApprovalsPage() {
   const [categoryFilter, setCategoryFilter] = useState('All types');
   const [selectedPropertyId, setSelectedPropertyId] = useState(null);
   const [changesModalOpen, setChangesModalOpen] = useState(false);
+  const [approveModalOpen, setApproveModalOpen] = useState(false);
+  const [approveTiming, setApproveTiming] = useState('now');
+  const [approveScheduleDate, setApproveScheduleDate] = useState('2026-12-30');
+  const [approveNewBadge, setApproveNewBadge] = useState(true);
+  const [approveInternalNote, setApproveInternalNote] = useState('Clean listing. Good photos.');
+  const [rejectModalOpen, setRejectModalOpen] = useState(false);
+  const [rejectReason, setRejectReason] = useState(REJECT_REASONS[0]);
+  const [rejectMessage, setRejectMessage] = useState(
+    "The PAN card and GST certificate don't match government records. We can't list this property.",
+  );
+  const [rejectAfterPolicy, setRejectAfterPolicy] = useState('block30');
+  const [rejectSuspendPartner, setRejectSuspendPartner] = useState(false);
   const [emailNote, setEmailNote] = useState('');
   const [notifyChannels, setNotifyChannels] = useState({ email: true, sms: true, partnerHub: true });
   const [absentCategories, setAbsentCategories] = useState(STATIC_ABSENT_CATEGORIES);
@@ -406,9 +426,18 @@ export default function PropertyApprovalsPage() {
   const handleDecisionSubmit = () => {
     if (!selectedProperty || !activeReview) return;
     if (activeReview.decision === 'approve') {
-      setToast(`Static preview: "${selectedProperty.name}" approved and marked live.`);
+      setApproveTiming('now');
+      setApproveNewBadge(true);
+      setApproveInternalNote('Clean listing. Good photos.');
+      setApproveModalOpen(true);
     } else if (activeReview.decision === 'reject') {
-      setToast(`Static preview: listing rejection sent to ${selectedProperty.partnerName}.`);
+      setRejectReason(REJECT_REASONS[0]);
+      setRejectMessage(
+        "The PAN card and GST certificate don't match government records. We can't list this property.",
+      );
+      setRejectAfterPolicy('block30');
+      setRejectSuspendPartner(false);
+      setRejectModalOpen(true);
     } else {
       const firstWord = selectedProperty.partnerName.split(' ')[0] || 'Partner';
       setEmailNote(
@@ -416,6 +445,32 @@ export default function PropertyApprovalsPage() {
       );
       setChangesModalOpen(true);
     }
+  };
+
+  const handleConfirmApprove = () => {
+    if (!selectedProperty) return;
+    setApproveModalOpen(false);
+    const whenText =
+      approveTiming === 'schedule' && approveScheduleDate
+        ? `scheduled to go live on ${approveScheduleDate}`
+        : 'approved and published live';
+    const badgeText = approveNewBadge ? ' with "New on TriponX" badge' : '';
+    setToast(`Static preview: "${selectedProperty.name}" ${whenText}${badgeText}.`);
+  };
+
+  const needsSecondAdmin = rejectReason === 'Documents look fake' || rejectSuspendPartner;
+
+  const handleConfirmReject = () => {
+    if (!selectedProperty) return;
+    setRejectModalOpen(false);
+    const policyText =
+      rejectAfterPolicy === 'block30' ? 'resubmit blocked for 30 days' : 'resubmit allowed';
+    const suspendText = rejectSuspendPartner ? ' · partner suspension requested' : '';
+    setToast(
+      needsSecondAdmin
+        ? `Static preview: rejection for "${selectedProperty.name}" (${rejectReason}) sent for 2nd Super Admin approval (${policyText}${suspendText}).`
+        : `Static preview: "${selectedProperty.name}" rejected (${rejectReason} · ${policyText}).`,
+    );
   };
 
   const handleConfirmSendChanges = () => {
@@ -506,6 +561,8 @@ export default function PropertyApprovalsPage() {
                         navigate('/super-admin/dashboard');
                       } else if (item.id === 'partner-approvals') {
                         setSelectedPropertyId(null);
+                      } else if (item.id === 'change-requests') {
+                        navigate('/super-admin/change-requests');
                       } else {
                         setToast(`${item.label} module will be implemented next (currently viewing Partner Approvals).`);
                       }
@@ -1474,6 +1531,253 @@ export default function PropertyApprovalsPage() {
           </div>
         );
       })()}
+
+      {/* Approve & Go Live Confirmation Modal */}
+      {approveModalOpen && selectedProperty && (
+        <div
+          className="sa-modal-backdrop"
+          role="presentation"
+          onMouseDown={() => setApproveModalOpen(false)}
+        >
+          <div
+            className="sa-modal sa-approve-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="sa-approve-title"
+            onMouseDown={(e) => e.stopPropagation()}
+          >
+            <div className="sa-approve-body">
+              <span className="sa-approve-icon" aria-hidden="true">
+                <Check size={22} strokeWidth={2.4} />
+              </span>
+
+              <div className="sa-approve-head">
+                <h2 id="sa-approve-title">Approve and go live?</h2>
+                <p>
+                  {selectedProperty.name} · {selectedProperty.partnerName}
+                </p>
+              </div>
+
+              <ul className="sa-approve-checklist">
+                <li>
+                  <Check size={14} strokeWidth={2.5} aria-hidden="true" />
+                  <span>
+                    All {sections.length} sections reviewed · {totalFlags} open{' '}
+                    {totalFlags === 1 ? 'flag' : 'flags'}
+                  </span>
+                </li>
+                <li>
+                  <Check size={14} strokeWidth={2.5} aria-hidden="true" />
+                  <span>PAN, GST and bank account verified</span>
+                </li>
+                <li>
+                  <Check size={14} strokeWidth={2.5} aria-hidden="true" />
+                  <span>32 photos approved · cover photo set</span>
+                </li>
+                <li>
+                  <Check size={14} strokeWidth={2.5} aria-hidden="true" />
+                  <span>4 room types · 9 rateplans · inventory loaded for 365 days</span>
+                </li>
+              </ul>
+
+              <div className="sa-approve-options-block">
+                <span className="sa-approve-label">Go-live options</span>
+                <div className="sa-approve-pills">
+                  <button
+                    type="button"
+                    className={`sa-approve-pill ${approveTiming === 'now' ? 'is-dark' : ''}`}
+                    aria-pressed={approveTiming === 'now'}
+                    onClick={() => setApproveTiming('now')}
+                  >
+                    Live now
+                  </button>
+                  <button
+                    type="button"
+                    className={`sa-approve-pill ${approveTiming === 'schedule' ? 'is-dark' : ''}`}
+                    aria-pressed={approveTiming === 'schedule'}
+                    onClick={() => setApproveTiming('schedule')}
+                  >
+                    Schedule date
+                  </button>
+                  <button
+                    type="button"
+                    className={`sa-approve-pill ${approveNewBadge ? 'is-checked' : ''}`}
+                    aria-pressed={approveNewBadge}
+                    onClick={() => setApproveNewBadge((v) => !v)}
+                  >
+                    {approveNewBadge && <Check size={12} strokeWidth={2.6} aria-hidden="true" />}
+                    Add &ldquo;New on TriponX&rdquo; badge
+                  </button>
+                </div>
+
+                {approveTiming === 'schedule' && (
+                  <div className="sa-approve-schedule-row">
+                    <label htmlFor="sa-approve-date">Go-live date</label>
+                    <input
+                      id="sa-approve-date"
+                      type="date"
+                      className="sa-modal-note-input"
+                      value={approveScheduleDate}
+                      onChange={(e) => setApproveScheduleDate(e.target.value)}
+                    />
+                  </div>
+                )}
+              </div>
+
+              <div className="sa-approve-note-block">
+                <label htmlFor="sa-approve-note" className="sa-approve-label">
+                  Internal note (partner does not see)
+                </label>
+                <textarea
+                  id="sa-approve-note"
+                  className="sa-approve-textarea"
+                  value={approveInternalNote}
+                  onChange={(e) => setApproveInternalNote(e.target.value)}
+                  placeholder="Add an internal review note…"
+                />
+              </div>
+
+              <div className="sa-approve-foot">
+                <button
+                  type="button"
+                  className="sa-approve-cancel"
+                  onClick={() => setApproveModalOpen(false)}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  className="sa-approve-publish"
+                  onClick={handleConfirmApprove}
+                >
+                  Approve &amp; publish
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Reject Listing Confirmation Modal */}
+      {rejectModalOpen && selectedProperty && (
+        <div
+          className="sa-modal-backdrop"
+          role="presentation"
+          onMouseDown={() => setRejectModalOpen(false)}
+        >
+          <div
+            className="sa-modal sa-approve-modal sa-reject-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="sa-reject-title"
+            onMouseDown={(e) => e.stopPropagation()}
+          >
+            <div className="sa-approve-body">
+              <span className="sa-reject-icon" aria-hidden="true">
+                <X size={20} strokeWidth={2.4} />
+              </span>
+
+              <div className="sa-approve-head">
+                <h2 id="sa-reject-title">Reject this listing?</h2>
+                <p>
+                  {selectedProperty.name} · {selectedProperty.partnerName}
+                </p>
+              </div>
+
+              <div className="sa-approve-options-block">
+                <span className="sa-approve-label">Reason (required)</span>
+                <div className="sa-approve-pills">
+                  {REJECT_REASONS.map((reason) => (
+                    <button
+                      key={reason}
+                      type="button"
+                      className={`sa-approve-pill ${rejectReason === reason ? 'is-dark' : ''}`}
+                      aria-pressed={rejectReason === reason}
+                      onClick={() => setRejectReason(reason)}
+                    >
+                      {reason}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="sa-approve-note-block">
+                <label htmlFor="sa-reject-msg" className="sa-approve-label">
+                  Message to partner
+                </label>
+                <textarea
+                  id="sa-reject-msg"
+                  className="sa-approve-textarea"
+                  value={rejectMessage}
+                  onChange={(e) => setRejectMessage(e.target.value)}
+                  placeholder="Explain why this listing is being rejected…"
+                />
+              </div>
+
+              <div className="sa-approve-options-block">
+                <span className="sa-approve-label">After rejection</span>
+                <div className="sa-approve-pills">
+                  <button
+                    type="button"
+                    className={`sa-approve-pill ${rejectAfterPolicy === 'block30' ? 'is-dark' : ''}`}
+                    aria-pressed={rejectAfterPolicy === 'block30'}
+                    onClick={() => setRejectAfterPolicy('block30')}
+                  >
+                    Block resubmit for 30 days
+                  </button>
+                  <button
+                    type="button"
+                    className={`sa-approve-pill ${rejectAfterPolicy === 'allow' ? 'is-dark' : ''}`}
+                    aria-pressed={rejectAfterPolicy === 'allow'}
+                    onClick={() => setRejectAfterPolicy('allow')}
+                  >
+                    Allow resubmit
+                  </button>
+                  <button
+                    type="button"
+                    className={`sa-approve-pill is-danger-pill ${rejectSuspendPartner ? 'is-danger-on' : ''}`}
+                    aria-pressed={rejectSuspendPartner}
+                    onClick={() => setRejectSuspendPartner((v) => !v)}
+                  >
+                    Also suspend partner account
+                  </button>
+                </div>
+              </div>
+
+              {needsSecondAdmin && (
+                <div className="sa-reject-warn-banner" role="note">
+                  <span className="sa-reject-warn-mark" aria-hidden="true">!</span>
+                  <div>
+                    <strong>Second admin needed</strong>
+                    <span>
+                      {rejectReason === 'Documents look fake'
+                        ? 'Rejecting with "fake documents" needs approval from another Super Admin.'
+                        : 'Suspending a partner account needs approval from another Super Admin.'}
+                    </span>
+                  </div>
+                </div>
+              )}
+
+              <div className="sa-approve-foot">
+                <button
+                  type="button"
+                  className="sa-approve-cancel"
+                  onClick={() => setRejectModalOpen(false)}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  className="sa-reject-submit"
+                  onClick={handleConfirmReject}
+                >
+                  {needsSecondAdmin ? 'Send for 2nd approval' : 'Reject listing'}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Request Changes Modal (Flagged Fields + Absent Categories List) */}
       {changesModalOpen && selectedProperty && (
