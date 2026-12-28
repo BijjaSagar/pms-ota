@@ -97,6 +97,24 @@ export function getChangeRequest(requestId, opts) {
   return superAdminApi.get(`${CHANGES}/${id(requestId)}`, opts);
 }
 
+/** A property sent back for changes ("Changes requested" tab): flagged fields, value when flagged -> now. */
+export function getRequestedChange(propertyId, opts, round = null) {
+  const suffix = round ? `?round=${encodeURIComponent(round)}` : ''; // a decided round (history view)
+  return superAdminApi.get(`${CHANGES}/properties/${id(propertyId)}${suffix}`, opts);
+}
+
+/**
+ * Decide a "Changes requested" property. approve: the property goes live (`accepted` = flagged keys accepted
+ * although unchanged). reject: back to the partner with `note` (10-2000) and the keys still `flagged`.
+ */
+export function decideRequestedChange(propertyId, { action, round, note, flagged, accepted }, opts) {
+  const body = { action, round };
+  if (note && note.trim()) body.note = note.trim();
+  if (Array.isArray(flagged)) body.flagged = flagged;
+  if (Array.isArray(accepted)) body.accepted = accepted;
+  return superAdminApi.post(`${CHANGES}/properties/${id(propertyId)}/decision`, body, opts);
+}
+
 /** Route 10: action 'approve' | 'reject'; note required (10–1000) for reject. */
 export function decideChangeRequest(requestId, { action, note }, opts) {
   const body = { action };

@@ -6,6 +6,7 @@ import { AlertCircle, ArrowLeft, ArrowRight, Check, Clock, Info, MapPin, X } fro
 import { useSuperAdminAuth } from '../../lib/context/SuperAdminAuthContext.jsx';
 import { decideChangeRequest, getChangeRequest, listChangeRequests } from '../../lib/api/superAdminApprovals.js';
 import SuperAdminShell, { useSaToast } from './SuperAdminShell.jsx';
+import RequestedChangeDetail, { stageText } from './RequestedChangeDetail.jsx';
 import {
   SaErrorBlock,
   SaHistory,
@@ -25,7 +26,9 @@ import {
 const PAGE_SIZE = 20;
 
 const STATUS_TABS = [
-  { id: 'PENDING', label: 'Pending', count: 'pending' },
+  // Properties a Super Admin sent back ("Request changes"); see RequestedChangeDetail.jsx.
+  { id: 'REQUESTED', label: 'Changes requested', count: 'requested' },
+  { id: 'PENDING', label: 'Live edits', count: 'pending' },
   { id: 'APPROVED', label: 'Approved', count: 'approved' },
   { id: 'REJECTED', label: 'Rejected', count: 'rejected' },
   { id: 'WITHDRAWN', label: 'Withdrawn', count: 'withdrawn' },
@@ -78,7 +81,9 @@ function RequestList({ list, filters, setFilters, onOpen, onRetry, onReset }) {
         <div>
           <h1 className="sa-hero-title">Change Requests</h1>
           <p className="sa-queue-sub">
-            Edits partners made to live properties. Approve to publish them, or reject with a note.
+            {filters.status === 'REQUESTED'
+              ? 'Properties sent back to the partner. Compare what was flagged with what the partner changed, then approve or send it back.'
+              : 'Edits partners made to live properties. Approve to publish them, or reject with a note.'}
           </p>
         </div>
       </section>
@@ -99,7 +104,7 @@ function RequestList({ list, filters, setFilters, onOpen, onRetry, onReset }) {
             </button>
           ))}
         </div>
-        <div className="sa-filter-selects">
+        <div className="sa-filter-selects" style={filters.status === 'REQUESTED' ? { display: 'none' } : undefined}>
           <select
             className="sa-filter-select"
             aria-label="Filter by section"
@@ -127,16 +132,18 @@ function RequestList({ list, filters, setFilters, onOpen, onRetry, onReset }) {
                 <p>
                   {filters.q || filters.section
                     ? 'Try clearing your search or switching filters.'
-                    : 'When a partner edits a live property, the request shows up here.'}
+                    : filters.status === 'REQUESTED'
+                      ? 'When you request changes on a property in Partner Approvals, it shows up here.'
+                      : 'When a partner edits a live property, the request shows up here.'}
                 </p>
-                {(filters.q || filters.section || filters.status !== 'PENDING') && (
+                {(filters.q || filters.section || filters.status !== 'REQUESTED') && (
                   <button type="button" className="sa-outline-btn" onClick={onReset}>Reset filters</button>
                 )}
               </div>
             ) : (
               <div className={`sa-queue-rows ${loading ? 'sa-is-refreshing' : ''}`}>
                 {items.map((item) => (
-                  <RequestRow key={item.id} item={item} onOpen={onOpen} />
+                  <RequestRow key={`${item.kind}-${item.id}-${item.round ?? ''}`} item={item} onOpen={onOpen} />
                 ))}
               </div>
             )}
@@ -154,8 +161,11 @@ function RequestList({ list, filters, setFilters, onOpen, onRetry, onReset }) {
 }
 
 function RequestRow({ item, onOpen }) {
-  const open = () => onOpen(item.id);
+  const requested = item.kind === 'REQUESTED';
+  const decided = requested && (item.status === 'APPROVED' || item.status === 'REJECTED');
+  const open = () => onOpen(item.id, item.kind, decided ? item.round : null);
   const fields = Array.isArray(item.changedFields) ? item.changedFields : [];
+  const stage = requested && !decided ? stageText(item) : null;
   return (
     <article
       className="sa-card sa-queue-row"
@@ -173,8 +183,23 @@ function RequestRow({ item, onOpen }) {
         <Thumb url={item.property?.coverUrl} />
         <div className="sa-hero-info">
           <div className="sa-hero-pills">
-            <span className={`sa-pill ${statusPill(item.status)}`}>{STATUS_LABELS[item.status] ?? item.status}</span>
-            <span className="sa-pill sa-pill-blue">{item.sectionLabel ?? item.section}</span>
+            {decided ? (
+              <>
+                <span className={`sa-pill ${statusPill(item.status)}`}>{item.status === 'APPROVED' ? 'Fixes approved' : 'Sent back'}</span>
+                <span className="sa-pill sa-pill-blue">Changes requested · round {item.round}</span>
+                <span className="sa-pill sa-pill-blue">{item.fixedCount} of {item.flagCount} fixed</span>
+              </>
+            ) : requested ? (
+              <>
+                <span className="sa-pill sa-pill-red">Changes requested</span>
+                <span className={`sa-pill ${stage.tone}`}>{stage.label}</span>
+              </>
+            ) : (
+              <>
+                <span className={`sa-pill ${statusPill(item.status)}`}>{STATUS_LABELS[item.status] ?? item.status}</span>
+                <span className="sa-pill sa-pill-blue">{item.sectionLabel ?? item.section}</span>
+              </>
+            )}
             {item.property?.reference && <span className="sa-prop-id">{item.property.reference}</span>}
           </div>
           <h2 className="sa-queue-title">{item.property?.name ?? 'Property'}</h2>
@@ -188,7 +213,9 @@ function RequestRow({ item, onOpen }) {
             {item.partner?.name && <span>Partner <strong>{item.partner.name}</strong></span>}
             <span className="sa-inline-meta">
               <Clock size={12} aria-hidden="true" />
-              {item.status === 'PENDING' ? (
+              {decided ? (
+                <>Decided {formatDateTime(item.decidedAt)}</>
+              ) : item.status === 'PENDING' || requested ? (
                 <>Waiting <strong>{formatWaiting(item.waitingMinutes)}</strong></>
               ) : (
                 <>Sent {formatDateTime(item.createdAt)}</>
@@ -212,7 +239,7 @@ function RequestRow({ item, onOpen }) {
             open();
           }}
         >
-          {item.status === 'PENDING' ? 'Review' : 'View'}
+          {item.status === 'PENDING' || (requested && !decided) ? 'Review' : 'View'}
           <ArrowRight size={14} aria-hidden="true" />
         </button>
       </div>
@@ -465,12 +492,13 @@ function RequestDetail({ requestId, canEdit, onBack, onToast, onChanged, onName,
 
 // ---------------------------------------------------------------------------------------
 
-const DEFAULT_FILTERS = { status: 'PENDING', section: '', page: 1 };
+const DEFAULT_FILTERS = { status: 'REQUESTED', section: '', page: 1 };
 
 export default function ChangeRequestsPage() {
   const { admin, isAuthenticated } = useSuperAdminAuth();
   const [searchParams, setSearchParams] = useSearchParams();
-  const selectedId = searchParams.get('id');
+  const requestedId = searchParams.get('property'); // a "Changes requested" property
+  const selectedId = searchParams.get('id') || requestedId;
   const [toast, setToast] = useSaToast();
   const [search, setSearch] = useState('');
   const q = useDebounced(search.trim(), 350);
@@ -495,7 +523,13 @@ export default function ChangeRequestsPage() {
     const controller = new AbortController();
     setList((s) => ({ ...s, loading: true, error: null }));
     listChangeRequests(
-      { status: filters.status, section: filters.section, q, page: filters.page, pageSize: PAGE_SIZE },
+      {
+        status: filters.status,
+        section: filters.status === 'REQUESTED' ? '' : filters.section,
+        q,
+        page: filters.page,
+        pageSize: PAGE_SIZE,
+      },
       { signal: controller.signal },
     )
       .then((data) => {
@@ -536,10 +570,22 @@ export default function ChangeRequestsPage() {
       helpText="Open a change request to compare the live value with the partner's proposed value, then approve or reject it."
       toast={toast}
       onToast={setToast}
-      changesPending={!selectedId && list.data?.counts?.pending != null ? list.data.counts.pending : undefined}
+      changesPending={!selectedId && list.data?.counts?.waiting != null ? list.data.counts.waiting : undefined}
       countsVersion={countsVersion}
     >
-      {selectedId ? (
+      {requestedId ? (
+        <RequestedChangeDetail
+          key={`${requestedId}-${searchParams.get('round') ?? ''}`}
+          propertyId={requestedId}
+          round={Number(searchParams.get('round')) || null}
+          canEdit={canEdit}
+          onBack={back}
+          onToast={setToast}
+          onChanged={onChanged}
+          onName={setDetailName}
+          refreshKey={detailRefresh}
+        />
+      ) : selectedId ? (
         <RequestDetail
           key={selectedId}
           requestId={selectedId}
@@ -555,10 +601,10 @@ export default function ChangeRequestsPage() {
           list={list}
           filters={{ ...filters, q }}
           setFilters={setFilters}
-          onOpen={(id) => {
+          onOpen={(id, kind, round) => {
             setToast('');
             setDetailName('');
-            setSearchParams({ id });
+            setSearchParams(kind === 'REQUESTED' ? { property: id, ...(round ? { round: String(round) } : {}) } : { id });
             window.scrollTo({ top: 0, behavior: 'smooth' });
           }}
           onRetry={() => setListReload((n) => n + 1)}
