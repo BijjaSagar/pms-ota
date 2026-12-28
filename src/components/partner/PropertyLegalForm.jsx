@@ -5,6 +5,8 @@ import { ArrowRight, CheckCircle2, FileText, Landmark, Send, ShieldCheck, Trash2
 import { TextField } from '../Layout.jsx';
 import { ResponsiveSelectField } from './ResponsiveSelectField.jsx';
 import { Collapsible } from './WizardExtras.jsx';
+import { FlagNote } from './ReviewFlags.jsx';
+import { stepFlagger } from '../../lib/reviewFlags.js';
 import {
   DOCUMENT_ACCEPT, deleteDocument, documentFileProblem, formErrors, loadFile, submitProperty, uploadDocument,
 } from '../../lib/api/properties.js';
@@ -65,14 +67,15 @@ const VERIFICATION_TEXT = {
   VERIFIED: ['Verified', 'is-ok'], FAILED: ['Failed', 'is-bad'], PENDING: ['Checking', ''], NOT_STARTED: ['Not verified', ''],
 };
 
-function DocumentRow({ label, hint, required, document, disabled, onPick, onRemove, onOpen }) {
+function DocumentRow({ label, hint, required, document, disabled, flag, onPick, onRemove, onOpen }) {
   const inputRef = useRef(null);
   return (
-    <div className="pi-video-row pwx-doc-row">
+    <div className={`pi-video-row pwx-doc-row ${flag ? 'has-flag' : ''}`}>
       <span className="pi-video-icon"><FileText size={18} aria-hidden="true" /></span>
       <div className="pi-video-meta">
         <strong>{label} <span className={`pwx-doc-tag ${required ? 'is-required' : ''}`}>{required ? 'Required' : 'Optional'}</span></strong>
         <small>{document ? document.name : hint}</small>
+        <FlagNote flag={flag} />
       </div>
       <input ref={inputRef} type="file" accept={DOCUMENT_ACCEPT} className="sr-only" aria-label={`Choose ${label}`} tabIndex={-1}
         onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ''; if (file) onPick(file); }} />
@@ -89,9 +92,9 @@ function DocumentRow({ label, hint, required, document, disabled, onPick, onRemo
   );
 }
 
-function YesNoField({ name, legend, value, onChange, error }) {
+function YesNoField({ name, legend, value, onChange, error, flag }) {
   return (
-    <fieldset className={`pi-field ${error ? 'has-error' : ''}`}>
+    <fieldset className={`pi-field ${error ? 'has-error' : ''} ${flag ? 'has-flag' : ''}`}>
       <legend className="pi-label">{legend}</legend>
       <div className="pi-segments">
         {YES_NO.map(([option, label]) => (
@@ -102,12 +105,20 @@ function YesNoField({ name, legend, value, onChange, error }) {
         ))}
       </div>
       {error && <span className="field-error" role="alert">{error}</span>}
+      <FlagNote flag={flag} />
     </fieldset>
   );
 }
 
-export function PropertyLegalForm({ property, SectionCard, allOtherComplete, onSaved, onSubmitted, onBack, notify, noticeMarkup }) {
+// Compliance (optional block) form keys: a flag on one of them opens that block.
+const COMPLIANCE_KEYS = ['hasTan', 'tanNumber', 'msmeRegistered', 'msmeCategory', 'msmeNumber', 'companyRegistered', 'companyType',
+  'companyRegistrationNumber', 'companyRegistrationName', 'companyRegisteredOn'];
+
+export function PropertyLegalForm({ property, review = null, SectionCard, allOtherComplete, onSaved, onSubmitted, onBack, notify, noticeMarkup }) {
   const saved = property.legal;
+  // TriponX review flags of this step: `legal.<formKey>`, `legal.documents.<TYPE>`.
+  const flag = stepFlagger(review, 'legal');
+  const complianceFlagged = COMPLIANCE_KEYS.some((key) => flag(key));
   const formRef = useRef(null);
   const complianceRef = useRef(null);
   const busyRef = useRef(false);
@@ -152,7 +163,7 @@ export function PropertyLegalForm({ property, SectionCard, allOtherComplete, onS
   };
   // `clean` tidies what is typed (upper-case, digits only, max length) so the box can never hold an invalid shape.
   const field = (key, clean = (v) => v) => ({
-    value: form[key], onChange: (event) => setValue(key, clean(event.target.value)), error: errors[key], 'aria-invalid': Boolean(errors[key]),
+    value: form[key], onChange: (event) => setValue(key, clean(event.target.value)), error: errors[key], flag: flag(key), 'aria-invalid': Boolean(errors[key]),
   });
   const setComplianceValue = (key, value) => {
     complianceTouchedRef.current = true;
@@ -160,7 +171,7 @@ export function PropertyLegalForm({ property, SectionCard, allOtherComplete, onS
     setComplianceErrors(({ [key]: _removed, ...rest }) => rest);
   };
   const complianceField = (key, clean = (v) => v) => ({
-    value: compliance[key], onChange: (event) => setComplianceValue(key, clean(event.target.value)), error: complianceErrors[key],
+    value: compliance[key], onChange: (event) => setComplianceValue(key, clean(event.target.value)), error: complianceErrors[key], flag: flag(key),
   });
 
   // One request at a time: a second click while one runs is ignored.
@@ -293,7 +304,7 @@ export function PropertyLegalForm({ property, SectionCard, allOtherComplete, onS
             <TextField label="PAN" {...field('pan', (v) => upperAlnum(v, 10))} maxLength={10} autoComplete="off" placeholder={saved ? `Saved · ends with ${saved.panLast4}` : 'e.g. AAPFU0939F'} />
             <TextField label="Hotel PAN (optional)" {...field('hotelPan', (v) => upperAlnum(v, 10))} maxLength={10} autoComplete="off"
               placeholder={finance?.tax?.hotelPanLast4 ? `Saved · ends with ${finance.tax.hotelPanLast4}` : 'If the hotel has its own PAN'} />
-            <YesNoField name="pi-has-gst" legend="Are you registered for GST?" value={form.hasGst} onChange={(value) => setValue('hasGst', value)} error={errors.hasGst} />
+            <YesNoField name="pi-has-gst" legend="Are you registered for GST?" value={form.hasGst} onChange={(value) => setValue('hasGst', value)} error={errors.hasGst} flag={flag('hasGst')} />
             {form.hasGst === 'yes' && (
               <>
                 <TextField label="GSTIN" {...field('gstin', (v) => upperAlnum(v, 15))} maxLength={15} autoComplete="off" placeholder={saved?.hasGst ? `Saved · ends with ${saved.gstinLast4}` : '15 characters'} />
@@ -302,7 +313,7 @@ export function PropertyLegalForm({ property, SectionCard, allOtherComplete, onS
             )}
             <TextField label="Account holder name" {...field('accountHolder')} maxLength={150} autoComplete="off" />
             <TextField label="Bank name" {...field('bankName')} maxLength={100} autoComplete="off" />
-            <fieldset className={`pi-field ${errors.accountType ? 'has-error' : ''}`}>
+            <fieldset className={`pi-field ${errors.accountType ? 'has-error' : ''} ${flag('accountType') ? 'has-flag' : ''}`}>
               <legend className="pi-label">Account type</legend>
               <div className="pi-segments">
                 {BANK_ACCOUNT_TYPES.map(([value, label]) => (
@@ -313,24 +324,26 @@ export function PropertyLegalForm({ property, SectionCard, allOtherComplete, onS
                 ))}
               </div>
               {errors.accountType && <span className="field-error" role="alert">{errors.accountType}</span>}
+              <FlagNote flag={flag('accountType')} />
             </fieldset>
             <TextField label="Branch (optional)" {...field('branch')} maxLength={100} autoComplete="off" placeholder="e.g. Koregaon Park" />
             <TextField label="Account number" {...field('accountNumber', (v) => digitsOnly(v, 18))} inputMode="numeric" maxLength={18} autoComplete="off" placeholder={saved ? `Saved · ends with ${saved.accountLast4}` : '9 to 18 digits'} />
             <TextField label="Confirm account number" {...field('confirmAccount', (v) => digitsOnly(v, 18))} inputMode="numeric" maxLength={18} autoComplete="off" onPaste={(event) => event.preventDefault()} placeholder={saved ? 'Only when you change it' : ''} />
             <TextField label="IFSC code" {...field('ifsc', (v) => upperAlnum(v, 11))} maxLength={11} autoComplete="off" placeholder="e.g. HDFC0001234" />
           </div>
-          <label className={`pi-consent ${errors.declaration ? 'has-error' : ''}`}>
+          <label className={`pi-consent ${errors.declaration ? 'has-error' : ''} ${flag('declaration') ? 'has-flag' : ''}`}>
             <input type="checkbox" checked={form.declaration} onChange={(event) => setValue('declaration', event.target.checked)} />
             <span>I confirm these details are correct and that I am authorised to list this property.</span>
           </label>
           {errors.declaration && <p className="field-error" role="alert">{errors.declaration}</p>}
+          <FlagNote flag={flag('declaration')} className="rf-note-block" />
           <div className="pi-legal-save">
             <button type="submit" className="btn btn-primary" disabled={Boolean(busy)}>
               {busy === 'save' ? 'Saving…' : 'Save details'}<CheckCircle2 size={16} aria-hidden="true" />
             </button>
           </div>
           {saved && (
-            <div className="pwx-verify">
+            <div className={`pwx-verify ${flag('bankVerification') ? 'has-flag' : ''}`}>
               <span className={`pwx-status ${statusClass}`}><ShieldCheck size={14} aria-hidden="true" />Bank account: {statusText}</span>
               <button type="button" className="btn btn-light" onClick={verifyBank}
                 disabled={Boolean(busy) || dirty || verification?.status === 'VERIFIED' || verification?.status === 'PENDING'}>
@@ -338,6 +351,7 @@ export function PropertyLegalForm({ property, SectionCard, allOtherComplete, onS
               </button>
               {verification?.status === 'FAILED' && verification.failureReason && <small className="field-error">{verification.failureReason}</small>}
               {dirty && <small className="muted-xs">Save the details first.</small>}
+              <FlagNote flag={flag('bankVerification')} />
             </div>
           )}
         </SectionCard>
@@ -346,21 +360,21 @@ export function PropertyLegalForm({ property, SectionCard, allOtherComplete, onS
       <SectionCard icon={Landmark} title="More tax details (optional)" subtitle="TAN, MSME (Udyam) and company registration, for invoices and TDS.">
         <Collapsible title="TAN, MSME and company registration" subtitle="Fill this only if it applies to you."
           badge={finance?.compliance && [finance.compliance.hasTan, finance.compliance.msmeRegistered, finance.compliance.companyRegistered].some((v) => v !== null && v !== undefined) ? 'Saved' : null}
-          forceOpen={Object.keys(complianceErrors).length > 0}>
+          forceOpen={Object.keys(complianceErrors).length > 0 || complianceFlagged}>
           <div ref={complianceRef} className="pi-grid">
-            <YesNoField name="pi-has-tan" legend="Do you have a TAN?" value={compliance.hasTan} onChange={(value) => setComplianceValue('hasTan', value)} error={complianceErrors.hasTan} />
+            <YesNoField name="pi-has-tan" legend="Do you have a TAN?" value={compliance.hasTan} onChange={(value) => setComplianceValue('hasTan', value)} error={complianceErrors.hasTan} flag={flag('hasTan')} />
             {compliance.hasTan === 'yes' && <TextField label="TAN" {...complianceField('tanNumber', (v) => upperAlnum(v, 10))} maxLength={10} placeholder="e.g. PNEL12345C" />}
-            <YesNoField name="pi-msme" legend="Registered as MSME (Udyam)?" value={compliance.msmeRegistered} onChange={(value) => setComplianceValue('msmeRegistered', value)} error={complianceErrors.msmeRegistered} />
+            <YesNoField name="pi-msme" legend="Registered as MSME (Udyam)?" value={compliance.msmeRegistered} onChange={(value) => setComplianceValue('msmeRegistered', value)} error={complianceErrors.msmeRegistered} flag={flag('msmeRegistered')} />
             {compliance.msmeRegistered === 'yes' && (
               <>
-                <ResponsiveSelectField label="MSME category" value={compliance.msmeCategory} onChange={(event) => setComplianceValue('msmeCategory', event.target.value)} options={MSME_CATEGORY_OPTIONS} error={complianceErrors.msmeCategory} />
+                <ResponsiveSelectField label="MSME category" value={compliance.msmeCategory} onChange={(event) => setComplianceValue('msmeCategory', event.target.value)} options={MSME_CATEGORY_OPTIONS} error={complianceErrors.msmeCategory} flag={flag('msmeCategory')} />
                 <TextField label="Udyam number" {...complianceField('msmeNumber', (v) => v.toUpperCase().slice(0, 19))} maxLength={19} placeholder="UDYAM-MH-26-0012345" />
               </>
             )}
-            <YesNoField name="pi-company" legend="Is the business a registered company?" value={compliance.companyRegistered} onChange={(value) => setComplianceValue('companyRegistered', value)} error={complianceErrors.companyRegistered} />
+            <YesNoField name="pi-company" legend="Is the business a registered company?" value={compliance.companyRegistered} onChange={(value) => setComplianceValue('companyRegistered', value)} error={complianceErrors.companyRegistered} flag={flag('companyRegistered')} />
             {compliance.companyRegistered === 'yes' && (
               <>
-                <ResponsiveSelectField label="Company type" value={compliance.companyType} onChange={(event) => setComplianceValue('companyType', event.target.value)} options={companyTypes} error={complianceErrors.companyType} />
+                <ResponsiveSelectField label="Company type" value={compliance.companyType} onChange={(event) => setComplianceValue('companyType', event.target.value)} options={companyTypes} error={complianceErrors.companyType} flag={flag('companyType')} />
                 <TextField label="Registration number (CIN / LLPIN)" {...complianceField('companyRegistrationNumber', (v) => v.toUpperCase().slice(0, 30))} maxLength={30} />
                 <TextField label="Registered name" {...complianceField('companyRegistrationName')} maxLength={150} />
                 <TextField label="Registered on" type="date" max={new Date().toISOString().slice(0, 10)} {...complianceField('companyRegisteredOn')} />
@@ -378,7 +392,7 @@ export function PropertyLegalForm({ property, SectionCard, allOtherComplete, onS
           {documents.map(([type, label, hint, required]) => {
             const document = documentOf(type);
             return (
-              <DocumentRow key={type} label={label} required={required} hint={busy === type ? 'Uploading…' : hint} document={document} disabled={Boolean(busy)}
+              <DocumentRow key={type} label={label} required={required} hint={busy === type ? 'Uploading…' : hint} document={document} disabled={Boolean(busy)} flag={flag(`documents.${type}`)}
                 onPick={pick(type)} onRemove={remove(type)} onOpen={document && openDocument(document)} />
             );
           })}

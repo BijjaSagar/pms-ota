@@ -4,6 +4,7 @@ import { useId, useState } from 'react';
 import { ChevronDown, Pencil, Plus, Trash2 } from 'lucide-react';
 import { TextField } from '../Layout.jsx';
 import { ResponsiveSelectField } from './ResponsiveSelectField.jsx';
+import { FlagNote } from './ReviewFlags.jsx';
 import {
   BED_TYPE_OPTIONS, EMPTY_NOTICE, EMPTY_RATE_PLAN, EMPTY_RESTAURANT, EXTRA_PLAN_KINDS, MASTER_LISTS, MAX_BED_ROWS,
   MAX_NEARBY_PLACES, NEARBY_PLACE_KINDS, NOTICE_SCOPES, PLAN_MEAL_CODES, masterLabel, validateNotice, validateRatePlan,
@@ -44,10 +45,10 @@ export function Collapsible({ title, subtitle, badge, defaultOpen = false, force
 }
 
 /** Checkbox chips (pi-policy-check look). options: [[value, label]]. */
-export function ChipChecks({ legend, options, value = [], onChange, error, className = '' }) {
+export function ChipChecks({ legend, options, value = [], onChange, error, flag, className = '' }) {
   const toggle = (option) => onChange(value.includes(option) ? value.filter((item) => item !== option) : [...value, option]);
   return (
-    <fieldset className={`pi-field pi-policy-check-field span-all ${error ? 'has-error' : ''} ${className}`}>
+    <fieldset className={`pi-field pi-policy-check-field span-all ${error ? 'has-error' : ''} ${flag ? 'has-flag' : ''} ${className}`}>
       <legend className="pi-label">{legend}</legend>
       <div className="pi-policy-check-grid">
         {options.map(([option, label]) => (
@@ -58,15 +59,16 @@ export function ChipChecks({ legend, options, value = [], onChange, error, class
         ))}
       </div>
       {error && <span className="field-error" role="alert">{error}</span>}
+      <FlagNote flag={flag} />
     </fieldset>
   );
 }
 
 /** Bed type + count rows. */
-export function BedRows({ label, hint, rows, onChange, error, allowEmpty = false }) {
+export function BedRows({ label, hint, rows, onChange, error, flag, allowEmpty = false }) {
   const setRow = (index, key, value) => onChange(rows.map((row, i) => (i === index ? { ...row, [key]: value } : row)));
   return (
-    <div className={`pwx-rows span-all ${error ? 'has-error' : ''}`}>
+    <div className={`pwx-rows span-all ${error ? 'has-error' : ''} ${flag ? 'has-flag' : ''}`}>
       <div className="pwx-rows-head">
         <span className="pi-label">{label}</span>
         {hint && <small className="muted-xs">{hint}</small>}
@@ -88,6 +90,7 @@ export function BedRows({ label, hint, rows, onChange, error, allowEmpty = false
         </button>
       )}
       {error && <span className="field-error" role="alert">{error}</span>}
+      <FlagNote flag={flag} />
     </div>
   );
 }

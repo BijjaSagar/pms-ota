@@ -4,6 +4,7 @@ import { SIZES, photoProps } from '../lib/utils/photoSrc.js';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { ArrowLeft, BadgePercent, Briefcase, Building2, Headphones, ChevronDown, CreditCard, Heart, Info, Globe, Hotel, House, Lock, LogIn, LogOut, Menu, UserRound, X } from 'lucide-react';
 import { Logo } from './Icons.jsx';
+import { FlagNote } from './partner/ReviewFlags.jsx';
 import { useWishlist } from '../lib/context/useWishlist.js';
 import { useAuth } from '../lib/context/useAuth.js';
 import { useLocale } from '../lib/utils/locale.js';
@@ -305,14 +306,16 @@ export function SelectField({ label, value, onChange, options, error }) {
   );
 }
 
-export function TextField({ label, error, full, hint, as = 'input', ...props }) {
+// `flag`: a TriponX review flag ({ note }) -> the field is highlighted with the note under it.
+export function TextField({ label, error, full, hint, flag, as = 'input', ...props }) {
   const Tag = as;
   return (
-    <label className={`form-field ${full ? 'span-all' : ''} ${error ? 'has-error' : ''}`}>
+    <label className={`form-field ${full ? 'span-all' : ''} ${error ? 'has-error' : ''} ${flag ? 'has-flag' : ''}`}>
       {label}
       <Tag {...props} />
       {hint && !error && <span className="muted-xs">{hint}</span>}
       {error && <span className="field-error" role="alert">{error}</span>}
+      <FlagNote flag={flag} />
     </label>
   );
 }

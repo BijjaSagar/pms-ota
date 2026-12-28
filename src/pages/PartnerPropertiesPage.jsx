@@ -1,5 +1,5 @@
 // Partner Hub home: "Your properties" (/list-property/properties), from the API.
-// Active (approved properties, from the API) | In progress (drafts, changes needed) with a "From request to live" guide.
+// Active (approved properties, from the API) | In progress (drafts, under review, changes needed) with a "From request to live" guide.
 // A submitted property is approved at once (until the super admin module exists), so it moves straight to Active.
 // ?tab=active | in-progress. Without it, Active is shown unless only in-progress properties exist.
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -9,6 +9,8 @@ import { BookingSummary } from '../components/partner/BookingSummary.jsx';
 import { PartnerShell } from '../components/partner/PartnerShell.jsx';
 import { PrivateImage } from '../components/partner/PrivateImage.jsx';
 import { PropertyIcon } from '../components/partner/PropertyIcons.jsx';
+import { ReviewCardNote } from '../components/partner/ReviewFlags.jsx';
+import { reviewOf } from '../lib/reviewFlags.js';
 import { AuthLoading } from '../components/auth/RequireAuth.jsx';
 import { IN_PROGRESS_TAB, PARTNER_PATHS, propertyPath } from '../components/partner/paths.js';
 import { cachedProperties, deleteProperty, listProperties } from '../lib/api/properties.js';
@@ -26,7 +28,7 @@ const ACTIVE = 'active';
 // Statuses of each view, in display order.
 const GROUPS = {
   [ACTIVE]: ['LIVE', 'SUSPENDED', 'DEACTIVATED'],
-  [IN_PROGRESS_TAB]: ['CHANGES_REQUESTED', 'DRAFT', 'REJECTED'],
+  [IN_PROGRESS_TAB]: ['CHANGES_REQUESTED', 'UNDER_REVIEW', 'DRAFT', 'REJECTED'],
 };
 const VIEWS = [
   { key: ACTIVE, label: 'Active' },
@@ -34,12 +36,12 @@ const VIEWS = [
 ];
 const EMPTY = {
   [ACTIVE]: { Icon: CheckCircle2, title: 'No active properties yet', text: 'Once you submit a property, it appears here with its bookings and earnings.' },
-  [IN_PROGRESS_TAB]: { Icon: ClipboardCheck, title: 'Nothing in progress', text: 'Drafts and properties that still need details appear here.' },
+  [IN_PROGRESS_TAB]: { Icon: ClipboardCheck, title: 'Nothing in progress', text: 'Drafts, properties waiting for TriponX review and properties that need changes appear here.' },
 };
 const STEPS = [
   { Icon: Plus, title: 'Add your property', text: 'Pick the type and fill in the details.' },
   { Icon: Send, title: 'Submit it', text: 'Complete every step and submit your property.' },
-  { Icon: Rocket, title: 'Go live', text: 'It is approved right away, and guests can find and book it on TriponX.' },
+  { Icon: Rocket, title: 'Go live', text: 'TriponX reviews it, usually within 48 hours. Once approved, guests can find and book it.' },
 ];
 
 const dateOf = (iso) => new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(iso));
@@ -65,8 +67,9 @@ function Empty({ Icon, title, text, children }) {
 
 function PropertyCard({ property: p, deleting, onDelete }) {
   const status = STATUS_INFO[p.status] ?? { label: p.status, tone: 'wait' };
+  const inReview = p.status === 'CHANGES_REQUESTED' || p.status === 'REJECTED';
   return (
-    <li className="pv-card">
+    <li className={`pv-card ${inReview ? 'has-review' : ''}`}>
       {p.coverUrl && <PrivateImage path={p.coverUrl} alt="" className="pv-card-cover" />}
       <div className="pv-card-top">
         <span className="pv-card-art"><PropertyIcon type={p.type} size={34} /></span>
@@ -84,7 +87,9 @@ function PropertyCard({ property: p, deleting, onDelete }) {
           ? `${p.completedSections.length} of ${PROPERTY_INFO_SECTIONS.length} steps complete`
           : `${p.totalRooms} room${p.totalRooms === 1 ? '' : 's'}`}
       </span>
-      {p.reviewNote && <p className="pv-card-note"><Info size={14} aria-hidden="true" />{p.reviewNote}</p>}
+      {inReview
+        ? <ReviewCardNote review={reviewOf(p)} status={p.status} fallbackNote={p.reviewNote} />
+        : p.reviewNote && <p className="pv-card-note"><Info size={14} aria-hidden="true" />{p.reviewNote}</p>}
       {p.editable && (
         <div className="pv-card-actions">
           <Link to={propertyPath(p.id)} className="btn btn-primary" data-track-action="OPEN_PROPERTY" data-track-module="PARTNER_HUB" data-track-record-type="PROPERTY" data-track-record-id={p.id}>Continue<ArrowRight size={15} aria-hidden="true" /></Link>
