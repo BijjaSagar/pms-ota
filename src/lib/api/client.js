@@ -136,6 +136,11 @@ function isOffline() {
   return typeof navigator !== 'undefined' && navigator.onLine === false;
 }
 
+/** Random id of this browser tab (memory only; a reload gets a new one). */
+export const TAB_ID = (typeof crypto !== 'undefined' && crypto.randomUUID)
+  ? crypto.randomUUID()
+  : `tab-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+
 // `cache: 'no-store'` skips the browser's HTTP cache (e.g. a re-check after the server said a price changed).
 // The anonymous guest id is an httpOnly cookie (tpx_gid) the API sets; `credentials: 'include'` sends it.
 // `guest: true` only forwards a pre-cookie id from older builds (memory, once) so the API can adopt it.
@@ -155,6 +160,8 @@ async function send(path, opts = {}) {
 
 async function sendOnce(path, { method = 'GET', body, token, form, signal, cache, headers: extraHeaders, guest = false, timeoutMs } = {}) {
   const headers = { ...(extraHeaders ?? {}), Accept: 'application/json' };
+  // Live page refresh: a change saved from this tab must not reload this tab (lib/live/LiveRefresh.jsx).
+  if (method !== 'GET') headers['X-Tab-Id'] = TAB_ID;
   if (token) headers.Authorization = `Bearer ${token}`;
   if (guest) {
     const legacyGuestId = legacyGuestIdForMigration();
@@ -173,6 +180,10 @@ async function sendOnce(path, { method = 'GET', body, token, form, signal, cache
       if (timer.timedOut()) throw new ApiError(0, { code: 'TIMEOUT' });
       if (signal?.aborted || error?.name === 'AbortError') throw error;
       throw new ApiError(0, { code: 'NETWORK', ...(isOffline() ? { offline: true } : {}) });
+    }
+    // A saved change (not a sign-in refresh): edits on screen are stored now (lib/live/useLiveRefresh.js).
+    if (response.ok && method !== 'GET' && !/\/(auth|monitoring)\//.test(path) && typeof window !== 'undefined') {
+      window.dispatchEvent(new Event('tpx:saved'));
     }
     if (response.status === 204) return null;
     const type = response.headers.get('content-type') ?? '';

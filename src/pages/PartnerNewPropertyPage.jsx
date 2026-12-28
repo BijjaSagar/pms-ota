@@ -11,7 +11,6 @@ import { PropertyInfoPage } from '../components/partner/PropertyInfoPage.jsx';
 import { PropertyTypePicker } from '../components/partner/PropertyTypePicker.jsx';
 import { PARTNER_PATHS } from '../components/partner/paths.js';
 import { createProperty, getProperty, loadMasters } from '../lib/api/properties.js';
-import { usePartnerLive } from '../lib/api/partnerLive.js';
 import { STATUS_INFO } from '../lib/data/propertyStatus.js';
 import '../styles/partner.css';
 import { toUserMessage } from '../lib/api/userMessage.js';
@@ -64,15 +63,6 @@ function ExistingProperty({ id }) {
   const onPropertyChange = (next) => setProperty((current) => (
     current && Date.parse(next.updatedAt) < Date.parse(current.updatedAt) ? current : next
   ));
-
-  // TriponX changed this property (e.g. asked for changes): load it again at once, no manual refresh.
-  usePartnerLive((event) => {
-    if (event.kind !== 'property' || event.propertyId !== id) return;
-    getProperty(encodeURIComponent(id))
-      .then((fresh) => setProperty(fresh))
-      .catch(() => { /* offline for a moment: the next event or a reload catches up */ });
-  });
-
   if (error) {
     const missing = error.status === 404 || error.status === 400;
     return (

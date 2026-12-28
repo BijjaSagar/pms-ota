@@ -5,6 +5,7 @@ import MobileNav from './components/MobileNav.jsx';
 import { MonitoringTrackerBridge } from './components/analytics/MonitoringTrackerBridge.jsx';
 import { PARTNER_PATH, partnerApi, travellerApi } from './lib/context/AuthProvider.jsx';
 import { readAdminToken } from './lib/api/adminTokenSlot.js';
+import { useLiveRefresh } from './lib/live/useLiveRefresh.js';
 import { RequireAuth } from './components/auth/RequireAuth.jsx';
 import { ErrorBoundary } from './components/ErrorBoundary.jsx';
 import { RouteLoading } from './components/AppStatus.jsx';
@@ -101,6 +102,10 @@ function AppLayout() {
   const isAdmin = isAdminPath(pathname);
   const isSuperAdmin = isSuperAdminPath(pathname);
   const siteChrome = !isHome && !isPartner && !isAdmin && !isSuperAdmin;
+  // Live refresh on every signed-in Partner Hub / Super Admin page (not their sign-in pages).
+  const liveArea = isPartner && pathname !== PARTNER_PATH ? 'partner'
+    : isSuperAdmin && !pathname.startsWith(`${SUPER_ADMIN_PATH}/login`) ? 'super-admin' : null;
+  const liveVersion = useLiveRefresh(liveArea);
   const resolveAccessToken = useCallback(() => {
     const path = typeof window !== 'undefined' ? window.location.pathname : pathname;
     if (isAdminPath(path) || isSuperAdminPath(path)) return readAdminToken();
@@ -112,7 +117,7 @@ function AppLayout() {
       <ScrollToTop />
       <MonitoringTrackerBridge tokenProvider={resolveAccessToken} />
       {siteChrome && <Header />}
-      <main key={pathname} className="page-main">
+      <main key={`${pathname}#${liveVersion}`} className="page-main">
         {/* One boundary per page: main is keyed by pathname, so a crash resets when the visitor moves on. */}
         <ErrorBoundary>
           <Suspense fallback={<RouteLoading />}>

@@ -14,7 +14,6 @@ import { reviewOf } from '../lib/reviewFlags.js';
 import { AuthLoading } from '../components/auth/RequireAuth.jsx';
 import { IN_PROGRESS_TAB, PARTNER_PATHS, propertyPath } from '../components/partner/paths.js';
 import { cachedProperties, deleteProperty, listProperties } from '../lib/api/properties.js';
-import { usePartnerLive } from '../lib/api/partnerLive.js';
 import { useAuth } from '../lib/context/useAuth.js';
 import { PROPERTY_INFO_SECTIONS } from '../lib/data/partner.js';
 import { STATUS_INFO } from '../lib/data/propertyStatus.js';
@@ -137,8 +136,6 @@ function Properties() {
     load();
     return () => { latest.current += 1; };
   }, [load]);
-  // TriponX changed a property (approved, asked for changes…): reload the list at once.
-  usePartnerLive((event) => { if (event.kind === 'property') load(); });
 
   const inGroup = (key) => (items ?? []).filter((p) => GROUPS[key].includes(p.status));
   const asked = params.get('tab');
