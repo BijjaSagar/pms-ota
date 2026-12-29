@@ -1,0 +1,573 @@
+import { useCallback, useEffect, useState } from 'react';
+import {
+  Building2,
+  Check,
+  ChevronDown,
+  ChevronUp,
+  Edit3,
+  Mail,
+  MapPin,
+  Phone,
+  Plus,
+  Shield,
+  Trash2,
+  UserCheck,
+  Users,
+  X,
+} from 'lucide-react';
+import {
+  assignPartnerRm,
+  createRm,
+  deleteRm,
+  listRms,
+  updateRm,
+} from '../../lib/api/superAdminManagement.js';
+import SuperAdminShell, { useSaToast } from './SuperAdminShell.jsx';
+import {
+  SaErrorBlock,
+  SaLoadingBlock,
+  errorText,
+  initials,
+  isAbort,
+  useDebounced,
+} from './superAdminCommon.jsx';
+
+const EMPTY_FORM = {
+  fullName: '',
+  email: '',
+  password: '',
+  phone: '',
+  region: '',
+  maxPartners: '10',
+  status: 'ACTIVE',
+  canApproveProperties: true,
+  canRejectProperties: true,
+  canManagePartners: true,
+};
+
+export default function RelationshipManagersPage() {
+  const [toast, setToast] = useSaToast();
+  const [search, setSearch] = useState('');
+  const q = useDebounced(search.trim(), 300);
+  const [statusFilter, setStatusFilter] = useState('');
+  const [state, setState] = useState({ data: null, loading: true, error: null });
+  const [reloadKey, setReloadKey] = useState(0);
+  const [expandedId, setExpandedId] = useState(null);
+
+  // Modal state
+  const [modal, setModal] = useState(null); // null | { mode: 'create' | 'edit', rm? }
+  const [form, setForm] = useState(EMPTY_FORM);
+  const [formError, setFormError] = useState('');
+  const [saving, setSaving] = useState(false);
+
+  // Delete confirmation
+  const [confirmDelete, setConfirmDelete] = useState(null);
+  const [busyId, setBusyId] = useState('');
+
+  useEffect(() => {
+    const controller = new AbortController();
+    setState((s) => ({ ...s, loading: true, error: null }));
+    listRms({ q, status: statusFilter }, { signal: controller.signal })
+      .then((data) => {
+        if (!controller.signal.aborted) setState({ data, loading: false, error: null });
+      })
+      .catch((error) => {
+        if (controller.signal.aborted || isAbort(error)) return;
+        setState((s) => ({ ...s, loading: false, error }));
+      });
+    return () => controller.abort();
+  }, [q, statusFilter, reloadKey]);
+
+  const reload = useCallback(() => setReloadKey((k) => k + 1), []);
+
+  const openCreate = () => {
+    const defaultCap = state.data?.summary?.defaultMaxPartnersPerRm ?? 10;
+    setForm({ ...EMPTY_FORM, maxPartners: String(defaultCap) });
+    setFormError('');
+    setModal({ mode: 'create' });
+  };
+
+  const openEdit = (rm) => {
+    setForm({
+      fullName: rm.fullName || '',
+      email: rm.email || '',
+      password: '',
+      phone: rm.phone || '',
+      region: rm.region || '',
+      maxPartners: String(rm.maxPartners ?? 10),
+      status: rm.status || 'ACTIVE',
+      canApproveProperties: Boolean(rm.canApproveProperties),
+      canRejectProperties: Boolean(rm.canRejectProperties),
+      canManagePartners: Boolean(rm.canManagePartners),
+    });
+    setFormError('');
+    setModal({ mode: 'edit', rm });
+  };
+
+  const handleSave = async (e) => {
+    e.preventDefault();
+    setFormError('');
+    const fullName = form.fullName.trim();
+    const email = form.email.trim().toLowerCase();
+    const maxPartners = Number(form.maxPartners);
+
+    if (fullName.length < 2) {
+      setFormError('Enter the Relationship Manager full name (at least 2 characters).');
+      return;
+    }
+    if (modal.mode === 'create' && !email.includes('@')) {
+      setFormError('Enter a valid email address.');
+      return;
+    }
+    if (modal.mode === 'create' && form.password.length < 8) {
+      setFormError('Password must be at least 8 characters.');
+      return;
+    }
+    if (modal.mode === 'edit' && form.password && form.password.length < 8) {
+      setFormError('New password must be at least 8 characters.');
+      return;
+    }
+    if (!Number.isInteger(maxPartners) || maxPartners < 1 || maxPartners > 500) {
+      setFormError('Max partners limit must be a whole number between 1 and 500.');
+      return;
+    }
+
+    setSaving(true);
+    try {
+      if (modal.mode === 'create') {
+        await createRm({
+          fullName,
+          email,
+          password: form.password,
+          phone: form.phone.trim() || undefined,
+          region: form.region.trim() || undefined,
+          maxPartners,
+          canApproveProperties: form.canApproveProperties,
+          canRejectProperties: form.canRejectProperties,
+          canManagePartners: form.canManagePartners,
+        });
+        setToast(`Relationship Manager ${fullName} created.`);
+      } else {
+        await updateRm(modal.rm.id, {
+          fullName,
+          phone: form.phone.trim(),
+          region: form.region.trim(),
+          maxPartners,
+          status: form.status,
+          canApproveProperties: form.canApproveProperties,
+          canRejectProperties: form.canRejectProperties,
+          canManagePartners: form.canManagePartners,
+          ...(form.password ? { password: form.password } : {}),
+        });
+        setToast(`${fullName} updated.`);
+      }
+      setModal(null);
+      reload();
+    } catch (error) {
+      setFormError(errorText(error, 'Could not save Relationship Manager.'));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleUnassignPartner = async (partner) => {
+    setBusyId(partner.id);
+    try {
+      await assignPartnerRm(partner.id, null);
+      setToast(`${partner.fullName} unassigned from RM.`);
+      reload();
+    } catch (error) {
+      setToast(errorText(error, 'Could not unassign partner.'), 'error');
+    } finally {
+      setBusyId('');
+    }
+  };
+
+  const handleDelete = async () => {
+    if (!confirmDelete) return;
+    setBusyId(confirmDelete.id);
+    try {
+      await deleteRm(confirmDelete.id);
+      setToast(`${confirmDelete.fullName} removed. Any assigned partners are now unassigned.`);
+      setConfirmDelete(null);
+      reload();
+    } catch (error) {
+      setToast(errorText(error, 'Could not remove RM.'), 'error');
+    } finally {
+      setBusyId('');
+    }
+  };
+
+  const items = state.data?.items ?? [];
+  const summary = state.data?.summary ?? {};
+
+  return (
+    <SuperAdminShell
+      active="rms"
+      crumbs={[{ label: 'Super Admin' }, { label: 'Relationship Managers' }]}
+      search={search}
+      onSearch={setSearch}
+      searchPlaceholder="Search RM by name, email, phone or region…"
+      onRefresh={reload}
+      helpText="Create and manage Relationship Managers, set how many property partners each RM can handle, and control their approval rights."
+      toast={toast}
+      onToast={setToast}
+    >
+      <section className="sa-queue-head">
+        <div>
+          <h1 className="sa-hero-title">Relationship Managers (RMs)</h1>
+          <p className="sa-queue-sub">
+            Manage RMs under Super Admin, configure partner capacity limits per RM, and control property approval rights.
+          </p>
+        </div>
+        <button type="button" className="sa-primary-cta sa-inline-cta" onClick={openCreate}>
+          <Plus size={15} aria-hidden="true" /> Add Relationship Manager
+        </button>
+      </section>
+
+      {/* Summary KPIs */}
+      <section className="sa-mgmt-kpis" aria-label="Relationship Manager summary">
+        <div className="sa-card sa-mgmt-kpi">
+          <span>TOTAL RMs</span>
+          <strong>{summary.totalRms ?? 0}</strong>
+          <small>{summary.activeRms ?? 0} active</small>
+        </div>
+        <div className="sa-card sa-mgmt-kpi">
+          <span>PARTNER CAPACITY</span>
+          <strong>
+            {summary.assignedPartners ?? 0} / {summary.totalCapacity ?? 0}
+          </strong>
+          <small>Default {summary.defaultMaxPartnersPerRm ?? 10} per RM</small>
+        </div>
+        <div className="sa-card sa-mgmt-kpi">
+          <span>UNASSIGNED PARTNERS</span>
+          <strong>{summary.unassignedPartners ?? 0}</strong>
+          <small>Ready to assign in Partners</small>
+        </div>
+      </section>
+
+      {/* Filters */}
+      <section className="sa-card sa-filter-bar" aria-label="Filter RMs">
+        <div className="sa-filter-pills" role="tablist">
+          {[
+            ['', 'All RMs'],
+            ['ACTIVE', 'Active'],
+            ['SUSPENDED', 'Suspended'],
+          ].map(([val, label]) => (
+            <button
+              key={val || 'all'}
+              type="button"
+              role="tab"
+              aria-selected={statusFilter === val}
+              className={`sa-filter-pill ${statusFilter === val ? 'is-active' : ''}`}
+              onClick={() => setStatusFilter(val)}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      </section>
+
+      {/* RM List */}
+      {state.error && !state.data ? (
+        <SaErrorBlock message={errorText(state.error, 'Could not load Relationship Managers.')} onRetry={reload} />
+      ) : state.loading && !state.data ? (
+        <SaLoadingBlock label="Loading Relationship Managers…" />
+      ) : items.length === 0 ? (
+        <div className="sa-card sa-queue-empty">
+          <h3>No Relationship Managers yet</h3>
+          <p>Add your first RM to assign property partners and delegate property approvals.</p>
+          <button type="button" className="sa-primary-cta sa-inline-cta" onClick={openCreate}>
+            <Plus size={15} aria-hidden="true" /> Add Relationship Manager
+          </button>
+        </div>
+      ) : (
+        <div className="sa-mgmt-list">
+          {items.map((rm) => {
+            const pct = rm.maxPartners > 0 ? Math.min(100, Math.round((rm.assignedPartnerCount / rm.maxPartners) * 100)) : 0;
+            const isFull = rm.assignedPartnerCount >= rm.maxPartners;
+            const expanded = expandedId === rm.id;
+            return (
+              <article key={rm.id} className="sa-card sa-mgmt-card">
+                <div className="sa-mgmt-card-top">
+                  <div className="sa-mgmt-identity">
+                    <span className="sa-reviewer-avatar">{initials(rm.fullName)}</span>
+                    <div>
+                      <div className="sa-mgmt-title-row">
+                        <h3>{rm.fullName}</h3>
+                        <span className={`sa-pill ${rm.status === 'ACTIVE' ? 'sa-pill-green' : 'sa-pill-red'}`}>
+                          {rm.status === 'ACTIVE' ? 'Active' : 'Suspended'}
+                        </span>
+                      </div>
+                      <div className="sa-hero-meta">
+                        <span className="sa-inline-meta"><Mail size={12} aria-hidden="true" /> {rm.email}</span>
+                        {rm.phone && <span className="sa-inline-meta"><Phone size={12} aria-hidden="true" /> {rm.phone}</span>}
+                        {rm.region && <span className="sa-inline-meta"><MapPin size={12} aria-hidden="true" /> {rm.region}</span>}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="sa-mgmt-actions">
+                    <button type="button" className="sa-outline-btn" onClick={() => openEdit(rm)}>
+                      <Edit3 size={13} aria-hidden="true" /> Edit &amp; Cap
+                    </button>
+                    <button
+                      type="button"
+                      className="sa-outline-btn sa-danger-btn"
+                      onClick={() => setConfirmDelete(rm)}
+                    >
+                      <Trash2 size={13} aria-hidden="true" /> Remove
+                    </button>
+                  </div>
+                </div>
+
+                <div className="sa-mgmt-metrics-row">
+                  <div className="sa-mgmt-capacity">
+                    <div className="sa-mgmt-cap-head">
+                      <span><Users size={13} aria-hidden="true" /> Partner Capacity</span>
+                      <strong className={isFull ? 'is-full' : ''}>
+                        {rm.assignedPartnerCount} / {rm.maxPartners} partners {isFull ? '(Full)' : ''}
+                      </strong>
+                    </div>
+                    <div className="sa-progress-track">
+                      <div
+                        className={`sa-progress-fill ${isFull ? 'is-warn' : ''}`}
+                        style={{ width: `${pct}%` }}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="sa-mgmt-stat-pills">
+                    <span className="sa-mgmt-stat-chip">
+                      <Building2 size={12} aria-hidden="true" />
+                      <strong>{rm.totalProperties}</strong> properties ({rm.liveProperties} live)
+                    </span>
+                    <span className="sa-mgmt-stat-chip">
+                      <UserCheck size={12} aria-hidden="true" />
+                      <strong>{rm.pendingReviews}</strong> pending reviews
+                    </span>
+                  </div>
+
+                  <div className="sa-mgmt-rights">
+                    <span className={`sa-right-tag ${rm.canApproveProperties ? 'is-on' : ''}`}>
+                      <Shield size={11} aria-hidden="true" /> Approve {rm.canApproveProperties ? 'On' : 'Off'}
+                    </span>
+                    <span className={`sa-right-tag ${rm.canRejectProperties ? 'is-on' : ''}`}>
+                      Reject {rm.canRejectProperties ? 'On' : 'Off'}
+                    </span>
+                    <span className={`sa-right-tag ${rm.canManagePartners ? 'is-on' : ''}`}>
+                      Manage Partners {rm.canManagePartners ? 'On' : 'Off'}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="sa-mgmt-card-foot">
+                  <button
+                    type="button"
+                    className="sa-link-btn"
+                    onClick={() => setExpandedId(expanded ? null : rm.id)}
+                  >
+                    {expanded ? <ChevronUp size={14} aria-hidden="true" /> : <ChevronDown size={14} aria-hidden="true" />}
+                    {rm.assignedPartnerCount > 0
+                      ? `${expanded ? 'Hide' : 'View'} ${rm.assignedPartnerCount} assigned partner${rm.assignedPartnerCount === 1 ? '' : 's'}`
+                      : 'No partners assigned yet'}
+                  </button>
+                </div>
+
+                {expanded && (
+                  <div className="sa-mgmt-sublist">
+                    {rm.assignedPartners.length === 0 ? (
+                      <p className="sa-muted-txt">Go to Partners to assign property partners to {rm.fullName}.</p>
+                    ) : (
+                      rm.assignedPartners.map((p) => (
+                        <div key={p.id} className="sa-mgmt-subrow">
+                          <div>
+                            <strong>{p.fullName}</strong>
+                            <small>{p.email} · {p.propertyCount} {p.propertyCount === 1 ? 'property' : 'properties'}</small>
+                          </div>
+                          <button
+                            type="button"
+                            className="sa-outline-btn"
+                            disabled={busyId === p.id}
+                            onClick={() => handleUnassignPartner(p)}
+                          >
+                            Unassign
+                          </button>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                )}
+              </article>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Create / Edit RM Modal */}
+      {modal && (
+        <div className="sa-modal-backdrop" role="presentation" onMouseDown={() => !saving && setModal(null)}>
+          <div className="sa-modal" role="dialog" aria-modal="true" onMouseDown={(e) => e.stopPropagation()}>
+            <div className="sa-modal-head">
+              <div>
+                <h2>{modal.mode === 'create' ? 'Add Relationship Manager' : `Edit ${modal.rm.fullName}`}</h2>
+                <p>Configure RM account, partner capacity cap, and approval permissions.</p>
+              </div>
+              <button type="button" className="sa-modal-close" aria-label="Close" disabled={saving} onClick={() => setModal(null)}>
+                <X size={16} aria-hidden="true" />
+              </button>
+            </div>
+            <form onSubmit={handleSave} noValidate>
+              <div className="sa-modal-body sa-mgmt-form">
+                {formError && <div className="sa-inline-error" role="alert">{formError}</div>}
+                <div className="sa-mgmt-form-grid">
+                  <label className="sa-mgmt-field">
+                    <span>Full Name <span className="req-mark" aria-hidden="true">*</span></span>
+                    <input
+                      type="text"
+                      value={form.fullName}
+                      onChange={(e) => setForm((f) => ({ ...f, fullName: e.target.value }))}
+                      placeholder="e.g. Neha Shah"
+                      maxLength={120}
+                    />
+                  </label>
+                  <label className="sa-mgmt-field">
+                    <span>Email Address <span className="req-mark" aria-hidden="true">*</span></span>
+                    <input
+                      type="email"
+                      value={form.email}
+                      disabled={modal.mode === 'edit'}
+                      onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))}
+                      placeholder="rm@triponx.local"
+                      maxLength={255}
+                    />
+                  </label>
+                  <label className="sa-mgmt-field">
+                    <span>
+                      {modal.mode === 'create' ? (
+                        <>Temporary Password <span className="req-mark" aria-hidden="true">*</span></>
+                      ) : (
+                        'Reset Password (optional)'
+                      )}
+                    </span>
+                    <input
+                      type="password"
+                      value={form.password}
+                      onChange={(e) => setForm((f) => ({ ...f, password: e.target.value }))}
+                      placeholder={modal.mode === 'create' ? 'Min 8 characters' : 'Leave blank to keep current'}
+                      maxLength={128}
+                    />
+                  </label>
+                  <label className="sa-mgmt-field">
+                    <span>Max Partners Limit <span className="req-mark" aria-hidden="true">*</span></span>
+                    <input
+                      type="number"
+                      min={1}
+                      max={500}
+                      value={form.maxPartners}
+                      onChange={(e) => setForm((f) => ({ ...f, maxPartners: e.target.value }))}
+                    />
+                  </label>
+                  <label className="sa-mgmt-field">
+                    <span>Phone</span>
+                    <input
+                      type="tel"
+                      value={form.phone}
+                      onChange={(e) => setForm((f) => ({ ...f, phone: e.target.value }))}
+                      placeholder="+91 9876543210"
+                      maxLength={20}
+                    />
+                  </label>
+                  <label className="sa-mgmt-field">
+                    <span>Region / Territory</span>
+                    <input
+                      type="text"
+                      value={form.region}
+                      onChange={(e) => setForm((f) => ({ ...f, region: e.target.value }))}
+                      placeholder="e.g. Maharashtra & Goa"
+                      maxLength={120}
+                    />
+                  </label>
+                  {modal.mode === 'edit' && (
+                    <label className="sa-mgmt-field">
+                      <span>Account Status</span>
+                      <select
+                        value={form.status}
+                        onChange={(e) => setForm((f) => ({ ...f, status: e.target.value }))}
+                      >
+                        <option value="ACTIVE">Active</option>
+                        <option value="SUSPENDED">Suspended</option>
+                      </select>
+                    </label>
+                  )}
+                </div>
+
+                <div className="sa-mgmt-checks">
+                  <span className="sa-msg-label">RM Permissions</span>
+                  <label className="sa-mgmt-check">
+                    <input
+                      type="checkbox"
+                      checked={form.canApproveProperties}
+                      onChange={(e) => setForm((f) => ({ ...f, canApproveProperties: e.target.checked }))}
+                    />
+                    <span>Can approve property submissions</span>
+                  </label>
+                  <label className="sa-mgmt-check">
+                    <input
+                      type="checkbox"
+                      checked={form.canRejectProperties}
+                      onChange={(e) => setForm((f) => ({ ...f, canRejectProperties: e.target.checked }))}
+                    />
+                    <span>Can reject / request changes on properties</span>
+                  </label>
+                  <label className="sa-mgmt-check">
+                    <input
+                      type="checkbox"
+                      checked={form.canManagePartners}
+                      onChange={(e) => setForm((f) => ({ ...f, canManagePartners: e.target.checked }))}
+                    />
+                    <span>Can manage assigned property partners &amp; their listings</span>
+                  </label>
+                </div>
+              </div>
+              <div className="sa-modal-foot">
+                <button type="button" className="sa-outline-btn" disabled={saving} onClick={() => setModal(null)}>
+                  Cancel
+                </button>
+                <button type="submit" className="sa-primary-cta sa-inline-cta" disabled={saving}>
+                  <Check size={14} aria-hidden="true" />
+                  {saving ? 'Saving…' : modal.mode === 'create' ? 'Create RM' : 'Save changes'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Delete RM Confirmation Modal */}
+      {confirmDelete && (
+        <div className="sa-modal-backdrop" role="presentation" onMouseDown={() => !busyId && setConfirmDelete(null)}>
+          <div className="sa-modal" role="dialog" aria-modal="true" onMouseDown={(e) => e.stopPropagation()}>
+            <div className="sa-modal-head">
+              <div>
+                <h2>Remove {confirmDelete.fullName}?</h2>
+                <p>This permanently deletes the RM account. Any assigned partners will become unassigned.</p>
+              </div>
+              <button type="button" className="sa-modal-close" aria-label="Close" onClick={() => setConfirmDelete(null)}>
+                <X size={16} aria-hidden="true" />
+              </button>
+            </div>
+            <div className="sa-modal-foot">
+              <button type="button" className="sa-outline-btn" disabled={Boolean(busyId)} onClick={() => setConfirmDelete(null)}>
+                Cancel
+              </button>
+              <button type="button" className="sa-warm-cta" disabled={Boolean(busyId)} onClick={handleDelete}>
+                {busyId ? 'Removing…' : 'Remove RM'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </SuperAdminShell>
+  );
+}

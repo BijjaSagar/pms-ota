@@ -96,6 +96,16 @@ const SAME_BUILDING_METERS = 120;
 // (Was length - 2, which put Save on "Meal plan, rate & inventory" and made it validate the unopened amenities tab.)
 const ROOM_LAST_INPUT_INDEX = ROOM_CATEGORIES.length - 1;
 
+const AMENITY_CATEGORIES_PER_PAGE = 3;
+
+function getAmenityPages() {
+  const pages = [];
+  for (let i = 0; i < AMENITY_CATEGORIES.length; i += AMENITY_CATEGORIES_PER_PAGE) {
+    pages.push(AMENITY_CATEGORIES.slice(i, i + AMENITY_CATEGORIES_PER_PAGE));
+  }
+  return pages;
+}
+
 function isAmenityCategoryComplete(category, info) {
   return category.items.every((item) => {
     const value = info?.[category.id]?.[item.id];
@@ -103,12 +113,13 @@ function isAmenityCategoryComplete(category, info) {
   });
 }
 
-function getInitialAmenityCategoryState(info) {
-  const firstIncompleteIndex = AMENITY_CATEGORIES.findIndex((category) => !isAmenityCategoryComplete(category, info));
-  const index = firstIncompleteIndex === -1 ? AMENITY_CATEGORIES.length - 1 : firstIncompleteIndex;
+function getInitialAmenityPageState(info) {
+  const pages = getAmenityPages();
+  const firstIncompletePage = pages.findIndex((page) => page.some((category) => !isAmenityCategoryComplete(category, info)));
+  const index = firstIncompletePage === -1 ? Math.max(0, pages.length - 1) : firstIncompletePage;
   return {
-    activeCategoryId: AMENITY_CATEGORIES[index]?.id ?? AMENITY_CATEGORIES[0].id,
-    unlockedIndex: index,
+    activePage: index,
+    unlockedPage: index,
   };
 }
 
@@ -457,13 +468,14 @@ export function PropertyInfoPage({ property, onPropertyChange }) {
   const [pinLookup, setPinLookup] = useState(false); // pin moved -> looking up its address
   const pinLookupRequestRef = useRef(0);
   const [amenitiesInfo, setAmenitiesInfo] = useState(() => amenitiesFromApi(property.amenities));
-  const initialAmenityCategory = getInitialAmenityCategoryState(amenitiesInfo);
-  const [activeCategoryId, setActiveCategoryId] = useState(initialAmenityCategory.activeCategoryId);
-  const [amenityUnlockedIndex, setAmenityUnlockedIndex] = useState(initialAmenityCategory.unlockedIndex);
+  const amenityPages = getAmenityPages();
+  const initialAmenityPage = getInitialAmenityPageState(amenitiesInfo);
+  const [activeAmenityPage, setActiveAmenityPage] = useState(initialAmenityPage.activePage);
+  const [amenityUnlockedPage, setAmenityUnlockedPage] = useState(initialAmenityPage.unlockedPage);
   const [amenitiesErrors, setAmenitiesErrors] = useState({});
   const [amenitiesComplete, setAmenitiesComplete] = useState(saved('amenities'));
   // Groups saved with "Save & next" before the step was finished: load those answers, so setup carries on from
-  // the first unanswered group instead of starting again. (A finished step already comes with the property.)
+  // the first unanswered page instead of starting again. (A finished step already comes with the property.)
   const amenityTouchedRef = useRef(false);
   useEffect(() => {
     if (property.completedSections.includes('amenities')) return undefined;
@@ -479,9 +491,9 @@ export function PropertyInfoPage({ property, onPropertyChange }) {
           Object.fromEntries(items.filter((item) => answers.has(item.id)).map((item) => [item.id, answers.get(item.id)])),
         ]));
         setAmenitiesInfo(restored);
-        const start = getInitialAmenityCategoryState(restored);
-        setActiveCategoryId(start.activeCategoryId);
-        setAmenityUnlockedIndex(start.unlockedIndex);
+        const start = getInitialAmenityPageState(restored);
+        setActiveAmenityPage(start.activePage);
+        setAmenityUnlockedPage(start.unlockedPage);
       })
       .catch(() => { /* nothing saved yet, or offline: the partner just answers again */ });
     return () => { alive = false; };
@@ -489,12 +501,13 @@ export function PropertyInfoPage({ property, onPropertyChange }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [propertyId]);
 
-  const activeCategoryIndex = AMENITY_CATEGORIES.findIndex((category) => category.id === activeCategoryId);
-  const activeCategory = AMENITY_CATEGORIES[activeCategoryIndex] ?? AMENITY_CATEGORIES[0];
-  const isLastCategory = activeCategoryIndex === AMENITY_CATEGORIES.length - 1;
+  const activePageCategories = amenityPages[activeAmenityPage] ?? [];
+  const isLastAmenityPage = activeAmenityPage >= amenityPages.length - 1;
   const countAmenityAnswers = (category) => category.items.filter(
     (item) => amenitiesInfo[category.id]?.[item.id] === 'yes' || amenitiesInfo[category.id]?.[item.id] === 'no',
   ).length;
+  const countPageAmenityAnswers = (categories) => categories.reduce((sum, category) => sum + countAmenityAnswers(category), 0);
+  const countPageAmenityItems = (categories) => categories.reduce((sum, category) => sum + category.items.length, 0);
   // Rooms: a list of saved room types; `editingRoom` is null (the list), 'new', or the id being changed.
   const rooms = property.rooms;
   const [editingRoom, setEditingRoom] = useState(() => (rooms.length ? null : 'new'));
@@ -743,9 +756,9 @@ export function PropertyInfoPage({ property, onPropertyChange }) {
     setNotice(null);
   };
 
-  const changeAmenityCategory = (categoryId) => {
-    if (categoryId === activeCategoryId) return;
-    setActiveCategoryId(categoryId);
+  const changeAmenityPage = (pageIndex) => {
+    if (pageIndex === activeAmenityPage) return;
+    setActiveAmenityPage(pageIndex);
     setNotice(null);
   };
 
@@ -786,30 +799,45 @@ export function PropertyInfoPage({ property, onPropertyChange }) {
     revealError(formRef.current, { focus: focusSelector, keepInView: '.pi-amenity-tabs' });
   };
 
-  // "Save & next": this group's answers are stored at once (Yes and No), so closing the browser loses nothing.
-  const goToNextCategory = async () => {
-    if (isLastCategory || savingRef.current) return;
-    const missing = validateAmenitiesInfo(amenitiesInfo)[activeCategory.id];
-    if (missing?.length) {
-      setAmenitiesErrors((current) => ({ ...current, [activeCategory.id]: missing }));
-      revealFirstError('.pi-amenity-row.has-error input', `[data-amenity-tab="${activeCategory.id}"]`);
+  // "Save & next": all 3 categories on this page are saved to the draft at once (Yes and No), so closing the browser loses nothing.
+  const goToNextAmenityPage = async () => {
+    if (isLastAmenityPage || savingRef.current) return;
+    const allMissing = validateAmenitiesInfo(amenitiesInfo);
+    const pageErrors = {};
+    for (const category of activePageCategories) {
+      if (allMissing[category.id]?.length) pageErrors[category.id] = allMissing[category.id];
+    }
+    if (Object.keys(pageErrors).length) {
+      setAmenitiesErrors((current) => ({ ...current, ...pageErrors }));
+      revealFirstError('.pi-amenity-row.has-error input', `[data-amenity-page="${activeAmenityPage}"]`);
       return;
     }
     savingRef.current = true;
     setSaving(true);
     setNotice(null);
     try {
-      await saveAmenityAnswers(propertyId, activeCategory.items.map((item) => ({
-        code: item.id,
-        available: amenitiesInfo[activeCategory.id]?.[item.id] === 'yes',
-      })));
-      // Fix round: "Save & next" on a flagged group fixes it; the last flagged group sends the property back for review.
-      if (fixRound && fAm(activeCategory.id)) {
-        fixedAmenityGroupsRef.current.add(activeCategory.id);
-        const flaggedGroups = AMENITY_CATEGORIES.filter((category) => fAm(category.id));
-        if (flaggedGroups.every((category) => fixedAmenityGroupsRef.current.has(category.id))) {
-          if (mountedRef.current) await finishStep('amenities', 'rooms');
-          return;
+      const answerMap = new Map();
+      for (const category of activePageCategories) {
+        for (const item of category.items) {
+          answerMap.set(item.id, amenitiesInfo[category.id]?.[item.id] === 'yes');
+        }
+      }
+      await saveAmenityAnswers(propertyId, Array.from(answerMap, ([code, available]) => ({ code, available })));
+      // Fix round: "Save & next" on flagged groups fixes them; the last flagged group sends the property back for review.
+      if (fixRound) {
+        let fixedAny = false;
+        for (const category of activePageCategories) {
+          if (fAm(category.id)) {
+            fixedAmenityGroupsRef.current.add(category.id);
+            fixedAny = true;
+          }
+        }
+        if (fixedAny) {
+          const flaggedGroups = AMENITY_CATEGORIES.filter((category) => fAm(category.id));
+          if (flaggedGroups.every((category) => fixedAmenityGroupsRef.current.has(category.id))) {
+            if (mountedRef.current) await finishStep('amenities', 'rooms');
+            return;
+          }
         }
       }
     } catch (error) {
@@ -823,28 +851,28 @@ export function PropertyInfoPage({ property, onPropertyChange }) {
       if (mountedRef.current) setSaving(false);
     }
     if (!mountedRef.current) return;
-    const nextIndex = activeCategoryIndex + 1;
-    const nextCategory = AMENITY_CATEGORIES[nextIndex];
-    setAmenitiesErrors((current) => {
-      const { [activeCategory.id]: _cleared, [nextCategory.id]: _nextCleared, ...rest } = current;
-      return rest;
-    });
-    setAmenityUnlockedIndex((current) => Math.max(current, nextIndex));
-    changeAmenityCategory(nextCategory.id);
-    showNewTab(`[data-amenity-tab="${nextCategory.id}"]`);
+    const nextPage = activeAmenityPage + 1;
+    const clearedIds = new Set([
+      ...activePageCategories.map((c) => c.id),
+      ...(amenityPages[nextPage] ?? []).map((c) => c.id),
+    ]);
+    setAmenitiesErrors((current) => Object.fromEntries(Object.entries(current).filter(([id]) => !clearedIds.has(id))));
+    setAmenityUnlockedPage((current) => Math.max(current, nextPage));
+    setActiveAmenityPage(nextPage);
+    setNotice({ kind: 'success', text: 'Saved to draft.' });
+    showNewTab(`[data-amenity-page="${nextPage}"]`);
   };
 
   const onAmenityTabKeyDown = (event, index) => {
     let nextIndex = null;
-    if (event.key === 'ArrowRight') nextIndex = index >= amenityUnlockedIndex ? 0 : index + 1;
-    else if (event.key === 'ArrowLeft') nextIndex = index <= 0 ? amenityUnlockedIndex : index - 1;
+    if (event.key === 'ArrowRight') nextIndex = index >= amenityUnlockedPage ? 0 : index + 1;
+    else if (event.key === 'ArrowLeft') nextIndex = index <= 0 ? amenityUnlockedPage : index - 1;
     else if (event.key === 'Home') nextIndex = 0;
-    else if (event.key === 'End') nextIndex = amenityUnlockedIndex;
-    if (nextIndex === null || nextIndex < 0 || nextIndex > amenityUnlockedIndex) return;
+    else if (event.key === 'End') nextIndex = amenityUnlockedPage;
+    if (nextIndex === null || nextIndex < 0 || nextIndex > amenityUnlockedPage) return;
     event.preventDefault();
-    const nextCategory = AMENITY_CATEGORIES[nextIndex];
-    changeAmenityCategory(nextCategory.id);
-    formRef.current?.querySelector(`[data-amenity-tab="${nextCategory.id}"]`)?.focus();
+    changeAmenityPage(nextIndex);
+    formRef.current?.querySelector(`[data-amenity-page="${nextIndex}"]`)?.focus();
   };
 
   const setRoomValue = (key, value) => {
@@ -1200,8 +1228,10 @@ export function PropertyInfoPage({ property, onPropertyChange }) {
     setAmenitiesErrors(nextErrors);
     const firstCategory = AMENITY_CATEGORIES.find((category) => nextErrors[category.id]?.length);
     if (firstCategory) {
-      setActiveCategoryId(firstCategory.id);
-      revealFirstError('.pi-amenity-row.has-error input', `[data-amenity-tab="${firstCategory.id}"]`);
+      const pageIdx = amenityPages.findIndex((page) => page.some((c) => c.id === firstCategory.id));
+      const targetPage = pageIdx === -1 ? 0 : pageIdx;
+      setActiveAmenityPage(targetPage);
+      revealFirstError('.pi-amenity-row.has-error input', `[data-amenity-page="${targetPage}"]`);
       return;
     }
     save(() => saveAmenities(propertyId, amenitiesInfo), null, () => {
@@ -1739,82 +1769,93 @@ export function PropertyInfoPage({ property, onPropertyChange }) {
             {noticeMarkup}
             <form ref={formRef} noValidate onSubmit={onAmenitiesSubmit}>
               <SectionCard icon={Sparkles} title="Amenities & services" subtitle="Tell guests what your property offers. Answer Yes or No for every item.">
-                <div className="pi-amenity-tabs" role="tablist" aria-label="Amenity categories">
-                  {AMENITY_CATEGORIES.map((category, index) => {
-                    const selected = category.id === activeCategory.id;
-                    const hasError = Boolean(amenitiesErrors[category.id]?.length);
-                    const flagged = Boolean(fAm(category.id));
-                    const locked = index > amenityUnlockedIndex;
+                <div className="pi-amenity-tabs" role="tablist" aria-label="Amenity pages">
+                  {amenityPages.map((pageCategories, pageIndex) => {
+                    const selected = pageIndex === activeAmenityPage;
+                    const hasError = pageCategories.some((category) => Boolean(amenitiesErrors[category.id]?.length));
+                    const flagged = pageCategories.some((category) => Boolean(fAm(category.id)));
+                    const locked = pageIndex > amenityUnlockedPage;
+                    const pageTitle = pageCategories.map((category) => category.label).join(' · ');
                     return (
                       <button
-                        key={category.id}
+                        key={pageIndex}
                         type="button"
                         role="tab"
-                        id={`pi-amenity-tab-${category.id}`}
-                        data-amenity-tab={category.id}
+                        id={`pi-amenity-page-${pageIndex}`}
+                        data-amenity-page={pageIndex}
+                        title={pageTitle}
                         aria-selected={selected}
                         aria-controls="pi-amenity-panel"
                         aria-disabled={locked || undefined}
                         disabled={locked}
                         tabIndex={locked ? -1 : selected ? 0 : -1}
                         className={`pi-amenity-tab ${selected ? 'is-on' : ''} ${hasError ? 'has-error' : ''} ${flagged ? 'has-flag' : ''} ${locked ? 'is-locked' : ''}`}
-                        onClick={() => changeAmenityCategory(category.id)}
-                        onKeyDown={(event) => onAmenityTabKeyDown(event, index)}
+                        onClick={() => changeAmenityPage(pageIndex)}
+                        onKeyDown={(event) => onAmenityTabKeyDown(event, pageIndex)}
                       >
                         {locked && <Lock size={12} aria-hidden="true" />}
-                        <span>{category.label}</span>
+                        <span>Page {pageIndex + 1}</span>
                         {flagged && <span className="rf-tab-dot" aria-label="Changes needed" />}
-                        <span className="pi-amenity-tab-count">{countAmenityAnswers(category)}/{category.items.length}</span>
+                        <span className="pi-amenity-tab-count">
+                          {countPageAmenityAnswers(pageCategories)}/{countPageAmenityItems(pageCategories)}
+                        </span>
                       </button>
                     );
                   })}
                 </div>
                 <div
-                  className={`pi-amenity-panel ${fAm(activeCategory.id) ? 'has-flag' : ''}`}
+                  className="pi-amenity-page-stack"
                   id="pi-amenity-panel"
                   role="tabpanel"
-                  aria-labelledby={`pi-amenity-tab-${activeCategory.id}`}
+                  aria-labelledby={`pi-amenity-page-${activeAmenityPage}`}
                 >
-                  <div className="pi-amenity-panel-head">
-                    <h4>{activeCategory.label}</h4>
-                    <span>{countAmenityAnswers(activeCategory)} of {activeCategory.items.length} answered</span>
-                  </div>
-                  <FlagNote flag={fAm(activeCategory.id)} className="rf-note-block" />
-                  <div className="pi-amenity-list">
-                    {activeCategory.items.map((item) => {
-                      const value = amenitiesInfo[activeCategory.id]?.[item.id] ?? '';
-                      const invalid = amenitiesErrors[activeCategory.id]?.includes(item.id);
-                      return (
-                        <fieldset
-                          key={item.id}
-                          className={`pi-amenity-row ${invalid ? 'has-error' : ''}`}
-                          aria-labelledby={`pi-amenity-label-${activeCategory.id}-${item.id}`}
-                          aria-describedby={invalid ? `pi-amenity-error-${activeCategory.id}-${item.id}` : undefined}
-                        >
-                          <div className="pi-amenity-name" id={`pi-amenity-label-${activeCategory.id}-${item.id}`}>{item.label}</div>
-                          <div className="pi-segments pi-amenity-segments">
-                            {[['yes', 'Yes'], ['no', 'No']].map(([option, label]) => (
-                              <label key={option} className={`pi-segment ${value === option ? 'is-on' : ''}`}>
-                                <input
-                                  type="radio"
-                                  name={`pi-amenity-${activeCategory.id}-${item.id}`}
-                                  value={option}
-                                  checked={value === option}
-                                  onChange={() => setAmenityValue(activeCategory.id, item.id, option)}
-                                  className="sr-only"
-                                  aria-invalid={Boolean(invalid)}
-                                />
-                                {label}
-                              </label>
-                            ))}
-                          </div>
-                          {invalid && (
-                            <span id={`pi-amenity-error-${activeCategory.id}-${item.id}`} className="field-error" role="alert">Choose Yes or No.</span>
-                          )}
-                        </fieldset>
-                      );
-                    })}
-                  </div>
+                  {activePageCategories.map((category) => (
+                    <div
+                      key={category.id}
+                      className={`pi-amenity-panel ${fAm(category.id) ? 'has-flag' : ''}`}
+                    >
+                      <div className="pi-amenity-panel-head">
+                        <h4>{category.label}</h4>
+                        <span>{countAmenityAnswers(category)} of {category.items.length} answered</span>
+                      </div>
+                      <FlagNote flag={fAm(category.id)} className="rf-note-block" />
+                      <div className="pi-amenity-list">
+                        {category.items.map((item) => {
+                          const value = amenitiesInfo[category.id]?.[item.id] ?? '';
+                          const invalid = amenitiesErrors[category.id]?.includes(item.id);
+                          return (
+                            <fieldset
+                              key={item.id}
+                              className={`pi-amenity-row ${invalid ? 'has-error' : ''}`}
+                              aria-labelledby={`pi-amenity-label-${category.id}-${item.id}`}
+                              aria-describedby={invalid ? `pi-amenity-error-${category.id}-${item.id}` : undefined}
+                            >
+                              <div className="pi-amenity-name" id={`pi-amenity-label-${category.id}-${item.id}`}>{item.label}</div>
+                              <div className="pi-segments pi-amenity-segments">
+                                {[['yes', 'Yes'], ['no', 'No']].map(([option, label]) => (
+                                  <label key={option} className={`pi-segment ${value === option ? 'is-on' : ''}`}>
+                                    <input
+                                      type="radio"
+                                      name={`pi-amenity-${category.id}-${item.id}`}
+                                      value={option}
+                                      checked={value === option}
+                                      onChange={() => setAmenityValue(category.id, item.id, option)}
+                                      className="sr-only"
+                                      aria-invalid={Boolean(invalid)}
+                                    />
+                                    {label}
+                                  </label>
+                                ))}
+                              </div>
+                              {invalid && (
+                                <span id={`pi-amenity-error-${category.id}-${item.id}`} className="field-error" role="alert">Choose Yes or No.</span>
+                              )}
+                            </fieldset>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  ))}
                 </div>
                 <FlagNote flag={fAm('restaurants')} className="rf-note-block" />
                 <Collapsible title="Restaurants (optional)" subtitle="Name, dining modes, cuisines and opening hours of each restaurant." badge={restaurants.length ? `${restaurants.length} added` : null} forceOpen={Boolean(fAm('restaurants'))}>
@@ -1822,14 +1863,29 @@ export function PropertyInfoPage({ property, onPropertyChange }) {
                 </Collapsible>
               </SectionCard>
               <div className="pi-actions pi-amenity-actions">
-                <button type="button" className="btn btn-light" onClick={() => selectSection('location')}>Back to Location</button>
+                {activeAmenityPage > 0 ? (
+                  <button
+                    type="button"
+                    className="btn btn-light"
+                    onClick={() => {
+                      const prevPage = activeAmenityPage - 1;
+                      changeAmenityPage(prevPage);
+                      showNewTab(`[data-amenity-page="${prevPage}"]`);
+                    }}
+                    disabled={saving}
+                  >
+                    Previous
+                  </button>
+                ) : (
+                  <button type="button" className="btn btn-light" onClick={() => selectSection('location')}>Back to Location</button>
+                )}
                 {/* Different keys = different <button> elements. Without them React reuses the Next button and only
                     flips type to "submit" during the click, so the browser then submits the form and the last tab
                     opens already full of "Choose Yes or No" errors. Same for Rooms and Policies below. */}
-                {isLastCategory ? (
+                {isLastAmenityPage ? (
                   <button key="save" type="submit" className="btn btn-primary" disabled={saving || photoBusy}>{saving ? 'Saving…' : <>Save amenities<CheckCircle2 size={16} aria-hidden="true" /></>}</button>
                 ) : (
-                  <button key="next" type="button" className="btn btn-primary" onClick={goToNextCategory} disabled={saving}>{saving ? 'Saving…' : <>Save &amp; next<ArrowRight size={16} aria-hidden="true" /></>}</button>
+                  <button key="next" type="button" className="btn btn-primary" onClick={goToNextAmenityPage} disabled={saving}>{saving ? 'Saving…' : <>Save &amp; next<ArrowRight size={16} aria-hidden="true" /></>}</button>
                 )}
               </div>
             </form>

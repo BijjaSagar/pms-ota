@@ -39,6 +39,10 @@ const SuperAdminLoginPage = lazy(() => import('./pages/super-admin/SuperAdminLog
 const SuperAdminDashboardPage = lazy(() => import('./pages/super-admin/SuperAdminDashboardPage.jsx'));
 const SuperAdminPropertyApprovalsPage = lazy(() => import('./pages/super-admin/PropertyApprovalsPage.jsx'));
 const SuperAdminChangeRequestsPage = lazy(() => import('./pages/super-admin/ChangeRequestsPage.jsx'));
+const SuperAdminRmsPage = lazy(() => import('./pages/super-admin/RelationshipManagersPage.jsx'));
+const SuperAdminPartnersPage = lazy(() => import('./pages/super-admin/SuperAdminPartnersPage.jsx'));
+const SuperAdminPropertiesPage = lazy(() => import('./pages/super-admin/SuperAdminPropertiesPage.jsx'));
+const SuperAdminSettingsPage = lazy(() => import('./pages/super-admin/SuperAdminSettingsPage.jsx'));
 const NotFoundPage = lazy(() => import('./pages/NotFoundPage.jsx'));
 
 const ADMIN_PATH = '/admin';
@@ -203,6 +207,10 @@ export default function App() {
           <Route path="dashboard" element={<SuperAdminDashboardPage />} />
           <Route path="property-approvals" element={<SuperAdminPropertyApprovalsPage />} />
           <Route path="change-requests" element={<SuperAdminChangeRequestsPage />} />
+          <Route path="rms" element={<SuperAdminRmsPage />} />
+          <Route path="partners" element={<SuperAdminPartnersPage />} />
+          <Route path="properties" element={<SuperAdminPropertiesPage />} />
+          <Route path="settings" element={<SuperAdminSettingsPage />} />
         </Route>
         <Route path="search" element={<LegacySearch />} />
         <Route path="stay/:id" element={<LegacyStay />} />

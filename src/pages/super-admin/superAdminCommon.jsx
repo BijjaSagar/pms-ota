@@ -6,6 +6,7 @@ import { fetchAdminFile, toAdminFilePath } from '../../lib/api/superAdminApprova
 
 export const SA_ROLE_LABELS = {
   SUPER_ADMIN: 'Super Admin',
+  RELATIONSHIP_MANAGER: 'Relationship Manager',
   SECURITY_ANALYST: 'Security Analyst',
   AUDITOR: 'Auditor',
 };

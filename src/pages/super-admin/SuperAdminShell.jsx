@@ -16,8 +16,9 @@ const NAV_GROUPS = [
       { id: 'dashboard', label: 'Dashboard', path: '/super-admin/dashboard' },
       { id: 'partner-approvals', label: 'Partner Approvals', path: '/super-admin/property-approvals', badgeTone: 'warm' },
       { id: 'change-requests', label: 'Change Requests', path: '/super-admin/change-requests', badgeTone: 'dark' },
-      { id: 'properties', label: 'Properties' },
-      { id: 'partners', label: 'Partners' },
+      { id: 'rms', label: 'Relationship Managers', path: '/super-admin/rms' },
+      { id: 'partners', label: 'Partners', path: '/super-admin/partners' },
+      { id: 'properties', label: 'Properties', path: '/super-admin/properties' },
     ],
   },
   {
@@ -28,6 +29,7 @@ const NAV_GROUPS = [
       { id: 'payouts-finance', label: 'Payouts & Finance' },
       { id: 'reviews-moderation', label: 'Reviews Moderation' },
       { id: 'support-tickets', label: 'Support Tickets' },
+      { id: 'settings', label: 'Settings', path: '/super-admin/settings' },
     ],
   },
 ];
