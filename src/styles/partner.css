@@ -505,9 +505,9 @@
 
 .pi-layout { display: grid; grid-template-columns: 290px minmax(0, 1fr); gap: 24px; align-items: start; }
 
-.pi-sidebar { min-width: 0; }
+.pi-sidebar { min-width: 0; position: sticky; top: 150px; align-self: start; }
 .pi-rail {
-  position: sticky; top: 150px; padding: 22px 20px; border: 1px solid var(--line); border-radius: var(--r-xl);
+  padding: 22px 20px; border: 1px solid var(--line); border-radius: var(--r-xl);
   background: linear-gradient(160deg, #fff 0%, rgba(231, 238, 233, 0.42) 100%); box-shadow: var(--shadow);
 }
 .pi-rail-eyebrow { font-size: 11px; font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase; color: var(--accent); }
@@ -832,6 +832,7 @@
   font-size: 10px; font-variant-numeric: tabular-nums;
 }
 .pi-amenity-tab.is-on .pi-amenity-tab-count { background: rgba(255, 255, 255, 0.18); color: #fff; }
+.pi-amenity-page-stack { display: flex; flex-direction: column; gap: 18px; }
 .pi-amenity-panel { padding: 18px; border: 1px solid var(--line); border-radius: 16px; background: var(--bg); }
 .pi-amenity-panel-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; margin-bottom: 14px; }
 .pi-amenity-panel-head h4 { min-width: 0; margin: 0; font-size: 14px; font-weight: 800; color: var(--ink); overflow-wrap: anywhere; }
@@ -1086,6 +1087,7 @@
 /* Tablets (721–1024px): the layout is already one column (mobile-app.css), so the step list becomes the
    same compact sideways row as on phones instead of a tall list the partner must scroll past. */
 @media (min-width: 721px) and (max-width: 1024px) {
+  .pi-sidebar { position: static; top: auto; }
   .pi-rail { position: relative; top: 0; }
   .pi-steps {
     flex-direction: row; gap: 8px; margin-top: 14px; padding-bottom: 4px; overflow-x: auto;
@@ -1103,6 +1105,7 @@
 
 @media (max-width: 720px) {
   .pi-layout { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  .pi-sidebar { position: static; top: auto; }
   .pi-rail { position: relative; top: 0; padding: 16px 18px; }
   .pi-contact-grid { grid-template-columns: minmax(0, 1fr); }
   .pi-steps { flex-direction: row; gap: 8px; margin-top: 14px; padding-bottom: 4px; overflow-x: auto; }
