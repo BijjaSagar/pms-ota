@@ -26,10 +26,10 @@ const TITLES = ['Mr', 'Ms', 'Mrs', 'Dr', 'Mx'];
 const ICONS = { coffee: Coffee, car: Car, sparkles: Sparkles, shirt: Shirt, bed: BedDouble, baby: Baby, clock: Clock };
 const fieldId = (key) => `lc-${key.replace(/[^a-zA-Z0-9]/g, '-')}`;
 
-function Field({ k, label, hint, error, ok, children, optional }) {
+function Field({ k, label, hint, error, ok, children, optional, required }) {
   return (
     <div className={`lc-field ${error ? 'is-bad' : ''} ${ok ? 'is-ok' : ''}`}>
-      <label htmlFor={fieldId(k)}>{label}{optional ? <em> optional</em> : null}</label>
+      <label htmlFor={fieldId(k)}>{label}{required ? <span className="req-mark" aria-hidden="true">*</span> : null}{optional ? <em> optional</em> : null}</label>
       <div className="lc-control">
         {children}
         {ok ? <Check className="lc-tick" size={16} aria-hidden="true" /> : null}
@@ -156,23 +156,23 @@ export function LuxeCheckout({
                 </select>
                 <ChevronDown className="lc-caret" size={16} aria-hidden="true" />
               </Field>
-              <Field k="firstName" label="First name" error={shown('firstName')} ok={ok('firstName', form.firstName)}>
+              <Field k="firstName" label="First name" required error={shown('firstName')} ok={ok('firstName', form.firstName)}>
                 <input {...a11y('firstName')} value={form.firstName} maxLength={60} autoComplete="given-name" placeholder="As on ID"
                   onChange={(e) => change('firstName', e.target.value.replace(/\s{2,}/g, ' '))} />
               </Field>
-              <Field k="lastName" label="Last name" error={shown('lastName')} ok={ok('lastName', form.lastName)}>
+              <Field k="lastName" label="Last name" required error={shown('lastName')} ok={ok('lastName', form.lastName)}>
                 <input {...a11y('lastName')} value={form.lastName} maxLength={60} autoComplete="family-name" placeholder="As on ID"
                   onChange={(e) => change('lastName', e.target.value.replace(/\s{2,}/g, ' '))} />
               </Field>
             </div>
             <div className="lc-grid lc-grid-2">
-              <Field k="phone" label={self ? 'Mobile number' : 'Guest mobile'} error={shown('phone')} ok={ok('phone', form.phone)}
+              <Field k="phone" label={self ? 'Mobile number' : 'Guest mobile'} required error={shown('phone')} ok={ok('phone', form.phone)}
                 hint="10 digits. Booking updates come on WhatsApp.">
                 <span className="lc-prefix" aria-hidden="true">+91</span>
                 <input {...a11y('phone')} {...MOBILE_INPUT_PROPS} className="has-prefix" value={form.phone} placeholder="98765 43210"
                   onChange={(e) => change('phone', sanitizeMobileInput(e.target.value))} />
               </Field>
-              <Field k="email" label={self ? 'Email' : 'Guest email'} error={shown('email')} ok={ok('email', form.email) && !emailHint}
+              <Field k="email" label={self ? 'Email' : 'Guest email'} required error={shown('email')} ok={ok('email', form.email) && !emailHint}
                 hint={emailHint ? null : 'Your confirmation and invoice are sent here.'}>
                 <input {...a11y('email')} type="email" inputMode="email" value={form.email} maxLength={EMAIL_MAX} autoComplete="email"
                   placeholder="name@example.com" onChange={(e) => change('email', e.target.value.trim())} />
@@ -198,7 +198,7 @@ export function LuxeCheckout({
                   {['firstName', 'lastName'].map((part) => {
                     const k = `guest:${g.id}:${part}`;
                     return (
-                      <Field key={k} k={k} label={part === 'firstName' ? 'First name' : 'Last name'} error={shown(k)} ok={ok(k, g[part])}>
+                      <Field key={k} k={k} label={part === 'firstName' ? 'First name' : 'Last name'} required error={shown(k)} ok={ok(k, g[part])}>
                         <input {...a11y(k)} value={g[part]} maxLength={60} placeholder="As on ID"
                           onChange={(e) => {
                             const value = e.target.value.replace(/\s{2,}/g, ' ');
@@ -230,11 +230,11 @@ export function LuxeCheckout({
             </button>
             {wantsGst ? (
               <div className="lc-grid lc-grid-2">
-                <Field k="gstNumber" label="GSTIN" error={shown('gstNumber')} ok={ok('gstNumber', form.gstNumber)} hint="15 characters, e.g. 22AAAAA0000A1Z5">
+                <Field k="gstNumber" label="GSTIN" required error={shown('gstNumber')} ok={ok('gstNumber', form.gstNumber)} hint="15 characters, e.g. 22AAAAA0000A1Z5">
                   <input {...a11y('gstNumber')} value={form.gstNumber} maxLength={15} autoComplete="off" placeholder="22AAAAA0000A1Z5" className="is-mono"
                     onChange={(e) => change('gstNumber', upperAlnum(e.target.value, 15))} />
                 </Field>
-                <Field k="gstBusinessName" label="Registered business name" error={shown('gstBusinessName')} ok={ok('gstBusinessName', form.gstBusinessName)}>
+                <Field k="gstBusinessName" label="Registered business name" required error={shown('gstBusinessName')} ok={ok('gstBusinessName', form.gstBusinessName)}>
                   <input {...a11y('gstBusinessName')} value={form.gstBusinessName} maxLength={150} autoComplete="organization" placeholder="As on the GST certificate"
                     onChange={(e) => change('gstBusinessName', e.target.value)} />
                 </Field>

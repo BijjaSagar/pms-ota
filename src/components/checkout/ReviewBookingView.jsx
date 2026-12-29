@@ -572,7 +572,7 @@ export function ReviewBookingView({
                     </select>
                   </div>
                   <div className="rb-field">
-                    <label htmlFor={`rb-gf-${guestItem.id}`}>First Name</label>
+                    <label htmlFor={`rb-gf-${guestItem.id}`}>First Name <span className="req-mark" aria-hidden="true">*</span></label>
                     <input
                       id={`rb-gf-${guestItem.id}`}
                       type="text"
@@ -583,7 +583,7 @@ export function ReviewBookingView({
                     />
                   </div>
                   <div className="rb-field">
-                    <label htmlFor={`rb-gl-${guestItem.id}`}>Last Name</label>
+                    <label htmlFor={`rb-gl-${guestItem.id}`}>Last Name <span className="req-mark" aria-hidden="true">*</span></label>
                     <input
                       id={`rb-gl-${guestItem.id}`}
                       type="text"
@@ -619,7 +619,7 @@ export function ReviewBookingView({
               {wantsGst && (
                 <div className="rb-contact-grid" style={{ marginTop: 4 }}>
                   <div className={`rb-field ${errors.gstNumber ? 'is-error' : ''}`}>
-                    <label htmlFor="rb-gst">GSTIN</label>
+                    <label htmlFor="rb-gst">GSTIN <span className="req-mark" aria-hidden="true">*</span></label>
                     <input
                       id="rb-gst"
                       type="text"
@@ -631,7 +631,7 @@ export function ReviewBookingView({
                     {errors.gstNumber && <span className="rb-err" role="alert">{errors.gstNumber}</span>}
                   </div>
                   <div className={`rb-field ${errors.gstBusinessName ? 'is-error' : ''}`}>
-                    <label htmlFor="rb-gst-biz">Company / Business Name</label>
+                    <label htmlFor="rb-gst-biz">Company / Business Name <span className="req-mark" aria-hidden="true">*</span></label>
                     <input
                       id="rb-gst-biz"
                       type="text"

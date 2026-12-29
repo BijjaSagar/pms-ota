@@ -184,10 +184,10 @@ function ContactDialog({ kind, current, onSaved, onClose }) {
         <form className="auth-form" onSubmit={send} noValidate>
           <p className="modal-text">We’ll send a one-time code to confirm it.{current ? ` Your current ${isEmail ? 'email' : 'number'} stays until then.` : ''}</p>
           {isEmail ? (
-            <TextField label="New email address" type="email" inputMode="email" autoComplete="email" placeholder="you@example.com" maxLength={EMAIL_MAX}
+            <TextField label="New email address" required type="email" inputMode="email" autoComplete="email" placeholder="you@example.com" maxLength={EMAIL_MAX}
               value={value} onChange={(e) => { setValue(e.target.value.trim()); setError(''); }} error={error} autoFocus />
           ) : (
-            <TextField label="Mobile number (+91)" {...MOBILE_INPUT_PROPS} placeholder="9876543210"
+            <TextField label="Mobile number (+91)" required {...MOBILE_INPUT_PROPS} placeholder="9876543210"
               value={value} onChange={(e) => { setValue(sanitizeMobileInput(e.target.value)); setError(''); }}
               error={error || (value.length === 10 ? mobileFieldError(value) : '')} autoFocus />
           )}
@@ -341,9 +341,9 @@ export function MyProfileSection({ profile, photoSrc, displayName, onChange, onS
 
           <SectionCard className="span-2" title="General information" description="Keep this exactly as it appears on your ID.">
             <div className="form-grid">
-              <TextField label="First name" value={profile.firstName} onChange={change('firstName')} error={errors.firstName} autoComplete="given-name" placeholder="Alex" maxLength={60} />
+              <TextField label="First name" required value={profile.firstName} onChange={change('firstName')} error={errors.firstName} autoComplete="given-name" placeholder="Alex" maxLength={60} />
               <TextField label="Middle name" value={profile.middleName} onChange={change('middleName')} error={errors.middleName} autoComplete="additional-name" placeholder="Jordan" maxLength={60} />
-              <TextField label="Last name" value={profile.lastName} onChange={change('lastName')} error={errors.lastName} autoComplete="family-name" placeholder="Morgan" maxLength={60} />
+              <TextField label="Last name" required value={profile.lastName} onChange={change('lastName')} error={errors.lastName} autoComplete="family-name" placeholder="Morgan" maxLength={60} />
               <SelectField label="Gender" value={profile.gender} onChange={change('gender')} options={opts(genderOptions)} error={errors.gender} />
               <TextField label="Date of birth" type="date" value={profile.dob} onChange={change('dob')} error={errors.dob} autoComplete="bday" max={today} min="1900-01-01" />
               <SelectField label="Nationality" value={profile.nationality} onChange={change('nationality')} options={opts(nationalityOptions)} error={errors.nationality} />

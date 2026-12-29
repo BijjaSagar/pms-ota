@@ -704,7 +704,7 @@ export default function PaymentPage() {
                   {selectedWalletChoice === 'gift-card' && (
                     <div className="pay-wl-gift-drawer">
                       <div className="pay-field">
-                        <label htmlFor="pay-wl-gc-num">Gift Card Code</label>
+                        <label htmlFor="pay-wl-gc-num">Gift Card Code <span className="req-mark" aria-hidden="true">*</span></label>
                         <input
                           id="pay-wl-gc-num"
                           type="text"
@@ -715,7 +715,7 @@ export default function PaymentPage() {
                         />
                       </div>
                       <div className="pay-field">
-                        <label htmlFor="pay-wl-gc-pin">6-digit PIN</label>
+                        <label htmlFor="pay-wl-gc-pin">6-digit PIN <span className="req-mark" aria-hidden="true">*</span></label>
                         <input
                           id="pay-wl-gc-pin"
                           type="password"
@@ -1199,7 +1199,7 @@ export default function PaymentPage() {
                         <div className="pay-emi-card-form">
                           {emiMode === 'cardless' ? (
                             <div className="pay-field">
-                              <label htmlFor="pay-emi-mobile">Registered Mobile Number</label>
+                              <label htmlFor="pay-emi-mobile">Registered Mobile Number <span className="req-mark" aria-hidden="true">*</span></label>
                               <input
                                 id="pay-emi-mobile"
                                 type="tel"
@@ -1215,7 +1215,7 @@ export default function PaymentPage() {
                           ) : (
                             <>
                               <div className="pay-field">
-                                <label htmlFor="pay-emi-cardno">Card Number</label>
+                                <label htmlFor="pay-emi-cardno">Card Number <span className="req-mark" aria-hidden="true">*</span></label>
                                 <input
                                   id="pay-emi-cardno"
                                   type="text"
@@ -1231,7 +1231,7 @@ export default function PaymentPage() {
 
                               <div className="pay-cards-meta-row">
                                 <div className="pay-field">
-                                  <label htmlFor="pay-emi-mm">Month</label>
+                                  <label htmlFor="pay-emi-mm">Month <span className="req-mark" aria-hidden="true">*</span></label>
                                   <select
                                     id="pay-emi-mm"
                                     className="pay-input pay-select"
@@ -1245,7 +1245,7 @@ export default function PaymentPage() {
                                   </select>
                                 </div>
                                 <div className="pay-field">
-                                  <label htmlFor="pay-emi-yy">Year</label>
+                                  <label htmlFor="pay-emi-yy">Year <span className="req-mark" aria-hidden="true">*</span></label>
                                   <select
                                     id="pay-emi-yy"
                                     className="pay-input pay-select"
@@ -1259,7 +1259,7 @@ export default function PaymentPage() {
                                   </select>
                                 </div>
                                 <div className="pay-field">
-                                  <label htmlFor="pay-emi-cvv">CVV</label>
+                                  <label htmlFor="pay-emi-cvv">CVV <span className="req-mark" aria-hidden="true">*</span></label>
                                   <input
                                     id="pay-emi-cvv"
                                     type="password"
@@ -1390,7 +1390,7 @@ export default function PaymentPage() {
                     </div>
 
                     <div className="pay-field">
-                      <label htmlFor="pay-card-number">Card Number</label>
+                      <label htmlFor="pay-card-number">Card Number <span className="req-mark" aria-hidden="true">*</span></label>
                       <div className="pay-card-num-wrap">
                         <CreditCard size={16} className="pay-card-num-icon" aria-hidden="true" />
                         <input
@@ -1411,7 +1411,7 @@ export default function PaymentPage() {
 
                     <div className="pay-cards-meta-row">
                       <div className="pay-field">
-                        <label htmlFor="pay-card-mm">Month</label>
+                        <label htmlFor="pay-card-mm">Month <span className="req-mark" aria-hidden="true">*</span></label>
                         <select
                           id="pay-card-mm"
                           className="pay-input pay-select"
@@ -1426,7 +1426,7 @@ export default function PaymentPage() {
                       </div>
 
                       <div className="pay-field">
-                        <label htmlFor="pay-card-yy">Year</label>
+                        <label htmlFor="pay-card-yy">Year <span className="req-mark" aria-hidden="true">*</span></label>
                         <select
                           id="pay-card-yy"
                           className="pay-input pay-select"
@@ -1441,7 +1441,7 @@ export default function PaymentPage() {
                       </div>
 
                       <div className="pay-field">
-                        <label htmlFor="pay-card-cvv-new">CVV</label>
+                        <label htmlFor="pay-card-cvv-new">CVV <span className="req-mark" aria-hidden="true">*</span></label>
                         <div className="pay-cvv-wrap">
                           <input
                             id="pay-card-cvv-new"

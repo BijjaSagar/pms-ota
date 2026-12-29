@@ -1212,7 +1212,7 @@ function ReviewDetail({ propertyId, canEdit, onBack, onToast, onChanged, onName,
                   </div>
 
                   <label htmlFor="sa-partner-msg" className="sa-msg-label">
-                    Message to partner{effectiveDecision === 'approve' ? ' (optional)' : ''}
+                    Message to partner{effectiveDecision === 'approve' ? ' (optional)' : <span className="req-mark" aria-hidden="true">*</span>}
                   </label>
                   <textarea
                     id="sa-partner-msg"
@@ -1558,7 +1558,7 @@ function FieldCard({
 
       {editing ? (
         <div className="sa-flag-editor">
-          <label className="sa-msg-label" htmlFor={`flag-${field.key}`}>Note for the partner</label>
+          <label className="sa-msg-label" htmlFor={`flag-${field.key}`}>Note for the partner <span className="req-mark" aria-hidden="true">*</span></label>
           <textarea
             ref={draftRef}
             id={`flag-${field.key}`}

@@ -6,8 +6,17 @@ export default defineConfig(({ mode }) => {
   const isProd = mode === 'production';
   const apiProxy = {
     '/api': {
-      target: env.VITE_API_PROXY_TARGET || 'http://localhost:3000',
+      target: env.VITE_API_PROXY_TARGET || 'http://127.0.0.1:3000',
       changeOrigin: false, // keep Origin same-origin so httpOnly refresh cookies & Origin checks work
+      configure(proxy) {
+        // Avoid noisy AggregateError stack traces when the backend is briefly restarting in watch mode.
+        proxy.on('error', (_err, _req, res) => {
+          if (res && !res.headersSent && typeof res.writeHead === 'function') {
+            res.writeHead(503, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({ statusCode: 503, message: 'Backend is restarting. Please retry shortly.' }));
+          }
+        });
+      },
     },
   };
 

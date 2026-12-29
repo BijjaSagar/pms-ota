@@ -336,7 +336,7 @@ export default function RequestedChangeDetail({ propertyId, round = null, canEdi
                   : `The property goes back to the partner. ${flaggedKeys.length} ${flaggedKeys.length === 1 ? 'field is' : 'fields are'} flagged again.`}
               </p>
               <label className="sa-msg-label" htmlFor="sa-rq-note">
-                {mode === 'reject' ? `Message to the partner (${NOTE_MIN}–${NOTE_MAX} characters)` : 'Note to the partner (optional)'}
+                {mode === 'reject' ? <>Message to the partner ({NOTE_MIN}–{NOTE_MAX} characters) <span className="req-mark" aria-hidden="true">*</span></> : 'Note to the partner (optional)'}
               </label>
               <textarea id="sa-rq-note" className="sa-msg-input" maxLength={NOTE_MAX} value={note} onChange={(e) => setNote(e.target.value)} />
               <small className="sa-char-count">{noteLen}/{NOTE_MAX}</small>

@@ -192,12 +192,12 @@ function OtpModal({ field, value, resendAfter, initialError, onClose, onResend, 
   );
 }
 
-function VerifiedField({ field, label, value, onChange, error, flag, verified, onVerify, ...props }) {
+function VerifiedField({ field, label, value, onChange, error, flag, verified, onVerify, required = false, ...props }) {
   const id = `pi-verify-${field}`;
   const errorId = `${id}-error`;
   return (
     <div className={`form-field pi-verify-field ${error ? 'has-error' : ''} ${flag ? 'has-flag' : ''}`}>
-      <label className="pi-verify-label" htmlFor={id}>{label}</label>
+      <label className="pi-verify-label" htmlFor={id}>{label}{required ? <span className="req-mark" aria-hidden="true">*</span> : null}</label>
       <div className="pi-verify-input">
         <input
           id={id}
@@ -218,11 +218,11 @@ function VerifiedField({ field, label, value, onChange, error, flag, verified, o
   );
 }
 
-function PolicyYesNo({ name, legend, value, onChange, error, flag, compact = false }) {
+function PolicyYesNo({ name, legend, value, onChange, error, flag, compact = false, required = false }) {
   const errorId = `${name}-error`;
   return (
     <fieldset className={`pi-field pi-policy-yesno ${compact ? 'is-compact' : ''} ${error ? 'has-error' : ''} ${flag ? 'has-flag' : ''}`} aria-describedby={error ? errorId : undefined}>
-      <legend className="pi-label">{legend}</legend>
+      <legend className="pi-label">{legend}{required ? <span className="req-mark" aria-hidden="true">*</span> : null}</legend>
       <div className="pi-segments pi-policy-segments">
         {POLICY_YES_NO_OPTIONS.map(([option, label]) => (
           <label key={option} className={`pi-segment ${value === option ? 'is-on' : ''}`}>
@@ -1620,6 +1620,7 @@ export function PropertyInfoPage({ property, onPropertyChange }) {
                   <TextField
                     full
                     label="Apartment / building name"
+                    required
                     value={locationInfo.apartmentName} maxLength={TEXT_MAX.place}
                     onChange={setLocation('apartmentName')}
                     error={locationErrors.apartmentName} flag={fLoc('apartmentName')}
@@ -1634,6 +1635,7 @@ export function PropertyInfoPage({ property, onPropertyChange }) {
                   <TextField
                     full
                     label="Area / locality"
+                    required
                     value={locationInfo.area} maxLength={TEXT_MAX.place}
                     onChange={setLocation('area')}
                     error={locationErrors.area} flag={fLoc('area')}
@@ -1643,6 +1645,7 @@ export function PropertyInfoPage({ property, onPropertyChange }) {
                   />
                   <TextField
                     label="Pincode"
+                    required
                     value={locationInfo.pincode}
                     onChange={(event) => setLocationValue('pincode', event.target.value.replace(/\D/g, '').slice(0, 6))}
                     error={locationErrors.pincode} flag={fLoc('pincode')}
@@ -1651,9 +1654,9 @@ export function PropertyInfoPage({ property, onPropertyChange }) {
                     placeholder="6-digit pincode"
                     disabled={locating}
                   />
-                  <TextField label="Country" value={locationInfo.country} maxLength={TEXT_MAX.region} onChange={setLocation('country')} error={locationErrors.country} flag={fLoc('country')} autoComplete="country-name" placeholder="India" disabled={locating} />
-                  <TextField label="State" value={locationInfo.state} maxLength={TEXT_MAX.region} onChange={setLocation('state')} error={locationErrors.state} flag={fLoc('state')} autoComplete="address-level1" placeholder="Maharashtra" disabled={locating} />
-                  <TextField label="City" value={locationInfo.city} maxLength={TEXT_MAX.region} onChange={setLocation('city')} error={locationErrors.city} flag={fLoc('city')} autoComplete="address-level2" placeholder="Mumbai" disabled={locating} />
+                  <TextField label="Country" required value={locationInfo.country} maxLength={TEXT_MAX.region} onChange={setLocation('country')} error={locationErrors.country} flag={fLoc('country')} autoComplete="country-name" placeholder="India" disabled={locating} />
+                  <TextField label="State" required value={locationInfo.state} maxLength={TEXT_MAX.region} onChange={setLocation('state')} error={locationErrors.state} flag={fLoc('state')} autoComplete="address-level1" placeholder="Maharashtra" disabled={locating} />
+                  <TextField label="City" required value={locationInfo.city} maxLength={TEXT_MAX.region} onChange={setLocation('city')} error={locationErrors.city} flag={fLoc('city')} autoComplete="address-level2" placeholder="Mumbai" disabled={locating} />
                 </div>
                 <label className={`pi-consent ${locationErrors.addressConfirmed ? 'has-error' : ''} ${fLoc('addressConfirmed') ? 'has-flag' : ''}`}>
                   <input type="checkbox" checked={locationInfo.addressConfirmed} onChange={toggleLocationConsent} aria-invalid={Boolean(locationErrors.addressConfirmed)} disabled={locating} />
@@ -1667,7 +1670,7 @@ export function PropertyInfoPage({ property, onPropertyChange }) {
                 <div className="pi-grid">
                   {/* Same pills as "Which vehicles can reach it?" below, so the two questions look alike. */}
                   <fieldset className={`pi-field ${reachErrors.vehicleAccess ? 'has-error' : ''} ${fLoc('vehicleAccess') ? 'has-flag' : ''}`}>
-                    <legend className="pi-label">Can a vehicle reach the property entrance?</legend>
+                    <legend className="pi-label">Can a vehicle reach the property entrance? <span className="req-mark" aria-hidden="true">*</span></legend>
                     <div className="pi-segments">
                       {[['yes', 'Yes'], ['no', 'No']].map(([value, label]) => (
                         <label key={value} className={`pi-segment ${reachInfo.vehicleAccess === value ? 'is-on' : ''}`}>
@@ -1681,7 +1684,7 @@ export function PropertyInfoPage({ property, onPropertyChange }) {
                     <FlagNote flag={fLoc('vehicleAccess')} />
                   </fieldset>
                   <fieldset className={`pi-field ${reachErrors.vehicleTypeMode ? 'has-error' : ''} ${fLoc('vehicleTypeMode') ? 'has-flag' : ''}`}>
-                    <legend className="pi-label">Which vehicles can reach it?</legend>
+                    <legend className="pi-label">Which vehicles can reach it? <span className="req-mark" aria-hidden="true">*</span></legend>
                     <div className="pi-segments">
                       {[['all', 'All vehicles'], ['selected', 'Only some']].map(([value, label]) => (
                         <label key={value} className={`pi-segment ${reachInfo.vehicleTypeMode === value ? 'is-on' : ''}`}>
@@ -1696,7 +1699,7 @@ export function PropertyInfoPage({ property, onPropertyChange }) {
                   </fieldset>
                   {reachInfo.vehicleTypeMode === 'selected' && (
                     <fieldset className={`pi-field pi-policy-check-field span-all ${reachErrors.vehicleTypes ? 'has-error' : ''} ${fLoc('vehicleTypes') ? 'has-flag' : ''}`}>
-                      <legend className="pi-label">Vehicle types</legend>
+                      <legend className="pi-label">Vehicle types <span className="req-mark" aria-hidden="true">*</span></legend>
                       <div className="pi-policy-check-grid">
                         {VEHICLE_TYPE_OPTIONS.map((item) => (
                           <label key={item.id} className={`pi-policy-check ${reachInfo.vehicleTypes.includes(item.id) ? 'is-on' : ''}`} title={item.detail}>
@@ -1709,7 +1712,7 @@ export function PropertyInfoPage({ property, onPropertyChange }) {
                       <FlagNote flag={fLoc('vehicleTypes')} />
                     </fieldset>
                   )}
-                  <TextField full as="textarea" rows={6} label="Directions" value={reachInfo.directions} maxLength={DIRECTIONS_MAX}
+                  <TextField full as="textarea" rows={6} label="Directions" required value={reachInfo.directions} maxLength={DIRECTIONS_MAX}
                     onChange={(event) => setReachValue('directions', event.target.value)} error={reachErrors.directions} flag={fLoc('directions')}
                     hint={`${reachInfo.directions.trim().length} / ${DIRECTIONS_MAX} characters · at least 100`}
                     placeholder="From the nearest highway or station: turns, landmarks, where to park." />
@@ -1946,12 +1949,12 @@ export function PropertyInfoPage({ property, onPropertyChange }) {
 
                   {activeRoomCategory.id === 'roomType' && (
                     <div className="pi-grid pi-room-grid">
-                      <ResponsiveSelectField label="Room type" value={roomsInfo.roomType} onChange={setRoom('roomType')} options={ROOM_TYPE_OPTIONS} error={roomErrors.roomType} flag={fRoom('roomType')} />
-                      <ResponsiveSelectField label="Room view" value={roomsInfo.roomView} onChange={setRoom('roomView')} options={ROOM_VIEW_OPTIONS} error={roomErrors.roomView} flag={fRoom('roomView')} />
-                      <TextField label="Room size" type="number" min="1" value={roomsInfo.roomSize} onChange={setRoom('roomSize')} placeholder="e.g. 350" error={roomErrors.roomSize} flag={fRoom('roomSize')} />
-                      <ResponsiveSelectField label="Size unit" value={roomsInfo.roomSizeUnit} onChange={setRoom('roomSizeUnit')} options={ROOM_SIZE_UNITS} error={roomErrors.roomSizeUnit} flag={fRoom('roomSizeUnit')} />
-                      <TextField full label="Display room name" value={roomsInfo.roomName} maxLength={TEXT_MAX.roomName} onChange={setRoom('roomName')} placeholder="e.g. Sea View Deluxe" error={roomErrors.roomName} flag={fRoom('roomName')} />
-                      <TextField label="No. of rooms" type="number" min="1" value={roomsInfo.roomCount} onChange={setRoom('roomCount')} placeholder="e.g. 12" error={roomErrors.roomCount} flag={fRoom('roomCount')} />
+                      <ResponsiveSelectField label="Room type" required value={roomsInfo.roomType} onChange={setRoom('roomType')} options={ROOM_TYPE_OPTIONS} error={roomErrors.roomType} flag={fRoom('roomType')} />
+                      <ResponsiveSelectField label="Room view" required value={roomsInfo.roomView} onChange={setRoom('roomView')} options={ROOM_VIEW_OPTIONS} error={roomErrors.roomView} flag={fRoom('roomView')} />
+                      <TextField label="Room size" required type="number" min="1" value={roomsInfo.roomSize} onChange={setRoom('roomSize')} placeholder="e.g. 350" error={roomErrors.roomSize} flag={fRoom('roomSize')} />
+                      <ResponsiveSelectField label="Size unit" required value={roomsInfo.roomSizeUnit} onChange={setRoom('roomSizeUnit')} options={ROOM_SIZE_UNITS} error={roomErrors.roomSizeUnit} flag={fRoom('roomSizeUnit')} />
+                      <TextField full label="Display room name" required value={roomsInfo.roomName} maxLength={TEXT_MAX.roomName} onChange={setRoom('roomName')} placeholder="e.g. Sea View Deluxe" error={roomErrors.roomName} flag={fRoom('roomName')} />
+                      <TextField label="No. of rooms" required type="number" min="1" value={roomsInfo.roomCount} onChange={setRoom('roomCount')} placeholder="e.g. 12" error={roomErrors.roomCount} flag={fRoom('roomCount')} />
                       <TextField full as="textarea" rows={4} label="Room description (optional)" value={roomsInfo.description} maxLength={ROOM_DESCRIPTION_MAX}
                         onChange={setRoom('description')} error={roomErrors.description} flag={fRoom('description')} hint={`${roomsInfo.description.length} / ${ROOM_DESCRIPTION_MAX} characters`}
                         placeholder="e.g. Spacious room with a queen bed and a city view." />
@@ -1960,35 +1963,35 @@ export function PropertyInfoPage({ property, onPropertyChange }) {
 
                   {activeRoomCategory.id === 'arrangementOccupancy' && (
                     <div className="pi-grid pi-room-grid pwx-occupancy-grid">
-                      <BedRows label="Beds in the room" rows={roomsInfo.beds} onChange={(rows) => setRoomValue('beds', rows)} error={roomErrors.beds} flag={fRoom('beds')} />
+                      <BedRows label={<>Beds in the room <span className="req-mark" aria-hidden="true">*</span></>} rows={roomsInfo.beds} onChange={(rows) => setRoomValue('beds', rows)} error={roomErrors.beds} flag={fRoom('beds')} />
                       <BedRows label="Alternate bed arrangement (optional)" hint="Another way the room can be made up, e.g. 2 single beds instead of 1 double."
                         rows={roomsInfo.alternateBeds} onChange={(rows) => setRoomValue('alternateBeds', rows)} error={roomErrors.alternateBeds} flag={fRoom('alternateBeds')} allowEmpty />
-                      <TextField label="Base adults" type="number" min="1" max="50" inputMode="numeric" value={roomsInfo.baseAdults} onChange={setRoom('baseAdults')} error={roomErrors.baseAdults} flag={fRoom('baseAdults')} hint="Covered by the room rate." />
-                      <TextField label="Max adults" type="number" min="1" max="50" inputMode="numeric" value={roomsInfo.maxAdults} onChange={setRoom('maxAdults')} error={roomErrors.maxAdults} flag={fRoom('maxAdults')} />
-                      <TextField label="Base children" type="number" min="0" max="50" inputMode="numeric" value={roomsInfo.baseChildren} onChange={setRoom('baseChildren')} error={roomErrors.baseChildren} flag={fRoom('baseChildren')} hint="Covered by the room rate." />
-                      <TextField label="Max children" type="number" min="0" max="50" inputMode="numeric" value={roomsInfo.maxChildren} onChange={setRoom('maxChildren')} error={roomErrors.maxChildren} flag={fRoom('maxChildren')} />
-                      <TextField label="Maximum occupancy" type="number" min="1" max="100" inputMode="numeric" value={roomsInfo.maxOccupancy} onChange={setRoom('maxOccupancy')} error={roomErrors.maxOccupancy} flag={fRoom('maxOccupancy')} hint="Most guests (adults + children) in one room." />
-                      <PolicyYesNo name="pi-room-extra-beds" legend="Are extra beds allowed?" value={roomsInfo.extraBedsAllowed} onChange={(value) => setRoomValue('extraBedsAllowed', value)} error={roomErrors.extraBedsAllowed} flag={fRoom('extraBedsAllowed')} />
+                      <TextField label="Base adults" required type="number" min="1" max="50" inputMode="numeric" value={roomsInfo.baseAdults} onChange={setRoom('baseAdults')} error={roomErrors.baseAdults} flag={fRoom('baseAdults')} hint="Covered by the room rate." />
+                      <TextField label="Max adults" required type="number" min="1" max="50" inputMode="numeric" value={roomsInfo.maxAdults} onChange={setRoom('maxAdults')} error={roomErrors.maxAdults} flag={fRoom('maxAdults')} />
+                      <TextField label="Base children" required type="number" min="0" max="50" inputMode="numeric" value={roomsInfo.baseChildren} onChange={setRoom('baseChildren')} error={roomErrors.baseChildren} flag={fRoom('baseChildren')} hint="Covered by the room rate." />
+                      <TextField label="Max children" required type="number" min="0" max="50" inputMode="numeric" value={roomsInfo.maxChildren} onChange={setRoom('maxChildren')} error={roomErrors.maxChildren} flag={fRoom('maxChildren')} />
+                      <TextField label="Maximum occupancy" required type="number" min="1" max="100" inputMode="numeric" value={roomsInfo.maxOccupancy} onChange={setRoom('maxOccupancy')} error={roomErrors.maxOccupancy} flag={fRoom('maxOccupancy')} hint="Most guests (adults + children) in one room." />
+                      <PolicyYesNo name="pi-room-extra-beds" legend="Are extra beds allowed?" required value={roomsInfo.extraBedsAllowed} onChange={(value) => setRoomValue('extraBedsAllowed', value)} error={roomErrors.extraBedsAllowed} flag={fRoom('extraBedsAllowed')} />
                       {roomsInfo.extraBedsAllowed === 'yes' && (
-                        <TextField label="Most extra beds" type="number" min="1" max="20" inputMode="numeric" value={roomsInfo.maxExtraBeds} onChange={setRoom('maxExtraBeds')} error={roomErrors.maxExtraBeds} flag={fRoom('maxExtraBeds')} />
+                        <TextField label="Most extra beds" required type="number" min="1" max="20" inputMode="numeric" value={roomsInfo.maxExtraBeds} onChange={setRoom('maxExtraBeds')} error={roomErrors.maxExtraBeds} flag={fRoom('maxExtraBeds')} />
                       )}
                     </div>
                   )}
 
                   {activeRoomCategory.id === 'bathroomDetails' && (
                     <div className="pi-grid pi-room-grid">
-                      <TextField label="No. of bathrooms" type="number" min="1" value={roomsInfo.bathroomCount} onChange={setRoom('bathroomCount')} placeholder="e.g. 1" error={roomErrors.bathroomCount} flag={fRoom('bathroomCount')} />
-                      <PolicyYesNo name="pi-room-smoking" legend="Is this a smoking room?" value={roomsInfo.smokingAllowed} onChange={(value) => setRoomValue('smokingAllowed', value)} error={roomErrors.smokingAllowed} flag={fRoom('smokingAllowed')} />
+                      <TextField label="No. of bathrooms" required type="number" min="1" value={roomsInfo.bathroomCount} onChange={setRoom('bathroomCount')} placeholder="e.g. 1" error={roomErrors.bathroomCount} flag={fRoom('bathroomCount')} />
+                      <PolicyYesNo name="pi-room-smoking" legend="Is this a smoking room?" required value={roomsInfo.smokingAllowed} onChange={(value) => setRoomValue('smokingAllowed', value)} error={roomErrors.smokingAllowed} flag={fRoom('smokingAllowed')} />
                     </div>
                   )}
 
                   {activeRoomCategory.id === 'mealRateInventory' && (
                     <div className="pi-grid pi-room-grid">
-                      <ResponsiveSelectField label="Meal option" value={roomsInfo.mealOption} onChange={setRoom('mealOption')} options={MEAL_OPTIONS} error={roomErrors.mealOption} flag={fRoom('mealOption')} />
-                      <TextField label="Room-only price per room (₹ / night)" type="number" min="1" step="1" value={roomsInfo.pricePerGuest} onChange={setRoom('pricePerGuest')} placeholder="e.g. 3500" error={roomErrors.pricePerGuest} flag={fRoom('pricePerGuest')} />
-                      <TextField label="Extra adult charge (₹ / night)" type="number" min="0" inputMode="decimal" value={roomsInfo.extraAdultRate} onChange={setRoom('extraAdultRate')} error={roomErrors.extraAdultRate} flag={fRoom('extraAdultRate')} hint="Per adult above the base adults. 0 for none." />
-                      <TextField label="Paid child charge (₹ / night)" type="number" min="0" inputMode="decimal" value={roomsInfo.childRate} onChange={setRoom('childRate')} error={roomErrors.childRate} flag={fRoom('childRate')} hint="Per child above the base children. 0 for none." />
-                      <TextField label="Minimum nights" type="number" min="1" max="30" inputMode="numeric" value={roomsInfo.minNights} onChange={setRoom('minNights')} error={roomErrors.minNights} flag={fRoom('minNights')} hint="1 to 30." />
+                      <ResponsiveSelectField label="Meal option" required value={roomsInfo.mealOption} onChange={setRoom('mealOption')} options={MEAL_OPTIONS} error={roomErrors.mealOption} flag={fRoom('mealOption')} />
+                      <TextField label="Room-only price per room (₹ / night)" required type="number" min="1" step="1" value={roomsInfo.pricePerGuest} onChange={setRoom('pricePerGuest')} placeholder="e.g. 3500" error={roomErrors.pricePerGuest} flag={fRoom('pricePerGuest')} />
+                      <TextField label="Extra adult charge (₹ / night)" required type="number" min="0" inputMode="decimal" value={roomsInfo.extraAdultRate} onChange={setRoom('extraAdultRate')} error={roomErrors.extraAdultRate} flag={fRoom('extraAdultRate')} hint="Per adult above the base adults. 0 for none." />
+                      <TextField label="Paid child charge (₹ / night)" required type="number" min="0" inputMode="decimal" value={roomsInfo.childRate} onChange={setRoom('childRate')} error={roomErrors.childRate} flag={fRoom('childRate')} hint="Per child above the base children. 0 for none." />
+                      <TextField label="Minimum nights" required type="number" min="1" max="30" inputMode="numeric" value={roomsInfo.minNights} onChange={setRoom('minNights')} error={roomErrors.minNights} flag={fRoom('minNights')} hint="1 to 30." />
                     </div>
                   )}
 
@@ -2221,14 +2224,14 @@ export function PropertyInfoPage({ property, onPropertyChange }) {
 
                   {activePolicyCategory.id === 'checkInOutTime' && (
                     <div className="pi-grid pi-policy-grid pi-policy-time-grid">
-                      <ResponsiveSelectField label="Check-in time" value={policiesInfo.checkInTime} onChange={setPolicy('checkInTime')} options={POLICY_TIME_OPTIONS} error={policyErrors.checkInTime} flag={fPol('checkInTime')} />
-                      <ResponsiveSelectField label="Check-out time" value={policiesInfo.checkOutTime} onChange={setPolicy('checkOutTime')} options={POLICY_TIME_OPTIONS} error={policyErrors.checkOutTime} flag={fPol('checkOutTime')} />
+                      <ResponsiveSelectField label="Check-in time" required value={policiesInfo.checkInTime} onChange={setPolicy('checkInTime')} options={POLICY_TIME_OPTIONS} error={policyErrors.checkInTime} flag={fPol('checkInTime')} />
+                      <ResponsiveSelectField label="Check-out time" required value={policiesInfo.checkOutTime} onChange={setPolicy('checkOutTime')} options={POLICY_TIME_OPTIONS} error={policyErrors.checkOutTime} flag={fPol('checkOutTime')} />
                     </div>
                   )}
 
                   {activePolicyCategory.id === 'cancellation' && (
                     <div className="pi-policy-stack">
-                      <p className="pi-policy-note">Choose the free-cancellation window you offer guests.</p>
+                      <p className="pi-policy-note">Choose the free-cancellation window you offer guests. <span className="req-mark" aria-hidden="true">*</span></p>
                       <PolicyRadioList
                         name="pi-policy-cancellation"
                         options={CANCELLATION_OPTIONS}
@@ -2241,11 +2244,11 @@ export function PropertyInfoPage({ property, onPropertyChange }) {
 
                   {activePolicyCategory.id === 'propertyRules' && (
                     <div className="pi-grid pi-policy-grid pi-policy-rules-grid">
-                      <PolicyYesNo name="pi-policy-unmarried" legend="Do you allow unmarried couples?" value={policiesInfo.unmarriedCouples} onChange={setPolicyChoice('unmarriedCouples')} error={policyErrors.unmarriedCouples} flag={fPol('unmarriedCouples')} />
-                      <PolicyYesNo name="pi-policy-below18" legend="Do you allow guests below 18?" value={policiesInfo.below18} onChange={setPolicyChoice('below18')} error={policyErrors.below18} flag={fPol('below18')} />
-                      <PolicyYesNo name="pi-policy-male-group" legend="Do you allow male group only?" value={policiesInfo.maleGroupOnly} onChange={setPolicyChoice('maleGroupOnly')} error={policyErrors.maleGroupOnly} flag={fPol('maleGroupOnly')} />
+                      <PolicyYesNo name="pi-policy-unmarried" legend="Do you allow unmarried couples?" required value={policiesInfo.unmarriedCouples} onChange={setPolicyChoice('unmarriedCouples')} error={policyErrors.unmarriedCouples} flag={fPol('unmarriedCouples')} />
+                      <PolicyYesNo name="pi-policy-below18" legend="Do you allow guests below 18?" required value={policiesInfo.below18} onChange={setPolicyChoice('below18')} error={policyErrors.below18} flag={fPol('below18')} />
+                      <PolicyYesNo name="pi-policy-male-group" legend="Do you allow male group only?" required value={policiesInfo.maleGroupOnly} onChange={setPolicyChoice('maleGroupOnly')} error={policyErrors.maleGroupOnly} flag={fPol('maleGroupOnly')} />
                       <fieldset className={`pi-field pi-policy-check-field span-all ${policyErrors.identityProofs ? 'has-error' : ''} ${fPol('identityProofs') ? 'has-flag' : ''}`}>
-                        <legend className="pi-label">Acceptable identity proofs</legend>
+                        <legend className="pi-label">Acceptable identity proofs <span className="req-mark" aria-hidden="true">*</span></legend>
                         <div className="pi-policy-check-grid">
                           {IDENTITY_PROOF_OPTIONS.map(([value, label]) => (
                             <label key={value} className={`pi-policy-check ${policiesInfo.identityProofs.includes(value) ? 'is-on' : ''}`}>
@@ -2261,51 +2264,51 @@ export function PropertyInfoPage({ property, onPropertyChange }) {
                         {policyErrors.identityProofs && <span className="field-error" role="alert">{policyErrors.identityProofs}</span>}
                         <FlagNote flag={fPol('identityProofs')} />
                       </fieldset>
-                      <PolicyYesNo name="pi-policy-same-city" legend="Do you accept guests with a local (same-city) ID?" value={policiesInfo.sameCityIdsAllowed} onChange={setPolicyChoice('sameCityIdsAllowed')} error={policyErrors.sameCityIdsAllowed} flag={fPol('sameCityIdsAllowed')} />
+                      <PolicyYesNo name="pi-policy-same-city" legend="Do you accept guests with a local (same-city) ID?" required value={policiesInfo.sameCityIdsAllowed} onChange={setPolicyChoice('sameCityIdsAllowed')} error={policyErrors.sameCityIdsAllowed} flag={fPol('sameCityIdsAllowed')} />
                     </div>
                   )}
 
                   {activePolicyCategory.id === 'bookingChanges' && (
                     <div className="pi-grid pi-policy-grid pi-policy-rules-grid">
-                      <PolicyYesNo name="pi-policy-grace" legend="Do you give a grace period to cancel non-refundable bookings free?" value={policiesInfo.graceEnabled} onChange={setPolicyChoice('graceEnabled')} error={policyErrors.graceEnabled} flag={fPol('graceEnabled')} />
+                      <PolicyYesNo name="pi-policy-grace" legend="Do you give a grace period to cancel non-refundable bookings free?" required value={policiesInfo.graceEnabled} onChange={setPolicyChoice('graceEnabled')} error={policyErrors.graceEnabled} flag={fPol('graceEnabled')} />
                       {POLICY_CONDITIONAL_FIELDS.graceHours(policiesInfo) && (
                         <>
-                          <TextField label="Grace period (hours after booking)" type="number" min="1" max="72" inputMode="numeric" value={policiesInfo.graceHours} onChange={setPolicy('graceHours')} error={policyErrors.graceHours} flag={fPol('graceHours')} hint="1 to 72 hours." />
-                          <TextField label="Only when check-in is at least (days away)" type="number" min="1" max="60" inputMode="numeric" value={policiesInfo.graceMinLeadDays} onChange={setPolicy('graceMinLeadDays')} error={policyErrors.graceMinLeadDays} flag={fPol('graceMinLeadDays')} hint="1 to 60 days." />
+                          <TextField label="Grace period (hours after booking)" required type="number" min="1" max="72" inputMode="numeric" value={policiesInfo.graceHours} onChange={setPolicy('graceHours')} error={policyErrors.graceHours} flag={fPol('graceHours')} hint="1 to 72 hours." />
+                          <TextField label="Only when check-in is at least (days away)" required type="number" min="1" max="60" inputMode="numeric" value={policiesInfo.graceMinLeadDays} onChange={setPolicy('graceMinLeadDays')} error={policyErrors.graceMinLeadDays} flag={fPol('graceMinLeadDays')} hint="1 to 60 days." />
                         </>
                       )}
-                      <PolicyYesNo name="pi-policy-name-change" legend="Can guests change the guest name after booking?" value={policiesInfo.allowGuestNameChange} onChange={setPolicyChoice('allowGuestNameChange')} error={policyErrors.allowGuestNameChange} flag={fPol('allowGuestNameChange')} />
+                      <PolicyYesNo name="pi-policy-name-change" legend="Can guests change the guest name after booking?" required value={policiesInfo.allowGuestNameChange} onChange={setPolicyChoice('allowGuestNameChange')} error={policyErrors.allowGuestNameChange} flag={fPol('allowGuestNameChange')} />
                     </div>
                   )}
 
                   {activePolicyCategory.id === 'housePolicies' && (
                     <div className="pi-grid pi-policy-grid pi-policy-rules-grid">
-                      <PolicyYesNo name="pi-policy-early" legend="Do you offer early check-in?" value={policiesInfo.earlyCheckInAllowed} onChange={setPolicyChoice('earlyCheckInAllowed')} error={policyErrors.earlyCheckInAllowed} flag={fPol('earlyCheckInAllowed')} />
+                      <PolicyYesNo name="pi-policy-early" legend="Do you offer early check-in?" required value={policiesInfo.earlyCheckInAllowed} onChange={setPolicyChoice('earlyCheckInAllowed')} error={policyErrors.earlyCheckInAllowed} flag={fPol('earlyCheckInAllowed')} />
                       {POLICY_CONDITIONAL_FIELDS.earlyCheckInFee(policiesInfo) && (
-                        <TextField label="Early check-in fee (₹)" type="number" min="0" step="0.01" inputMode="decimal" value={policiesInfo.earlyCheckInFee} onChange={setPolicy('earlyCheckInFee')} error={policyErrors.earlyCheckInFee} flag={fPol('earlyCheckInFee')} hint="0 = free, subject to availability." />
+                        <TextField label="Early check-in fee (₹)" required type="number" min="0" step="0.01" inputMode="decimal" value={policiesInfo.earlyCheckInFee} onChange={setPolicy('earlyCheckInFee')} error={policyErrors.earlyCheckInFee} flag={fPol('earlyCheckInFee')} hint="0 = free, subject to availability." />
                       )}
-                      <PolicyYesNo name="pi-policy-late" legend="Do you offer late check-out?" value={policiesInfo.lateCheckOutAllowed} onChange={setPolicyChoice('lateCheckOutAllowed')} error={policyErrors.lateCheckOutAllowed} flag={fPol('lateCheckOutAllowed')} />
+                      <PolicyYesNo name="pi-policy-late" legend="Do you offer late check-out?" required value={policiesInfo.lateCheckOutAllowed} onChange={setPolicyChoice('lateCheckOutAllowed')} error={policyErrors.lateCheckOutAllowed} flag={fPol('lateCheckOutAllowed')} />
                       {POLICY_CONDITIONAL_FIELDS.lateCheckOutFee(policiesInfo) && (
-                        <TextField label="Late check-out fee (₹)" type="number" min="0" step="0.01" inputMode="decimal" value={policiesInfo.lateCheckOutFee} onChange={setPolicy('lateCheckOutFee')} error={policyErrors.lateCheckOutFee} flag={fPol('lateCheckOutFee')} hint="0 = free, subject to availability." />
+                        <TextField label="Late check-out fee (₹)" required type="number" min="0" step="0.01" inputMode="decimal" value={policiesInfo.lateCheckOutFee} onChange={setPolicy('lateCheckOutFee')} error={policyErrors.lateCheckOutFee} flag={fPol('lateCheckOutFee')} hint="0 = free, subject to availability." />
                       )}
-                      <ResponsiveSelectField label="Minimum check-in age" value={policiesInfo.minCheckInAge} onChange={setPolicy('minCheckInAge')} options={MIN_CHECK_IN_AGE_OPTIONS} error={policyErrors.minCheckInAge} flag={fPol('minCheckInAge')} />
-                      <PolicyYesNo name="pi-policy-deposit" legend="Do guests pay a security deposit at check-in?" value={policiesInfo.securityDepositRequired} onChange={setPolicyChoice('securityDepositRequired')} error={policyErrors.securityDepositRequired} flag={fPol('securityDepositRequired')} />
+                      <ResponsiveSelectField label="Minimum check-in age" required value={policiesInfo.minCheckInAge} onChange={setPolicy('minCheckInAge')} options={MIN_CHECK_IN_AGE_OPTIONS} error={policyErrors.minCheckInAge} flag={fPol('minCheckInAge')} />
+                      <PolicyYesNo name="pi-policy-deposit" legend="Do guests pay a security deposit at check-in?" required value={policiesInfo.securityDepositRequired} onChange={setPolicyChoice('securityDepositRequired')} error={policyErrors.securityDepositRequired} flag={fPol('securityDepositRequired')} />
                       {POLICY_CONDITIONAL_FIELDS.securityDepositAmount(policiesInfo) && (
-                        <TextField label="Security deposit (₹)" type="number" min="1" step="0.01" inputMode="decimal" value={policiesInfo.securityDepositAmount} onChange={setPolicy('securityDepositAmount')} error={policyErrors.securityDepositAmount} flag={fPol('securityDepositAmount')} />
+                        <TextField label="Security deposit (₹)" required type="number" min="1" step="0.01" inputMode="decimal" value={policiesInfo.securityDepositAmount} onChange={setPolicy('securityDepositAmount')} error={policyErrors.securityDepositAmount} flag={fPol('securityDepositAmount')} />
                       )}
-                      <ChipChecks legend="Payment methods accepted at the hotel" options={PAYMENT_METHOD_OPTIONS} value={policiesInfo.paymentMethodsAtHotel}
+                      <ChipChecks legend="Payment methods accepted at the hotel" required options={PAYMENT_METHOD_OPTIONS} value={policiesInfo.paymentMethodsAtHotel}
                         onChange={(value) => setPolicyValue('paymentMethodsAtHotel', value)} error={policyErrors.paymentMethodsAtHotel} flag={fPol('paymentMethodsAtHotel')} />
                     </div>
                   )}
 
                   {activePolicyCategory.id === 'childAge' && (
                     <div className="pi-grid pi-policy-grid pi-policy-rules-grid">
-                      <PolicyYesNo name="pi-policy-children" legend="Are children allowed?" value={policiesInfo.childrenAllowed} onChange={setPolicyChoice('childrenAllowed')} error={policyErrors.childrenAllowed} flag={fPol('childrenAllowed')} />
+                      <PolicyYesNo name="pi-policy-children" legend="Are children allowed?" required value={policiesInfo.childrenAllowed} onChange={setPolicyChoice('childrenAllowed')} error={policyErrors.childrenAllowed} flag={fPol('childrenAllowed')} />
                       {POLICY_CONDITIONAL_FIELDS.freeMaxAge(policiesInfo) && (
                         <>
-                          <ResponsiveSelectField label="Children stay free up to age" value={policiesInfo.freeMaxAge} onChange={setPolicy('freeMaxAge')}
+                          <ResponsiveSelectField label="Children stay free up to age" required value={policiesInfo.freeMaxAge} onChange={setPolicy('freeMaxAge')}
                             options={[['', 'Select age'], ...Array.from({ length: 13 }, (_, age) => [String(age), `${age} years`])]} error={policyErrors.freeMaxAge} flag={fPol('freeMaxAge')} />
-                          <ResponsiveSelectField label="Child rate applies up to age" value={policiesInfo.paidMaxAge} onChange={setPolicy('paidMaxAge')}
+                          <ResponsiveSelectField label="Child rate applies up to age" required value={policiesInfo.paidMaxAge} onChange={setPolicy('paidMaxAge')}
                             options={[['', 'Select age'], ...Array.from({ length: 17 }, (_, index) => [String(index + 1), `${index + 1} years`])]} error={policyErrors.paidMaxAge} flag={fPol('paidMaxAge')} />
                         </>
                       )}
@@ -2315,29 +2318,29 @@ export function PropertyInfoPage({ property, onPropertyChange }) {
 
                   {activePolicyCategory.id === 'restrictions' && (
                     <div className="pi-grid pi-policy-grid pi-policy-rules-grid">
-                      <PolicyYesNo name="pi-policy-smoking" legend="Is smoking allowed?" value={policiesInfo.smokingAllowed} onChange={setPolicyChoice('smokingAllowed')} error={policyErrors.smokingAllowed} flag={fPol('smokingAllowed')} />
-                      <PolicyYesNo name="pi-policy-parties" legend="Are private parties allowed?" value={policiesInfo.privateParties} onChange={setPolicyChoice('privateParties')} error={policyErrors.privateParties} flag={fPol('privateParties')} />
-                      <PolicyYesNo name="pi-policy-wheelchair" legend="Can guests who use a wheelchair be accommodated?" value={policiesInfo.wheelchairAccess} onChange={setPolicyChoice('wheelchairAccess')} error={policyErrors.wheelchairAccess} flag={fPol('wheelchairAccess')} />
-                      <PolicyYesNo name="pi-policy-visitors" legend="Can guests invite outside visitors?" value={policiesInfo.outsideVisitors} onChange={setPolicyChoice('outsideVisitors')} error={policyErrors.outsideVisitors} flag={fPol('outsideVisitors')} />
+                      <PolicyYesNo name="pi-policy-smoking" legend="Is smoking allowed?" required value={policiesInfo.smokingAllowed} onChange={setPolicyChoice('smokingAllowed')} error={policyErrors.smokingAllowed} flag={fPol('smokingAllowed')} />
+                      <PolicyYesNo name="pi-policy-parties" legend="Are private parties allowed?" required value={policiesInfo.privateParties} onChange={setPolicyChoice('privateParties')} error={policyErrors.privateParties} flag={fPol('privateParties')} />
+                      <PolicyYesNo name="pi-policy-wheelchair" legend="Can guests who use a wheelchair be accommodated?" required value={policiesInfo.wheelchairAccess} onChange={setPolicyChoice('wheelchairAccess')} error={policyErrors.wheelchairAccess} flag={fPol('wheelchairAccess')} />
+                      <PolicyYesNo name="pi-policy-visitors" legend="Can guests invite outside visitors?" required value={policiesInfo.outsideVisitors} onChange={setPolicyChoice('outsideVisitors')} error={policyErrors.outsideVisitors} flag={fPol('outsideVisitors')} />
                     </div>
                   )}
 
                   {activePolicyCategory.id === 'petPolicy' && (
                     <div className="pi-grid pi-policy-grid pi-policy-rules-grid">
-                      <PolicyYesNo name="pi-policy-pet-living" legend="Is there a pet living in the property?" value={policiesInfo.petLivingOnProperty} onChange={setPolicyChoice('petLivingOnProperty')} error={policyErrors.petLivingOnProperty} flag={fPol('petLivingOnProperty')} />
-                      <PolicyYesNo name="pi-policy-pets-allowed" legend="Are pets allowed?" value={policiesInfo.petsAllowed} onChange={setPolicyChoice('petsAllowed')} error={policyErrors.petsAllowed} flag={fPol('petsAllowed')} />
+                      <PolicyYesNo name="pi-policy-pet-living" legend="Is there a pet living in the property?" required value={policiesInfo.petLivingOnProperty} onChange={setPolicyChoice('petLivingOnProperty')} error={policyErrors.petLivingOnProperty} flag={fPol('petLivingOnProperty')} />
+                      <PolicyYesNo name="pi-policy-pets-allowed" legend="Are pets allowed?" required value={policiesInfo.petsAllowed} onChange={setPolicyChoice('petsAllowed')} error={policyErrors.petsAllowed} flag={fPol('petsAllowed')} />
                       {POLICY_CONDITIONAL_FIELDS.petTypes(policiesInfo) && (
                         <>
-                          <ChipChecks legend="Which pets?" options={(MASTER_LISTS.petType ?? []).filter(([code]) => code)} value={policiesInfo.petTypes}
+                          <ChipChecks legend="Which pets?" required options={(MASTER_LISTS.petType ?? []).filter(([code]) => code)} value={policiesInfo.petTypes}
                             onChange={(value) => setPolicyValue('petTypes', value)} error={policyErrors.petTypes} flag={fPol('petTypes')} />
-                          <PolicyYesNo name="pi-policy-pet-food" legend="Is pet food available?" value={policiesInfo.petFoodAvailable} onChange={setPolicyChoice('petFoodAvailable')} error={policyErrors.petFoodAvailable} flag={fPol('petFoodAvailable')} />
-                          <PolicyYesNo name="pi-policy-pet-leash" legend="Must pets be on a leash?" value={policiesInfo.petLeashRequired} onChange={setPolicyChoice('petLeashRequired')} error={policyErrors.petLeashRequired} flag={fPol('petLeashRequired')} />
-                          <TextField label="Most pets per booking" type="number" min="1" max="10" inputMode="numeric" value={policiesInfo.maxPets} onChange={setPolicy('maxPets')} error={policyErrors.maxPets} flag={fPol('maxPets')} hint="1 to 10." />
-                          <PolicyYesNo name="pi-policy-pet-charge" legend="Do you charge for pets?" value={policiesInfo.petChargesEnabled} onChange={setPolicyChoice('petChargesEnabled')} error={policyErrors.petChargesEnabled} flag={fPol('petChargesEnabled')} />
+                          <PolicyYesNo name="pi-policy-pet-food" legend="Is pet food available?" required value={policiesInfo.petFoodAvailable} onChange={setPolicyChoice('petFoodAvailable')} error={policyErrors.petFoodAvailable} flag={fPol('petFoodAvailable')} />
+                          <PolicyYesNo name="pi-policy-pet-leash" legend="Must pets be on a leash?" required value={policiesInfo.petLeashRequired} onChange={setPolicyChoice('petLeashRequired')} error={policyErrors.petLeashRequired} flag={fPol('petLeashRequired')} />
+                          <TextField label="Most pets per booking" required type="number" min="1" max="10" inputMode="numeric" value={policiesInfo.maxPets} onChange={setPolicy('maxPets')} error={policyErrors.maxPets} flag={fPol('maxPets')} hint="1 to 10." />
+                          <PolicyYesNo name="pi-policy-pet-charge" legend="Do you charge for pets?" required value={policiesInfo.petChargesEnabled} onChange={setPolicyChoice('petChargesEnabled')} error={policyErrors.petChargesEnabled} flag={fPol('petChargesEnabled')} />
                           {POLICY_CONDITIONAL_FIELDS.petChargeAmount(policiesInfo) && (
                             <>
-                              <TextField label="Pet charge (₹)" type="number" min="0" step="0.01" inputMode="decimal" value={policiesInfo.petChargeAmount} onChange={setPolicy('petChargeAmount')} error={policyErrors.petChargeAmount} flag={fPol('petChargeAmount')} />
-                              <ResponsiveSelectField label="Charged" value={policiesInfo.petChargeFrequency} onChange={setPolicy('petChargeFrequency')} options={PET_CHARGE_FREQUENCIES} error={policyErrors.petChargeFrequency} flag={fPol('petChargeFrequency')} />
+                              <TextField label="Pet charge (₹)" required type="number" min="0" step="0.01" inputMode="decimal" value={policiesInfo.petChargeAmount} onChange={setPolicy('petChargeAmount')} error={policyErrors.petChargeAmount} flag={fPol('petChargeAmount')} />
+                              <ResponsiveSelectField label="Charged" required value={policiesInfo.petChargeFrequency} onChange={setPolicy('petChargeFrequency')} options={PET_CHARGE_FREQUENCIES} error={policyErrors.petChargeFrequency} flag={fPol('petChargeFrequency')} />
                             </>
                           )}
                           <ChipChecks legend="Areas pets may not enter (optional)" options={PET_AREAS} value={policiesInfo.petRestrictedAreas}
@@ -2349,19 +2352,19 @@ export function PropertyInfoPage({ property, onPropertyChange }) {
 
                   {activePolicyCategory.id === 'checkInOutPolicy' && (
                     <div className="pi-policy-stack">
-                      <PolicyYesNo compact name="pi-policy-24-hour" legend="Do you have the 24-hour check-in/check-out policy?" value={policiesInfo.has24HourPolicy} onChange={setPolicyChoice('has24HourPolicy')} error={policyErrors.has24HourPolicy} flag={fPol('has24HourPolicy')} />
+                      <PolicyYesNo compact name="pi-policy-24-hour" legend="Do you have the 24-hour check-in/check-out policy?" required value={policiesInfo.has24HourPolicy} onChange={setPolicyChoice('has24HourPolicy')} error={policyErrors.has24HourPolicy} flag={fPol('has24HourPolicy')} />
                     </div>
                   )}
 
                   {activePolicyCategory.id === 'infantPolicy' && (
                     <div className="pi-grid pi-policy-grid pi-policy-rules-grid">
-                      <PolicyYesNo name="pi-policy-include-infant" legend="Do you want to include 1 infant per room?" value={policiesInfo.includeInfant} onChange={setPolicyChoice('includeInfant')} error={policyErrors.includeInfant} flag={fPol('includeInfant')} />
+                      <PolicyYesNo name="pi-policy-include-infant" legend="Do you want to include 1 infant per room?" required value={policiesInfo.includeInfant} onChange={setPolicyChoice('includeInfant')} error={policyErrors.includeInfant} flag={fPol('includeInfant')} />
                       {POLICY_CONDITIONAL_FIELDS.infantFoodProvided(policiesInfo) && (
                         <>
-                          <PolicyYesNo name="pi-policy-infant-occupancy" legend="Is the infant counted in the room occupancy?" value={policiesInfo.infantCountedInOccupancy} onChange={setPolicyChoice('infantCountedInOccupancy')} error={policyErrors.infantCountedInOccupancy} flag={fPol('infantCountedInOccupancy')} />
-                          <PolicyYesNo name="pi-policy-infant-food" legend="Do you provide complimentary food like warm milk for infants on request?" value={policiesInfo.infantFoodProvided} onChange={setPolicyChoice('infantFoodProvided')} error={policyErrors.infantFoodProvided} flag={fPol('infantFoodProvided')} />
+                          <PolicyYesNo name="pi-policy-infant-occupancy" legend="Is the infant counted in the room occupancy?" required value={policiesInfo.infantCountedInOccupancy} onChange={setPolicyChoice('infantCountedInOccupancy')} error={policyErrors.infantCountedInOccupancy} flag={fPol('infantCountedInOccupancy')} />
+                          <PolicyYesNo name="pi-policy-infant-food" legend="Do you provide complimentary food like warm milk for infants on request?" required value={policiesInfo.infantFoodProvided} onChange={setPolicyChoice('infantFoodProvided')} error={policyErrors.infantFoodProvided} flag={fPol('infantFoodProvided')} />
                           {POLICY_CONDITIONAL_FIELDS.infantFoodOptions(policiesInfo) && (
-                            <ChipChecks legend="Which infant food?" options={(MASTER_LISTS.infantFood ?? []).filter(([code]) => code)} value={policiesInfo.infantFoodOptions}
+                            <ChipChecks legend="Which infant food?" required options={(MASTER_LISTS.infantFood ?? []).filter(([code]) => code)} value={policiesInfo.infantFoodOptions}
                               onChange={(value) => setPolicyValue('infantFoodOptions', value)} error={policyErrors.infantFoodOptions} flag={fPol('infantFoodOptions')} />
                           )}
                           {POLICY_CONDITIONAL_FIELDS.infantFoodItems(policiesInfo) && (
@@ -2382,27 +2385,27 @@ export function PropertyInfoPage({ property, onPropertyChange }) {
                   {activePolicyCategory.id === 'extraBedInclusion' && (
                     <div className="pi-policy-stack">
                       <p className="pi-policy-note">This confirms whether an extra bed/mattress is included in the adult / paid child rates defined for each rate plan.</p>
-                      <PolicyYesNo compact name="pi-policy-bed-included" legend="Is extra bed/mattress included in extra adult / paid child rates?" value={policiesInfo.extraBedIncluded} onChange={setPolicyChoice('extraBedIncluded')} error={policyErrors.extraBedIncluded} flag={fPol('extraBedIncluded')} />
+                      <PolicyYesNo compact name="pi-policy-bed-included" legend="Is extra bed/mattress included in extra adult / paid child rates?" required value={policiesInfo.extraBedIncluded} onChange={setPolicyChoice('extraBedIncluded')} error={policyErrors.extraBedIncluded} flag={fPol('extraBedIncluded')} />
                       {POLICY_CONDITIONAL_FIELDS.extraBedInclusion(policiesInfo) && (
-                        <ResponsiveSelectField label="Included for" value={policiesInfo.extraBedInclusion} onChange={setPolicy('extraBedInclusion')} options={EXTRA_BED_INCLUSION_OPTIONS} error={policyErrors.extraBedInclusion} flag={fPol('extraBedInclusion')} />
+                        <ResponsiveSelectField label="Included for" required value={policiesInfo.extraBedInclusion} onChange={setPolicy('extraBedInclusion')} options={EXTRA_BED_INCLUSION_OPTIONS} error={policyErrors.extraBedInclusion} flag={fPol('extraBedInclusion')} />
                       )}
                     </div>
                   )}
 
                   {activePolicyCategory.id === 'extraBedPolicy' && (
                     <div className="pi-grid pi-policy-grid pi-policy-rules-grid">
-                      <PolicyYesNo name="pi-policy-adult-bed" legend="Do you provide a bed to extra adults?" value={policiesInfo.extraBedForAdults} onChange={setPolicyChoice('extraBedForAdults')} error={policyErrors.extraBedForAdults} flag={fPol('extraBedForAdults')} />
+                      <PolicyYesNo name="pi-policy-adult-bed" legend="Do you provide a bed to extra adults?" required value={policiesInfo.extraBedForAdults} onChange={setPolicyChoice('extraBedForAdults')} error={policyErrors.extraBedForAdults} flag={fPol('extraBedForAdults')} />
                       {POLICY_CONDITIONAL_FIELDS.adultExtraBedType(policiesInfo) && (
                         <>
-                          <ResponsiveSelectField label="Type of extra bed provided to adults" value={policiesInfo.adultExtraBedType} onChange={setPolicy('adultExtraBedType')} options={EXTRA_BED_TYPE_OPTIONS} error={policyErrors.adultExtraBedType} flag={fPol('adultExtraBedType')} />
-                          <TextField label="Extra bed charge per adult (₹ / night)" type="number" min="0" step="0.01" inputMode="decimal" value={policiesInfo.adultMattressCharge} onChange={setPolicy('adultMattressCharge')} error={policyErrors.adultMattressCharge} flag={fPol('adultMattressCharge')} hint="0 = no charge." />
+                          <ResponsiveSelectField label="Type of extra bed provided to adults" required value={policiesInfo.adultExtraBedType} onChange={setPolicy('adultExtraBedType')} options={EXTRA_BED_TYPE_OPTIONS} error={policyErrors.adultExtraBedType} flag={fPol('adultExtraBedType')} />
+                          <TextField label="Extra bed charge per adult (₹ / night)" required type="number" min="0" step="0.01" inputMode="decimal" value={policiesInfo.adultMattressCharge} onChange={setPolicy('adultMattressCharge')} error={policyErrors.adultMattressCharge} flag={fPol('adultMattressCharge')} hint="0 = no charge." />
                         </>
                       )}
-                      <PolicyYesNo name="pi-policy-kids-bed" legend="Do you provide an extra bed to kids?" value={policiesInfo.extraBedForKids} onChange={setPolicyChoice('extraBedForKids')} error={policyErrors.extraBedForKids} flag={fPol('extraBedForKids')} />
+                      <PolicyYesNo name="pi-policy-kids-bed" legend="Do you provide an extra bed to kids?" required value={policiesInfo.extraBedForKids} onChange={setPolicyChoice('extraBedForKids')} error={policyErrors.extraBedForKids} flag={fPol('extraBedForKids')} />
                       {POLICY_CONDITIONAL_FIELDS.kidExtraBedType(policiesInfo) && (
                         <>
-                          <ResponsiveSelectField label="Type of extra bed provided to kids" value={policiesInfo.kidExtraBedType} onChange={setPolicy('kidExtraBedType')} options={EXTRA_BED_TYPE_OPTIONS} error={policyErrors.kidExtraBedType} flag={fPol('kidExtraBedType')} />
-                          <TextField label="Extra bed charge per child (₹ / night)" type="number" min="0" step="0.01" inputMode="decimal" value={policiesInfo.childMattressCharge} onChange={setPolicy('childMattressCharge')} error={policyErrors.childMattressCharge} flag={fPol('childMattressCharge')} hint="0 = no charge." />
+                          <ResponsiveSelectField label="Type of extra bed provided to kids" required value={policiesInfo.kidExtraBedType} onChange={setPolicy('kidExtraBedType')} options={EXTRA_BED_TYPE_OPTIONS} error={policyErrors.kidExtraBedType} flag={fPol('kidExtraBedType')} />
+                          <TextField label="Extra bed charge per child (₹ / night)" required type="number" min="0" step="0.01" inputMode="decimal" value={policiesInfo.childMattressCharge} onChange={setPolicy('childMattressCharge')} error={policyErrors.childMattressCharge} flag={fPol('childMattressCharge')} hint="0 = no charge." />
                         </>
                       )}
                     </div>
@@ -2411,9 +2414,9 @@ export function PropertyInfoPage({ property, onPropertyChange }) {
                   {activePolicyCategory.id === 'mealRackPrices' && (
                     <div className="pi-policy-stack">
                       <div className="pi-grid pi-policy-grid pi-policy-price-grid">
-                        <TextField label="Breakfast (₹ per room / night)" type="number" min="0" step="0.01" inputMode="decimal" value={policiesInfo.breakfastPrice} onChange={setPolicy('breakfastPrice')} error={policyErrors.breakfastPrice} flag={fPol('breakfastPrice')} />
-                        <TextField label="Lunch (₹ per room / night)" type="number" min="0" step="0.01" inputMode="decimal" value={policiesInfo.lunchPrice} onChange={setPolicy('lunchPrice')} error={policyErrors.lunchPrice} flag={fPol('lunchPrice')} />
-                        <TextField label="Dinner (₹ per room / night)" type="number" min="0" step="0.01" inputMode="decimal" value={policiesInfo.dinnerPrice} onChange={setPolicy('dinnerPrice')} error={policyErrors.dinnerPrice} flag={fPol('dinnerPrice')} />
+                        <TextField label="Breakfast (₹ per room / night)" required type="number" min="0" step="0.01" inputMode="decimal" value={policiesInfo.breakfastPrice} onChange={setPolicy('breakfastPrice')} error={policyErrors.breakfastPrice} flag={fPol('breakfastPrice')} />
+                        <TextField label="Lunch (₹ per room / night)" required type="number" min="0" step="0.01" inputMode="decimal" value={policiesInfo.lunchPrice} onChange={setPolicy('lunchPrice')} error={policyErrors.lunchPrice} flag={fPol('lunchPrice')} />
+                        <TextField label="Dinner (₹ per room / night)" required type="number" min="0" step="0.01" inputMode="decimal" value={policiesInfo.dinnerPrice} onChange={setPolicy('dinnerPrice')} error={policyErrors.dinnerPrice} flag={fPol('dinnerPrice')} />
                       </div>
                       <p className="pi-hint"><Info size={16} aria-hidden="true" />Enter one price per room per night, before taxes, for everyone staying in the room. Guests see this single price; it is never multiplied by the number of guests. Enter 0 when the meal is not served.</p>
                     </div>
@@ -2467,6 +2470,7 @@ export function PropertyInfoPage({ property, onPropertyChange }) {
                   <TextField
                     full
                     label="Property name"
+                    required
                     value={info.propertyName}
                     onChange={set('propertyName')}
                     error={errors.propertyName} flag={fBasic('propertyName')}
@@ -2477,16 +2481,17 @@ export function PropertyInfoPage({ property, onPropertyChange }) {
                   <TextField
                     full
                     label="Display name"
+                    required
                     value={info.displayName}
                     onChange={set('displayName')}
                     error={errors.displayName} flag={fBasic('displayName')}
                     maxLength={100}
                     hint="The name guests see. Same as the property name unless you change it."
                   />
-                  <ResponsiveSelectField label="Accepting bookings since" value={info.bookingSince} onChange={set('bookingSince')} options={bookingYears} error={errors.bookingSince} flag={fBasic('bookingSince')} />
-                  <ResponsiveSelectField label="Property built year" value={info.builtYear} onChange={set('builtYear')} options={years} error={errors.builtYear} flag={fBasic('builtYear')} />
+                  <ResponsiveSelectField label="Accepting bookings since" required value={info.bookingSince} onChange={set('bookingSince')} options={bookingYears} error={errors.bookingSince} flag={fBasic('bookingSince')} />
+                  <ResponsiveSelectField label="Property built year" required value={info.builtYear} onChange={set('builtYear')} options={years} error={errors.builtYear} flag={fBasic('builtYear')} />
                   <fieldset className={`pi-field ${errors.rating ? 'has-error' : ''} ${fBasic('rating') ? 'has-flag' : ''}`}>
-                    <legend className="pi-label">Property rating</legend>
+                    <legend className="pi-label">Property rating <span className="req-mark" aria-hidden="true">*</span></legend>
                     <div className="pi-stars">
                       {PROPERTY_RATINGS.map((rating) => (
                         <label key={rating} className={`pi-star ${selectedRating >= rating ? 'is-filled' : ''} ${selectedRating === rating ? 'is-on' : ''}`}>
@@ -2502,7 +2507,7 @@ export function PropertyInfoPage({ property, onPropertyChange }) {
                     <FlagNote flag={fBasic('rating')} />
                   </fieldset>
                   <fieldset className={`pi-field ${errors.channelManager ? 'has-error' : ''} ${fBasic('channelManager') ? 'has-flag' : ''}`}>
-                    <legend className="pi-label">Do you use a channel manager?</legend>
+                    <legend className="pi-label">Do you use a channel manager? <span className="req-mark" aria-hidden="true">*</span></legend>
                     <div className="pi-segments">
                       {[['yes', 'Yes'], ['no', 'No']].map(([value, label]) => (
                         <label key={value} className={`pi-segment ${info.channelManager === value ? 'is-on' : ''}`}>
@@ -2520,14 +2525,14 @@ export function PropertyInfoPage({ property, onPropertyChange }) {
                   )}
                   <ResponsiveSelectField label="Hotel chain (optional)" value={info.hotelChainChoice} onChange={set('hotelChainChoice')} options={HOTEL_CHAIN_OPTIONS} error={errors.hotelChainChoice} flag={fBasic('hotelChainChoice')} />
                   {info.hotelChainChoice === HOTEL_CHAIN_OTHER && (
-                    <TextField label="Name of the hotel chain" value={info.hotelChainOther} maxLength={100} onChange={set('hotelChainOther')} error={errors.hotelChainOther} placeholder="e.g. Sarovar Hotels" />
+                    <TextField label="Name of the hotel chain" required value={info.hotelChainOther} maxLength={100} onChange={set('hotelChainOther')} error={errors.hotelChainOther} placeholder="e.g. Sarovar Hotels" />
                   )}
                   <TextField label="Number of floors (optional)" type="number" min="0" max="200" inputMode="numeric" value={info.floorCount}
                     onChange={(event) => setValue('floorCount', event.target.value.replace(/\D/g, '').slice(0, 3))} error={errors.floorCount} flag={fBasic('floorCount')} placeholder="e.g. 4" />
                   <TextField label="Number of restaurants (optional)" type="number" min="0" max="50" inputMode="numeric" value={info.restaurantCount}
                     onChange={(event) => setValue('restaurantCount', event.target.value.replace(/\D/g, '').slice(0, 2))} error={errors.restaurantCount} flag={fBasic('restaurantCount')} placeholder="e.g. 1" />
-                  <ResponsiveSelectField label="Currency" value={info.currency} onChange={set('currency')} options={CURRENCY_OPTIONS} error={errors.currency} flag={fBasic('currency')} />
-                  <ResponsiveSelectField label="Time zone" value={info.timezone} onChange={set('timezone')} options={TIMEZONE_OPTIONS} error={errors.timezone} flag={fBasic('timezone')} />
+                  <ResponsiveSelectField label="Currency" required value={info.currency} onChange={set('currency')} options={CURRENCY_OPTIONS} error={errors.currency} flag={fBasic('currency')} />
+                  <ResponsiveSelectField label="Time zone" required value={info.timezone} onChange={set('timezone')} options={TIMEZONE_OPTIONS} error={errors.timezone} flag={fBasic('timezone')} />
                 </div>
                 <Collapsible title="Property description (optional)" subtitle="100–500 words about the property, its rooms and the area." badge={info.description.trim() ? `${wordCount(info.description)} words` : null} forceOpen={Boolean(errors.description || fBasic('description'))}>
                   <div className="pi-grid">
@@ -2542,6 +2547,7 @@ export function PropertyInfoPage({ property, onPropertyChange }) {
                   <VerifiedField
                     field="email"
                     label="Email ID"
+                    required
                     type="email"
                     value={info.email}
                     onChange={set('email')}
@@ -2555,6 +2561,7 @@ export function PropertyInfoPage({ property, onPropertyChange }) {
                   <VerifiedField
                     field="mobile"
                     label="Mobile no."
+                    required
                     type="tel"
                     inputMode="numeric"
                     maxLength={10}
@@ -2568,11 +2575,12 @@ export function PropertyInfoPage({ property, onPropertyChange }) {
                     placeholder="10-digit mobile number"
                   />
                   <TextField label="Landline no. (optional)" type="tel" value={info.landline} maxLength={25} onChange={(event) => setValue('landline', event.target.value.replace(/[^\d+\s()-]/g, ''))} error={errors.landline} flag={fBasic('landline')} autoComplete="tel" placeholder="Include area code" />
-                  <TextField label="Contact person name" value={info.contactPersonName} maxLength={100} onChange={set('contactPersonName')} error={errors.contactPersonName} flag={fBasic('contactPersonName')} autoComplete="name" placeholder="e.g. Rahul Sharma" />
+                  <TextField label="Contact person name" required value={info.contactPersonName} maxLength={100} onChange={set('contactPersonName')} error={errors.contactPersonName} flag={fBasic('contactPersonName')} autoComplete="name" placeholder="e.g. Rahul Sharma" />
                   <TextField label="Designation (optional)" value={info.contactPersonDesignation} maxLength={60} onChange={set('contactPersonDesignation')} error={errors.contactPersonDesignation} flag={fBasic('contactPersonDesignation')} placeholder="e.g. Front office manager" />
                   <TextField
                     full
                     label={`Customer care number(s) · up to ${MAX_CUSTOMER_CARE_NUMBERS}`}
+                    required
                     type="tel"
                     inputMode="numeric"
                     value={info.customerCareNumbers}
@@ -2589,7 +2597,7 @@ export function PropertyInfoPage({ property, onPropertyChange }) {
                     {info.whatsappSameAsMobile && <FlagNote flag={fBasic('whatsappMobile')} />}
                   </div>
                   {!info.whatsappSameAsMobile && (
-                    <TextField label="WhatsApp number" type="tel" inputMode="numeric" maxLength={10} value={info.whatsappMobile}
+                    <TextField label="WhatsApp number" required type="tel" inputMode="numeric" maxLength={10} value={info.whatsappMobile}
                       onChange={(event) => setValue('whatsappMobile', sanitizeMobile(event.target.value))} error={errors.whatsappMobile} flag={fBasic('whatsappMobile')} placeholder="10-digit mobile number" />
                   )}
                 </div>

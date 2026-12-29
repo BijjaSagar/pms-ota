@@ -125,14 +125,14 @@ function OfferEditor({ data, editing, saving, serverError, onCancel, onSave }) {
 
       <fieldset disabled={saving} className="mo-fields">
         <label className="mo-field mo-span-2">
-          <span>Offer name</span>
+          <span>Offer name <span className="req-mark" aria-hidden="true">*</span></span>
           <input ref={firstRef} type="text" maxLength={60} placeholder="e.g. Winter deal" value={form.name}
             aria-invalid={Boolean(errorFor('name', 'Name'))} onChange={(event) => set('name', event.target.value)} />
           {errorFor('name', 'Name') ? <em className="mo-error" role="alert">{errorFor('name', 'Name')}</em> : null}
         </label>
 
         <div className="mo-field mo-span-2">
-          <span id="mo-pct-label">Discount</span>
+          <span id="mo-pct-label">Discount <span className="req-mark" aria-hidden="true">*</span></span>
           <div className="mo-pct-row">
             <div className="mo-pct-input">
               <input type="number" min={data.limits.minPercent} max={data.limits.maxPercent} step={1} inputMode="numeric"
@@ -151,13 +151,13 @@ function OfferEditor({ data, editing, saving, serverError, onCancel, onSave }) {
         </div>
 
         <label className="mo-field">
-          <span>First night</span>
+          <span>First night <span className="req-mark" aria-hidden="true">*</span></span>
           <input type="date" value={form.stayFrom} min={editing && editing.stayFrom < data.today ? undefined : data.today}
             aria-invalid={Boolean(errorFor('stayFrom', 'First night'))} onChange={(event) => set('stayFrom', event.target.value)} />
           {errorFor('stayFrom', 'First night') ? <em className="mo-error" role="alert">{errorFor('stayFrom', 'First night')}</em> : null}
         </label>
         <label className="mo-field">
-          <span>Last night</span>
+          <span>Last night <span className="req-mark" aria-hidden="true">*</span></span>
           <input type="date" value={form.stayTo} min={form.stayFrom || data.today}
             aria-invalid={Boolean(errorFor('stayTo', 'Last night'))} onChange={(event) => set('stayTo', event.target.value)} />
           {errorFor('stayTo', 'Last night') ? <em className="mo-error" role="alert">{errorFor('stayTo', 'Last night')}</em> : null}

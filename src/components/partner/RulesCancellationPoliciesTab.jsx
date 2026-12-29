@@ -238,7 +238,7 @@ export default function RulesCancellationPoliciesTab({ data, busy, onRun }) {
           {Object.keys(errors).length ? <div className="rpw-inline-error" role="alert">{errors.rules || 'Fix the highlighted fields.'}</div> : null}
           <div className="rpw-form-grid">
             <label className="rpw-field is-full">
-              <span>Policy name</span>
+              <span>Policy name <span className="req-mark" aria-hidden="true">*</span></span>
               <input value={form.name} maxLength={80} aria-invalid={Boolean(errors.name)} onChange={(event) => { setForm({ ...form, name: event.target.value }); clearError('name'); }} placeholder="e.g. Free cancellation till 48 hours" />
               {errors.name ? <small className="rpw-field-error">{errors.name}</small> : null}
             </label>

@@ -109,11 +109,11 @@ export function ReviewBookingModal({ booking, onClose, onSubmitted }) {
 
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
           <div>
-            <strong style={{ display: 'block', fontSize: 13 }}>Overall rating</strong>
+            <strong style={{ display: 'block', fontSize: 13 }}>Overall rating <span className="req-mark" aria-hidden="true">*</span></strong>
             <StarPicker value={overallRating} onChange={setOverallRating} label="Overall rating" />
           </div>
           <label style={{ display: 'grid', gap: 4, fontSize: 12 }}>
-            <span>Traveller type</span>
+            <span>Traveller type <span className="req-mark" aria-hidden="true">*</span></span>
             <select
               value={guestType}
               onChange={(e) => setGuestType(e.target.value)}
@@ -149,7 +149,7 @@ export function ReviewBookingModal({ booking, onClose, onSubmitted }) {
         </div>
 
         <label style={{ display: 'grid', gap: 4, fontSize: 12 }}>
-          <span>Review headline (min 3 characters)</span>
+          <span>Review headline (min 3 characters) <span className="req-mark" aria-hidden="true">*</span></span>
           <input
             type="text"
             value={title}
@@ -163,7 +163,7 @@ export function ReviewBookingModal({ booking, onClose, onSubmitted }) {
         </label>
 
         <label style={{ display: 'grid', gap: 4, fontSize: 12 }}>
-          <span>Your review (min 10 characters)</span>
+          <span>Your review (min 10 characters) <span className="req-mark" aria-hidden="true">*</span></span>
           <textarea
             rows={4}
             value={feedback}

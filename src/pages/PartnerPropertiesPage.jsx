@@ -3,8 +3,9 @@
 // A submitted property is approved at once (until the super admin module exists), so it moves straight to Active.
 // ?tab=active | in-progress. Without it, Active is shown unless only in-progress properties exist.
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Link, useSearchParams } from 'react-router-dom';
-import { ArrowRight, CalendarDays, CheckCircle2, ClipboardCheck, Clock3, Info, MapPin, Plus, Rocket, Send, Trash2 } from 'lucide-react';
+import { ArrowRight, CalendarDays, CheckCircle2, ClipboardCheck, Clock3, Info, MapPin, Plus, Rocket, Send, Trash2, X } from 'lucide-react';
 import { BookingSummary } from '../components/partner/BookingSummary.jsx';
 import { PartnerShell } from '../components/partner/PartnerShell.jsx';
 import { PrivateImage } from '../components/partner/PrivateImage.jsx';
@@ -120,6 +121,7 @@ function Properties() {
   const [items, setItems] = useState(() => cachedProperties(account)); // cached list shows at once, then refreshes
   const [error, setError] = useState('');
   const [deleting, setDeleting] = useState('');
+  const [pendingDelete, setPendingDelete] = useState(null);
   const latest = useRef(0); // only the newest request may update the screen
 
   const load = useCallback(async () => {
@@ -144,21 +146,36 @@ function Properties() {
   const shown = inGroup(view).sort((a, b) => GROUPS[view].indexOf(a.status) - GROUPS[view].indexOf(b.status));
   const showSummary = view === ACTIVE && shown.length > 0;
 
-  const onDelete = async (property) => {
-    const name = property.propertyName ?? `this ${String(property.typeLabel ?? 'property').toLowerCase()} draft`;
-    if (!window.confirm(`Delete ${name}? Everything saved in it, with its photos and documents, will be removed.`)) return;
+  const onDelete = (property) => {
+    setPendingDelete(property);
+  };
+
+  const confirmDelete = async () => {
+    const property = pendingDelete;
+    if (!property || deleting) return;
     setDeleting(property.id);
     setError('');
     try {
       await deleteProperty(property.id);
       trackEvent({ actionName: 'PROPERTY_DRAFT_DELETED', moduleName: 'PARTNER_HUB', recordType: 'PROPERTY', recordId: property.id });
       setItems((current) => current.filter((p) => p.id !== property.id));
+      setPendingDelete(null);
     } catch (problem) {
       setError(toUserMessage(problem, { fallback: 'Could not delete this draft. Please try again.' }));
+      setPendingDelete(null);
     } finally {
       setDeleting('');
     }
   };
+
+  useEffect(() => {
+    if (!pendingDelete) return undefined;
+    const onKey = (e) => {
+      if (e.key === 'Escape' && !deleting) setPendingDelete(null);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [pendingDelete, deleting]);
 
   return (
     <>
@@ -216,6 +233,65 @@ function Properties() {
             </ol>
           </aside>
         </div>
+      )}
+
+      {pendingDelete && createPortal(
+        <div
+          className="pv-del-backdrop"
+          role="presentation"
+          onMouseDown={() => { if (!deleting) setPendingDelete(null); }}
+        >
+          <div
+            className="pv-del-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="pv-del-title"
+            onMouseDown={(e) => e.stopPropagation()}
+          >
+            <div className="pv-del-top">
+              <span className="pv-del-icon" aria-hidden="true">
+                <Trash2 size={20} />
+              </span>
+              <button
+                type="button"
+                className="pv-del-close"
+                aria-label="Close dialog"
+                disabled={Boolean(deleting)}
+                onClick={() => setPendingDelete(null)}
+              >
+                <X size={16} aria-hidden="true" />
+              </button>
+            </div>
+
+            <h2 id="pv-del-title" className="pv-del-title">
+              Delete {pendingDelete.propertyName || `this ${String(pendingDelete.typeLabel ?? 'property').toLowerCase()} draft`}?
+            </h2>
+            <p className="pv-del-desc">
+              Everything saved in this draft — including its rooms, photos, and uploaded documents — will be permanently removed.
+            </p>
+
+            <div className="pv-del-actions">
+              <button
+                type="button"
+                className="pv-del-cancel"
+                disabled={Boolean(deleting)}
+                onClick={() => setPendingDelete(null)}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="pv-del-confirm"
+                disabled={Boolean(deleting)}
+                onClick={confirmDelete}
+              >
+                <Trash2 size={14} aria-hidden="true" />
+                {deleting ? 'Deleting…' : 'Delete draft'}
+              </button>
+            </div>
+          </div>
+        </div>,
+        document.body,
       )}
     </>
   );

@@ -47,11 +47,11 @@ import { toUserMessage } from '../../lib/api/userMessage.js';
 
 const PASSWORD_HINT = 'Use 8-15 characters with a letter, number and special character, with no spaces.';
 
-function PasswordField({ label, value, onChange, error, autoComplete }) {
+function PasswordField({ label, value, onChange, error, autoComplete, required = false }) {
   const [shown, setShown] = useState(false);
   return (
     <div className={`pset-field ${error ? 'has-error' : ''}`}>
-      <span>{label}</span>
+      <span>{label}{required ? <span className="req-mark" aria-hidden="true">*</span> : null}</span>
       <div className="pset-password-control">
         <input aria-label={label} type={shown ? 'text' : 'password'} value={value} onChange={(event) => onChange(event.target.value)} autoComplete={autoComplete} maxLength={128} />
         <button type="button" onClick={() => setShown((current) => !current)} aria-label={shown ? `Hide ${label}` : `Show ${label}`}>
@@ -63,10 +63,10 @@ function PasswordField({ label, value, onChange, error, autoComplete }) {
   );
 }
 
-function TextField({ label, value, onChange, error, placeholder, maxLength, inputMode, autoComplete, multiline }) {
+function TextField({ label, value, onChange, error, placeholder, maxLength, inputMode, autoComplete, multiline, required = false }) {
   return (
     <label className={`pset-field ${error ? 'has-error' : ''}`}>
-      <span>{label}</span>
+      <span>{label}{required ? <span className="req-mark" aria-hidden="true">*</span> : null}</span>
       {multiline ? (
         <textarea className="pset-input" value={value} onChange={(event) => onChange(event.target.value)} placeholder={placeholder} maxLength={maxLength} rows={3} />
       ) : (
@@ -398,7 +398,7 @@ export default function PropertySettingsWorkspace({ property, onReload }) {
               <div className="pset-token-form">
                 {tokenStep === 'name' ? (
                   <>
-                    <TextField label={FIELD_LABELS.label} value={tokenLabel} onChange={(value) => { setTokenLabel(value); setTokenErrors({}); }} error={tokenErrors.label} placeholder="e.g. eZee channel manager" maxLength={40} />
+                    <TextField label={FIELD_LABELS.label} required value={tokenLabel} onChange={(value) => { setTokenLabel(value); setTokenErrors({}); }} error={tokenErrors.label} placeholder="e.g. eZee channel manager" maxLength={40} />
                     <p className="pset-muted"><MailCheck size={13} aria-hidden="true" /> We will send a code to your sign-in e-mail to confirm it is you.</p>
                     <div className="pset-actions is-inline">
                       <button type="button" className="pset-btn is-light" onClick={() => setTokenStep(null)} disabled={busy === 'token'}>Cancel</button>
@@ -408,7 +408,7 @@ export default function PropertySettingsWorkspace({ property, onReload }) {
                 ) : (
                   <>
                     <p className="pset-muted"><MailCheck size={13} aria-hidden="true" /> Enter the 6-digit code we sent to {tokenSentTo}. It is valid for 10 minutes.</p>
-                    <TextField label={FIELD_LABELS.otp} value={tokenCode} onChange={(value) => { setTokenCode(digits(value)); setTokenErrors({}); }} error={tokenErrors.otp} placeholder="6-digit code" maxLength={6} inputMode="numeric" autoComplete="one-time-code" />
+                    <TextField label={FIELD_LABELS.otp} required value={tokenCode} onChange={(value) => { setTokenCode(digits(value)); setTokenErrors({}); }} error={tokenErrors.otp} placeholder="6-digit code" maxLength={6} inputMode="numeric" autoComplete="one-time-code" />
                     <div className="pset-actions is-inline">
                       <button type="button" className="pset-btn is-light" onClick={() => setTokenStep(null)} disabled={busy === 'token'}>Cancel</button>
                       <button type="button" className="pset-btn is-light" onClick={sendTokenCode} disabled={busy === 'token'}>Send a new code</button>
@@ -490,18 +490,18 @@ export default function PropertySettingsWorkspace({ property, onReload }) {
           <div className="pset-vcc-form">
             {view.vcc.isSet && !vccReset ? (
               <>
-                <PasswordField label={FIELD_LABELS.currentPassword} value={vcc.currentPassword} onChange={(value) => setVccField('currentPassword', value)} error={vccErrors.currentPassword} autoComplete="current-password" />
+                <PasswordField label={FIELD_LABELS.currentPassword} required value={vcc.currentPassword} onChange={(value) => setVccField('currentPassword', value)} error={vccErrors.currentPassword} autoComplete="current-password" />
                 <button type="button" className="pset-link-btn" onClick={sendVccReset} disabled={busy === 'vcc'}>Forgot it? Reset with an e-mail code</button>
               </>
             ) : null}
             {view.vcc.isSet && vccReset ? (
               <>
-                <TextField label={`Code sent to ${vccReset}`} value={vcc.otp} onChange={(value) => setVccField('otp', digits(value))} error={vccErrors.otp} placeholder="6-digit code" maxLength={6} inputMode="numeric" autoComplete="one-time-code" />
+                <TextField label={`Code sent to ${vccReset}`} required value={vcc.otp} onChange={(value) => setVccField('otp', digits(value))} error={vccErrors.otp} placeholder="6-digit code" maxLength={6} inputMode="numeric" autoComplete="one-time-code" />
                 <button type="button" className="pset-link-btn" onClick={() => { setVccReset(''); setVccField('otp', ''); }} disabled={busy === 'vcc'}>Use the current password instead</button>
               </>
             ) : null}
-            <PasswordField label={FIELD_LABELS.newPassword} value={vcc.newPassword} onChange={(value) => setVccField('newPassword', value)} error={vccErrors.newPassword} autoComplete="new-password" />
-            <PasswordField label={FIELD_LABELS.confirmPassword} value={vcc.confirmPassword} onChange={(value) => setVccField('confirmPassword', value)} error={vccErrors.confirmPassword} autoComplete="new-password" />
+            <PasswordField label={FIELD_LABELS.newPassword} required value={vcc.newPassword} onChange={(value) => setVccField('newPassword', value)} error={vccErrors.newPassword} autoComplete="new-password" />
+            <PasswordField label={FIELD_LABELS.confirmPassword} required value={vcc.confirmPassword} onChange={(value) => setVccField('confirmPassword', value)} error={vccErrors.confirmPassword} autoComplete="new-password" />
             <small className="pset-muted">{PASSWORD_HINT}</small>
           </div>
           <div className="pset-actions">

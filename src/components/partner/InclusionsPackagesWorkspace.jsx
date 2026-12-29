@@ -51,10 +51,10 @@ function ModalShell({ title, subtitle, children, onClose, wide }) {
   );
 }
 
-function Field({ label, error, children, full, hint }) {
+function Field({ label, error, children, full, hint, required = false }) {
   return (
     <label className={`ipw-field ${full ? 'is-full' : ''}`}>
-      <span>{label}</span>
+      <span>{label}{required ? <span className="req-mark" aria-hidden="true">*</span> : null}</span>
       {children}
       {hint && !error ? <small className="ipw-hint">{hint}</small> : null}
       {error ? <small className="ipw-error" role="alert">{error}</small> : null}
@@ -453,7 +453,7 @@ export default function InclusionsPackagesWorkspace({ property, onPropertyChange
         <ModalShell title="Offer an inclusion" subtitle="Pick what guests get, and on which rate plan." onClose={close} wide>
           <form className="ipw-form" onSubmit={saveOffer} noValidate>
             <div className="ipw-form-grid">
-              <Field label="Room category" error={errors.roomId}>
+              <Field label="Room category" required error={errors.roomId}>
                 <select value={form.roomId} onChange={(event) => {
                   const room = rooms.find((item) => item.id === event.target.value);
                   setForm((current) => ({ ...current, roomId: room.id, planId: room.plans[0]?.id ?? '', code: '' }));
@@ -461,12 +461,12 @@ export default function InclusionsPackagesWorkspace({ property, onPropertyChange
                   {rooms.map((room) => <option key={room.id} value={room.id}>{room.name}</option>)}
                 </select>
               </Field>
-              <Field label="Rate plan" error={errors.planId}>
+              <Field label="Rate plan" required error={errors.planId}>
                 <select value={form.planId} onChange={(event) => { setField('planId', event.target.value); setField('code', ''); }}>
                   {(formRoom?.plans ?? []).map((plan) => <option key={plan.id} value={plan.id}>{plan.name}</option>)}
                 </select>
               </Field>
-              <Field label="Inclusion" error={errors.code} full>
+              <Field label="Inclusion" required error={errors.code} full>
                 <select value={form.code} onChange={(event) => setField('code', event.target.value)}>
                   <option value="">Choose what guests get</option>
                   {[...new Set(catalogue.map((item) => item.category))].map((category) => (
@@ -532,23 +532,23 @@ export default function InclusionsPackagesWorkspace({ property, onPropertyChange
           <form className="ipw-form" onSubmit={savePackage} noValidate>
             <div className="ipw-form-grid">
               {!form.standard ? (
-                <Field label="Package name" error={errors.name} full>
+                <Field label="Package name" required error={errors.name} full>
                   <input value={form.name} maxLength={60} onChange={(event) => setField('name', event.target.value)} placeholder="e.g. CP2 – Super Package" />
                 </Field>
               ) : null}
               {form.mode === 'create' ? (
                 <>
-                  <Field label="Room category" error={errors.roomId}>
+                  <Field label="Room category" required error={errors.roomId}>
                     <select value={form.roomId} onChange={(event) => setField('roomId', event.target.value)}>
                       {rooms.map((room) => <option key={room.id} value={room.id}>{room.name}</option>)}
                     </select>
                   </Field>
-                  <Field label="Meals included">
+                  <Field label="Meals included" required>
                     <select value={form.code} onChange={(event) => setField('code', event.target.value)}>
                       {FAMILIES.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
                     </select>
                   </Field>
-                  <Field label="Rate Sun–Thu (₹)" error={errors.weekdayRate}>
+                  <Field label="Rate Sun–Thu (₹)" required error={errors.weekdayRate}>
                     <input type="number" min="1" inputMode="decimal" value={form.weekdayRate} onChange={(event) => setField('weekdayRate', event.target.value)} placeholder="e.g. 4500" />
                   </Field>
                   <Field label="Rate Fri–Sat (₹)" error={errors.weekendRate} hint="Empty: same as Sun–Thu.">

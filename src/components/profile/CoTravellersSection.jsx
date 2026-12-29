@@ -177,9 +177,9 @@ export function CoTravellersSection({ travellers, error: loadError, onRetry, onS
             <div>
               <h3 className="sub-h">General information</h3>
               <div className="form-grid-2">
-                <TextField label="First name" value={draft.firstName} onChange={(e) => setField('firstName', e.target.value)} error={errors.firstName} autoComplete="given-name" placeholder="Priya" maxLength={60} />
+                <TextField label="First name" required value={draft.firstName} onChange={(e) => setField('firstName', e.target.value)} error={errors.firstName} autoComplete="given-name" placeholder="Priya" maxLength={60} />
                 <TextField label="Middle name" value={draft.middleName} onChange={(e) => setField('middleName', e.target.value)} error={errors.middleName} autoComplete="additional-name" placeholder="Anita" maxLength={60} />
-                <TextField label="Last name" value={draft.lastName} onChange={(e) => setField('lastName', e.target.value)} error={errors.lastName} autoComplete="family-name" placeholder="Morgan" maxLength={60} />
+                <TextField label="Last name" required value={draft.lastName} onChange={(e) => setField('lastName', e.target.value)} error={errors.lastName} autoComplete="family-name" placeholder="Morgan" maxLength={60} />
                 <SelectField label="Gender" value={draft.gender} onChange={(e) => setField('gender', e.target.value)} options={opts(genderOptions)} />
                 <TextField label="Date of birth" type="date" value={draft.dob} onChange={(e) => setField('dob', e.target.value)} error={errors.dob} autoComplete="bday" max={new Date().toISOString().slice(0, 10)} min="1900-01-01" />
                 <SelectField label="Nationality" value={draft.nationality} onChange={(e) => setField('nationality', e.target.value)} options={opts(nationalityOptions)} />
@@ -192,10 +192,10 @@ export function CoTravellersSection({ travellers, error: loadError, onRetry, onS
               <div className="form-grid-2">
                 <SelectField label="Country" value={draft.countryName} onChange={(e) => handleCountry(e.target.value)}
                   options={countryOptions.map((o) => [o.name, `${o.name} (${o.code})`])} />
-                <TextField label="Mobile number" {...MOBILE_INPUT_PROPS} {...(isIndia(draft) ? {} : { maxLength: 15, pattern: '[0-9]{6,15}' })}
+                <TextField label="Mobile number" required {...MOBILE_INPUT_PROPS} {...(isIndia(draft) ? {} : { maxLength: 15, pattern: '[0-9]{6,15}' })}
                   value={draft.mobile} onChange={(e) => setField('mobile', cleanMobile(draft, e.target.value))} error={errors.mobile}
                   hint={`Country code ${draft.countryCode}${isIndia(draft) ? ' · 10 digits starting 6-9' : ''}`} placeholder={isIndia(draft) ? '9811122334' : 'Number without country code'} />
-                <TextField full label="Email address" type="email" value={draft.email} onChange={(e) => setField('email', e.target.value.trim())} error={errors.email} autoComplete="email" placeholder="priya@example.com" maxLength={EMAIL_MAX} />
+                <TextField full label="Email address" required type="email" value={draft.email} onChange={(e) => setField('email', e.target.value.trim())} error={errors.email} autoComplete="email" placeholder="priya@example.com" maxLength={EMAIL_MAX} />
               </div>
             </div>
             {formError ? <p className="field-error" role="alert">{formError}</p> : null}

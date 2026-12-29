@@ -287,7 +287,7 @@ export function AuthFlow({
           <form className="auth-form" onSubmit={sendCode} noValidate>
             {usePhone ? (
               <label className={`form-field ${error ? 'has-error' : ''}`}>
-                <span className="auth-label">Mobile number</span>
+                <span className="auth-label">Mobile number<span className="req-mark" aria-hidden="true">*</span></span>
                 <span className="auth-phone">
                   <span className="auth-phone-code" aria-hidden="true">+91</span>
                   <input {...MOBILE_INPUT_PROPS} placeholder="9876543210" value={phone}
@@ -298,7 +298,7 @@ export function AuthFlow({
               </label>
             ) : (
               <label className={`form-field ${error ? 'has-error' : ''}`}>
-                <span className="auth-label">Email address</span>
+                <span className="auth-label">Email address<span className="req-mark" aria-hidden="true">*</span></span>
                 <input type="email" inputMode="email" autoComplete="email" placeholder="you@example.com" value={email} maxLength={EMAIL_MAX}
                   autoFocus={autoFocus} aria-invalid={Boolean(error)} onChange={(e) => { setEmail(e.target.value); setError(''); }} />
                 {error && <span className="field-error" role="alert">{error}</span>}

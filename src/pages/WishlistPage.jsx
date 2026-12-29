@@ -155,7 +155,7 @@ function WishlistContent() {
         <Modal title="Create a wishlist" onClose={closeCreate}>
           <p className="modal-text">Give your list a name. For example: Goa, Kerala or Family escape.</p>
           <form onSubmit={handleCreateWishlist} className="col-gap-14">
-            <TextField label="Wishlist name" value={name} maxLength={60} error={createError} aria-invalid={createError ? 'true' : undefined} onChange={(e) => { setName(e.target.value); setCreateError(''); }} placeholder="Mumbai" />
+            <TextField label="Wishlist name" required value={name} maxLength={60} error={createError} aria-invalid={createError ? 'true' : undefined} onChange={(e) => { setName(e.target.value); setCreateError(''); }} placeholder="Mumbai" />
             <button type="submit" className="btn btn-primary btn-block" disabled={!name.trim() || creating} aria-busy={creating}>{creating ? 'Creating…' : 'Create wishlist'}</button>
           </form>
         </Modal>

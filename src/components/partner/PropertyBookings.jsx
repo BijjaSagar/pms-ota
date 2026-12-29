@@ -524,7 +524,7 @@ function ActionModal({ booking, action, busy, error, onConfirm, onClose }) {
         <p className="muted-sm">{booking.room} · {formatStayDate(booking.checkIn)} – {formatStayDate(booking.checkOut)} · {inr(booking.amount)}</p>
         {needsReason && (
           <label className="bk-reason">
-            <span>Reason (shown in the booking history)</span>
+            <span>Reason (shown in the booking history) <span className="req-mark" aria-hidden="true">*</span></span>
             <textarea value={reason} maxLength={300} rows={3} required autoFocus
               placeholder="e.g. Room under maintenance" onChange={(event) => setReason(event.target.value)} />
           </label>

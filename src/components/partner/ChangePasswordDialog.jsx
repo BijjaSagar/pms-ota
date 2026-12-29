@@ -101,13 +101,13 @@ function ChangePasswordModal({ onClose, onSignedOut }) {
     <Modal title="Change password" onClose={busy ? () => {} : onClose}>
       <form className="cpw-form" onSubmit={submit} noValidate>
         <p className="muted-sm">For your security you will be signed out on all devices after the change.</p>
-        <PasswordField label="Current password" autoComplete="current-password" placeholder="Enter your current password"
+        <PasswordField label="Current password" required autoComplete="current-password" placeholder="Enter your current password"
           value={form.current} onChange={set('current')} error={errors.current} />
-        <PasswordField label="New password" autoComplete="new-password" placeholder={`At least ${PASSWORD_MIN} characters`}
+        <PasswordField label="New password" required autoComplete="new-password" placeholder={`At least ${PASSWORD_MIN} characters`}
           value={form.next} onChange={set('next')} error={errors.next}>
           <PasswordChecklist password={form.next} />
         </PasswordField>
-        <PasswordField label="Confirm new password" autoComplete="new-password" placeholder="Re-enter the new password"
+        <PasswordField label="Confirm new password" required autoComplete="new-password" placeholder="Re-enter the new password"
           value={form.confirm} onChange={set('confirm')} error={errors.confirm} />
         {errors.form && <p className="field-error" role="alert">{errors.form}</p>}
         <div className="cpw-actions">

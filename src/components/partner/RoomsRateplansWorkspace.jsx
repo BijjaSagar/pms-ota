@@ -213,10 +213,10 @@ function validatePlanEdit(form) {
   return errors;
 }
 
-function Field({ label, error, full, hint, children }) {
+function Field({ label, error, full, hint, required = false, children }) {
   return (
     <label className={`rrw-field ${full ? 'is-full' : ''}`}>
-      <span>{label}</span>
+      <span>{label}{required ? <span className="req-mark" aria-hidden="true">*</span> : null}</span>
       {children}
       {hint && !error ? <small className="rrw-hint">{hint}</small> : null}
       {error ? <small className="rrw-error" role="alert">{error}</small> : null}
@@ -579,34 +579,34 @@ export default function RoomsRateplansWorkspace({ property, onPropertyChange }) 
           {modalNotice}
           <h4 className="rrw-form-title">Room details</h4>
           <div className="rrw-form-grid">
-            <Field label="Display room name" error={errors.roomName} full>
+            <Field label="Display room name" required error={errors.roomName} full>
               <input value={form.roomName} maxLength={100} onChange={(event) => setField('roomName', event.target.value)} placeholder="e.g. Deluxe Room with City View" />
             </Field>
             <Field label="Description (optional)" error={errors.description} full hint={`${form.description.length} / 2000`}>
               <textarea rows={3} maxLength={2000} value={form.description} onChange={(event) => setField('description', event.target.value)} placeholder="What makes this room special" />
             </Field>
-            <Field label="Room type" error={errors.roomType}>
+            <Field label="Room type" required error={errors.roomType}>
               <select value={form.roomType} onChange={(event) => setField('roomType', event.target.value)}>
                 {ROOM_TYPE_OPTIONS.map(([value, label]) => <option key={value} value={value} disabled={!value}>{label}</option>)}
               </select>
             </Field>
-            <Field label="Room view" error={errors.roomView}>
+            <Field label="Room view" required error={errors.roomView}>
               <select value={form.roomView} onChange={(event) => setField('roomView', event.target.value)}>
                 {ROOM_VIEW_OPTIONS.map(([value, label]) => <option key={value} value={value} disabled={!value}>{label}</option>)}
               </select>
             </Field>
-            <Field label="Room size" error={errors.roomSize}>
+            <Field label="Room size" required error={errors.roomSize}>
               <input type="number" min="1" step="0.01" inputMode="decimal" value={form.roomSize} onChange={(event) => setField('roomSize', event.target.value)} placeholder="e.g. 220" />
             </Field>
-            <Field label="Size unit" error={errors.roomSizeUnit}>
+            <Field label="Size unit" required error={errors.roomSizeUnit}>
               <select value={form.roomSizeUnit} onChange={(event) => setField('roomSizeUnit', event.target.value)}>
                 {ROOM_SIZE_UNITS.map(([value, label]) => <option key={value} value={value} disabled={!value}>{label}</option>)}
               </select>
             </Field>
-            <Field label="Number of rooms" error={errors.roomCount}>
+            <Field label="Number of rooms" required error={errors.roomCount}>
               <input type="number" min="1" max="5000" inputMode="numeric" value={form.roomCount} onChange={(event) => setField('roomCount', event.target.value)} />
             </Field>
-            <Field label="Bathrooms" error={errors.bathroomCount}>
+            <Field label="Bathrooms" required error={errors.bathroomCount}>
               <input type="number" min="1" max="100" inputMode="numeric" value={form.bathroomCount} onChange={(event) => setField('bathroomCount', event.target.value)} />
             </Field>
           </div>
@@ -665,10 +665,10 @@ export default function RoomsRateplansWorkspace({ property, onPropertyChange }) 
 
           <h4 className="rrw-form-title">Stay rules</h4>
           <div className="rrw-form-grid">
-            <Field label="Is this a smoking room?" error={errors.smokingAllowed} hint="No = a non-smoking room.">
+            <Field label="Is this a smoking room?" required error={errors.smokingAllowed} hint="No = a non-smoking room.">
               <YesNo value={form.smokingAllowed} onChange={(value) => setField('smokingAllowed', value)} />
             </Field>
-            <Field label="Minimum nights per booking" error={errors.minNights} hint="1 to 30 nights.">
+            <Field label="Minimum nights per booking" required error={errors.minNights} hint="1 to 30 nights.">
               <Stepper label="minimum nights" min={1} max={30} value={form.minNights} onChange={(value) => setField('minNights', value)} />
             </Field>
           </div>
@@ -682,7 +682,7 @@ export default function RoomsRateplansWorkspace({ property, onPropertyChange }) 
               ['maxChildren', 'Maximum children', 0, 50],
               ['maxOccupancy', 'Maximum occupancy', 1, 100, 'Adults + children together.'],
             ].map(([key, label, min, max, hint]) => (
-              <Field key={key} label={label} error={errors[key]} hint={hint}>
+              <Field key={key} label={label} required error={errors[key]} hint={hint}>
                 <Stepper label={label.toLowerCase()} min={min} max={max} value={form[key]} onChange={(value) => setField(key, value)} />
               </Field>
             ))}
@@ -690,12 +690,12 @@ export default function RoomsRateplansWorkspace({ property, onPropertyChange }) 
 
           <h4 className="rrw-form-title">Meal plan and price</h4>
           <div className="rrw-form-grid">
-            <Field label="Meal plan" error={errors.mealOption} hint="Sold as EP (room only) and CP, plus this meal plan's family.">
+            <Field label="Meal plan" required error={errors.mealOption} hint="Sold as EP (room only) and CP, plus this meal plan's family.">
               <select value={form.mealOption} onChange={(event) => setField('mealOption', event.target.value)}>
                 {MEAL_OPTIONS.map(([value, label]) => <option key={value} value={value} disabled={!value}>{label}</option>)}
               </select>
             </Field>
-            <Field label="Room-only price per room (₹ / night)" error={errors.pricePerGuest} hint="One price for the room, for the base adults. Meal plans add the meal prices (per room).">
+            <Field label="Room-only price per room (₹ / night)" required error={errors.pricePerGuest} hint="One price for the room, for the base adults. Meal plans add the meal prices (per room).">
               <input type="number" min="1" inputMode="decimal" value={form.pricePerGuest} onChange={(event) => setField('pricePerGuest', event.target.value)} placeholder="e.g. 1800" />
             </Field>
             <Field label="Extra adult charge (₹ per night)" error={errors.extraAdultRate}>
@@ -758,23 +758,23 @@ export default function RoomsRateplansWorkspace({ property, onPropertyChange }) 
                 ))}
               </div>
             </div>
-            <Field label="Name" error={planErrors.name} full>
+            <Field label="Name" required error={planErrors.name} full>
               <input value={planForm.name} maxLength={60} onChange={(event) => setPlanField('name', event.target.value)} placeholder="e.g. CP2 – Super Package" />
             </Field>
-            <Field label="Meals included">
+            <Field label="Meals included" required>
               <select value={planForm.code} onChange={(event) => setPlanField('code', event.target.value)}>
                 {PLAN_FAMILIES.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
               </select>
             </Field>
             {planForm.kind === 'DAY_USE' ? (
-              <Field label="Hours of stay" error={planErrors.dayUseHours}>
+              <Field label="Hours of stay" required error={planErrors.dayUseHours}>
                 <Stepper label="hours" min={1} max={23} value={planForm.dayUseHours} onChange={(value) => setPlanField('dayUseHours', value)} />
               </Field>
             ) : null}
             <Field label="Description (optional)" error={planErrors.description} full>
               <textarea rows={2} maxLength={500} value={planForm.description} onChange={(event) => setPlanField('description', event.target.value)} />
             </Field>
-            <Field label="Rate Sun–Thu (₹)" error={planErrors.weekdayRate}>
+            <Field label="Rate Sun–Thu (₹)" required error={planErrors.weekdayRate}>
               <input type="number" min="1" inputMode="decimal" value={planForm.weekdayRate} onChange={(event) => setPlanField('weekdayRate', event.target.value)} placeholder="e.g. 4500" />
             </Field>
             <Field label="Rate Fri–Sat (₹)" error={planErrors.weekendRate} hint="Empty: same as Sun–Thu.">
@@ -835,14 +835,14 @@ export default function RoomsRateplansWorkspace({ property, onPropertyChange }) 
           {editPlan ? (
             <section className="rrw-plan-edit" aria-label="Edit rateplan">
               <h4 className="rrw-drawer-label">Edit rateplan</h4>
-              <Field label="Name" error={editPlanErrors.name} full>
+              <Field label="Name" required error={editPlanErrors.name} full>
                 <input value={editPlan.name} maxLength={60} onChange={(event) => { setEditPlan((current) => ({ ...current, name: event.target.value })); setEditPlanErrors((current) => ({ ...current, name: undefined })); }} />
               </Field>
               <Field label="Description (optional)" error={editPlanErrors.description} full hint={`${editPlan.description.length} / 500`}>
                 <textarea rows={2} maxLength={500} value={editPlan.description} onChange={(event) => { setEditPlan((current) => ({ ...current, description: event.target.value })); setEditPlanErrors((current) => ({ ...current, description: undefined })); }} />
               </Field>
               {editPlan.kind === 'DAY_USE' ? (
-                <Field label="Hours of stay" error={editPlanErrors.dayUseHours}>
+                <Field label="Hours of stay" required error={editPlanErrors.dayUseHours}>
                   <Stepper label="hours" min={1} max={23} value={editPlan.dayUseHours} onChange={(value) => { setEditPlan((current) => ({ ...current, dayUseHours: value })); setEditPlanErrors((current) => ({ ...current, dayUseHours: undefined })); }} />
                 </Field>
               ) : null}

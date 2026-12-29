@@ -27,16 +27,16 @@ export function GuestCard({ form, errors, onChange, onAddGuest, onRemoveGuest, o
 
       <div className="co-guest-main">
         <SelectField label="Title" value={form.title} onChange={(e) => onChange('title', e.target.value)} options={TITLES} />
-        <TextField label="First name" value={form.firstName} onChange={(e) => onChange('firstName', e.target.value)}
+        <TextField label="First name" required value={form.firstName} onChange={(e) => onChange('firstName', e.target.value)}
           {...invalid('firstName')} autoComplete="given-name" placeholder="As on ID" maxLength={60} />
-        <TextField label="Last name" value={form.lastName} onChange={(e) => onChange('lastName', e.target.value)}
+        <TextField label="Last name" required value={form.lastName} onChange={(e) => onChange('lastName', e.target.value)}
           {...invalid('lastName')} autoComplete="family-name" placeholder="As on ID" maxLength={60} />
       </div>
       <div className="grid-auto-240 gap-14 co-mt-sm">
-        <TextField label={self ? 'Mobile (for WhatsApp updates)' : 'Guest mobile'} {...MOBILE_INPUT_PROPS} value={form.phone}
+        <TextField label={self ? 'Mobile (for WhatsApp updates)' : 'Guest mobile'} required {...MOBILE_INPUT_PROPS} value={form.phone}
           onChange={(e) => onChange('phone', sanitizeMobileInput(e.target.value))} {...invalid('phone')} placeholder="9876543210"
           hint="10 digits, India (+91)." />
-        <TextField label={self ? 'Email' : 'Guest email'} type="email" value={form.email} maxLength={EMAIL_MAX}
+        <TextField label={self ? 'Email' : 'Guest email'} required type="email" value={form.email} maxLength={EMAIL_MAX}
           onChange={(e) => onChange('email', e.target.value.trim())} {...invalid('email')} autoComplete="email" placeholder="you@email.com"
           hint="Your confirmation is sent here." />
       </div>
@@ -47,8 +47,8 @@ export function GuestCard({ form, errors, onChange, onAddGuest, onRemoveGuest, o
             <div key={g.id} className="co-guest-row">
               <span className="co-guest-num">Guest {i + 2}</span>
               <SelectField label="Title" value={g.title} onChange={(e) => onChangeGuest(g.id, { title: e.target.value })} options={TITLES} />
-              <TextField label="First name" value={g.firstName} maxLength={60} onChange={(e) => onChangeGuest(g.id, { firstName: e.target.value })} />
-              <TextField label="Last name" value={g.lastName} maxLength={60} onChange={(e) => onChangeGuest(g.id, { lastName: e.target.value })} />
+              <TextField label="First name" required value={g.firstName} maxLength={60} onChange={(e) => onChangeGuest(g.id, { firstName: e.target.value })} />
+              <TextField label="Last name" required value={g.lastName} maxLength={60} onChange={(e) => onChangeGuest(g.id, { lastName: e.target.value })} />
               <button type="button" className="icon-btn co-guest-remove" aria-label={`Remove guest ${i + 2}`} onClick={() => onRemoveGuest(g.id)}><X size={16} /></button>
             </div>
           ))}
@@ -72,9 +72,9 @@ export function GuestCard({ form, errors, onChange, onAddGuest, onRemoveGuest, o
       </label>
       {wantsGst && (
         <div className="grid-auto-240 gap-14 co-mt-sm">
-          <TextField label="GSTIN" value={form.gstNumber} onChange={(e) => onChange('gstNumber', upperAlnum(e.target.value, 15))}
+          <TextField label="GSTIN" required value={form.gstNumber} onChange={(e) => onChange('gstNumber', upperAlnum(e.target.value, 15))}
             {...invalid('gstNumber')} placeholder="22AAAAA0000A1Z5" maxLength={15} autoComplete="off" />
-          <TextField label="Business name" value={form.gstBusinessName} onChange={(e) => onChange('gstBusinessName', e.target.value)}
+          <TextField label="Business name" required value={form.gstBusinessName} onChange={(e) => onChange('gstBusinessName', e.target.value)}
             {...invalid('gstBusinessName')} placeholder="Registered business name" autoComplete="organization" maxLength={150} />
         </div>
       )}

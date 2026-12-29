@@ -105,7 +105,7 @@ export function ReplyModal({ review, busy, error, onClose, onSubmit, onDelete })
           </div>
         )}
         <label className="rr-reply-field">
-          <span>Your response</span>
+          <span>Your response <span className="req-mark" aria-hidden="true">*</span></span>
           <textarea
             rows="5"
             value={text}
