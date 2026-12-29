@@ -77,3 +77,145 @@
 .bs-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 18px; }
 .bs-control.is-on { background: var(--ink); border-color: var(--ink); color: var(--bg); }
 .bs-control.is-on:hover:not(:disabled) { border-color: var(--ink); color: var(--bg); }
+
+/* ---------- Delete Draft Confirmation Modal ---------- */
+.pv-del-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  background: rgba(24, 34, 36, 0.48);
+  backdrop-filter: blur(3px);
+  display: grid;
+  place-items: center;
+  padding: 16px;
+}
+
+.pv-del-modal {
+  width: 100%;
+  max-width: 420px;
+  background: var(--surface, #FFFFFF);
+  border: 1px solid var(--line, #E8E4DC);
+  border-radius: 18px;
+  padding: 22px 24px 20px;
+  box-shadow: 0 24px 60px -20px rgba(20, 30, 32, 0.35);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  font-family: var(--font);
+}
+
+.pv-del-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.pv-del-icon {
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+  background: #FBE8E5;
+  color: #B3412F;
+  display: grid;
+  place-items: center;
+}
+
+.pv-del-close {
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  border: 1px solid var(--line-input, #DFDBD2);
+  background: transparent;
+  color: var(--muted, #6C7675);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+
+.pv-del-close:hover:not(:disabled) {
+  background: var(--bg, #FAF9F6);
+  color: var(--ink, #1C2B2D);
+}
+
+.pv-del-title {
+  margin: 2px 0 0;
+  font-size: 19px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--ink, #1C2B2D);
+  line-height: 1.25;
+}
+
+.pv-del-desc {
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 400;
+  color: var(--muted, #646E6D);
+  line-height: 1.5;
+}
+
+.pv-del-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 8px;
+}
+
+.pv-del-cancel {
+  height: 38px;
+  padding: 0 16px;
+  border-radius: 10px;
+  border: 1px solid var(--line-input, #DFDBD2);
+  background: var(--surface, #FFFFFF);
+  color: var(--ink, #1C2B2D);
+  font-family: var(--font);
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.pv-del-cancel:hover:not(:disabled) {
+  background: var(--bg, #FAF9F6);
+}
+
+.pv-del-confirm {
+  height: 38px;
+  padding: 0 18px;
+  border-radius: 10px;
+  border: none;
+  background: #B3412F;
+  color: #FFFFFF;
+  font-family: var(--font);
+  font-size: 13px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+
+.pv-del-confirm:hover:not(:disabled) {
+  background: #943223;
+}
+
+.pv-del-confirm:disabled,
+.pv-del-cancel:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+@media (max-width: 480px) {
+  .pv-del-modal {
+    padding: 20px 18px 18px;
+  }
+  .pv-del-actions {
+    flex-direction: column-reverse;
+    align-items: stretch;
+  }
+  .pv-del-cancel,
+  .pv-del-confirm {
+    width: 100%;
+    justify-content: center;
+  }
+}

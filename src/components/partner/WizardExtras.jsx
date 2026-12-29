@@ -45,11 +45,11 @@ export function Collapsible({ title, subtitle, badge, defaultOpen = false, force
 }
 
 /** Checkbox chips (pi-policy-check look). options: [[value, label]]. */
-export function ChipChecks({ legend, options, value = [], onChange, error, flag, className = '' }) {
+export function ChipChecks({ legend, options, value = [], onChange, error, flag, required = false, className = '' }) {
   const toggle = (option) => onChange(value.includes(option) ? value.filter((item) => item !== option) : [...value, option]);
   return (
     <fieldset className={`pi-field pi-policy-check-field span-all ${error ? 'has-error' : ''} ${flag ? 'has-flag' : ''} ${className}`}>
-      <legend className="pi-label">{legend}</legend>
+      <legend className="pi-label">{legend}{required ? <span className="req-mark" aria-hidden="true">*</span> : null}</legend>
       <div className="pi-policy-check-grid">
         {options.map(([option, label]) => (
           <label key={option} className={`pi-policy-check ${value.includes(option) ? 'is-on' : ''}`}>
@@ -104,9 +104,9 @@ export function NearbyPlacesEditor({ places, errors, onChange }) {
       {places.length === 0 && <p className="pi-photo-empty">No nearby places added yet. This is optional.</p>}
       {places.map((place, index) => (
         <div className={`pwx-row pwx-place-row ${Object.keys(errors).some((key) => key.startsWith(`nearby-${index}-`)) ? 'has-error' : ''}`} key={index}>
-          <ResponsiveSelectField label="Kind" value={place.kind} onChange={(event) => setPlace(index, 'kind', event.target.value)} options={kindOptions} error={errors[`nearby-${index}-kind`]} />
-          <TextField label="Name" value={place.name} maxLength={100} onChange={(event) => setPlace(index, 'name', event.target.value)} placeholder="e.g. Pune Junction" error={errors[`nearby-${index}-name`]} />
-          <TextField label="Distance (km)" inputMode="decimal" value={place.distanceKm} maxLength={5}
+          <ResponsiveSelectField label="Kind" required value={place.kind} onChange={(event) => setPlace(index, 'kind', event.target.value)} options={kindOptions} error={errors[`nearby-${index}-kind`]} />
+          <TextField label="Name" required value={place.name} maxLength={100} onChange={(event) => setPlace(index, 'name', event.target.value)} placeholder="e.g. Pune Junction" error={errors[`nearby-${index}-name`]} />
+          <TextField label="Distance (km)" required inputMode="decimal" value={place.distanceKm} maxLength={5}
             onChange={(event) => setPlace(index, 'distanceKm', event.target.value.replace(/[^\d.]/g, '').slice(0, 5))} placeholder="e.g. 2.5" error={errors[`nearby-${index}-distanceKm`]} />
           <button type="button" className="pi-photo-remove pwx-row-remove" aria-label={`Remove nearby place ${index + 1}`} onClick={() => onChange(places.filter((_, i) => i !== index))}>
             <Trash2 size={14} aria-hidden="true" />
@@ -192,10 +192,10 @@ export function RestaurantsPanel({ propertyId, restaurants, onChange }) {
       {editing ? (
         <div className="pwx-subform">
           <div className="pi-grid">
-            <TextField full label="Restaurant name" value={form.name} maxLength={80} onChange={(event) => set('name', event.target.value)} error={errors.name} placeholder="e.g. The Courtyard Kitchen" />
+            <TextField full label="Restaurant name" required value={form.name} maxLength={80} onChange={(event) => set('name', event.target.value)} error={errors.name} placeholder="e.g. The Courtyard Kitchen" />
             <TextField full as="textarea" rows={3} label="Description (optional)" value={form.description} maxLength={1000} onChange={(event) => set('description', event.target.value)} error={errors.description} hint={`${form.description.length} / 1000`} />
             <TextField label="Opening hours (optional)" value={form.openingHours} maxLength={60} onChange={(event) => set('openingHours', event.target.value)} error={errors.openingHours} placeholder="07:00 – 23:00" />
-            <ChipChecks legend="Dining modes" options={diningModes} value={form.diningModes} onChange={(value) => set('diningModes', value)} error={errors.diningModes} />
+            <ChipChecks legend="Dining modes" required options={diningModes} value={form.diningModes} onChange={(value) => set('diningModes', value)} error={errors.diningModes} />
             <ChipChecks legend="Cuisines (optional)" options={cuisines} value={form.cuisines} onChange={(value) => set('cuisines', value)} error={errors.cuisines} />
           </div>
           <div className="pwx-subform-actions">
@@ -299,13 +299,13 @@ export function RoomRatePlansPanel({ propertyId, room, onPropertyChange, inclusi
       {form ? (
         <div className="pwx-subform">
           <div className="pi-grid">
-            <ResponsiveSelectField label="Kind of plan" value={form.kind} onChange={(event) => set('kind', event.target.value)} options={EXTRA_PLAN_KINDS} error={errors.kind} />
-            <ResponsiveSelectField label="Meals" value={form.code} onChange={(event) => set('code', event.target.value)} options={PLAN_MEAL_CODES} error={errors.code} />
-            <TextField full label="Plan name" value={form.name} maxLength={60} onChange={(event) => set('name', event.target.value)} error={errors.name} placeholder="e.g. Weekend Getaway Package" />
+            <ResponsiveSelectField label="Kind of plan" required value={form.kind} onChange={(event) => set('kind', event.target.value)} options={EXTRA_PLAN_KINDS} error={errors.kind} />
+            <ResponsiveSelectField label="Meals" required value={form.code} onChange={(event) => set('code', event.target.value)} options={PLAN_MEAL_CODES} error={errors.code} />
+            <TextField full label="Plan name" required value={form.name} maxLength={60} onChange={(event) => set('name', event.target.value)} error={errors.name} placeholder="e.g. Weekend Getaway Package" />
             {form.kind === 'DAY_USE' && (
-              <TextField label="Hours of the stay" type="number" min="1" max="23" value={form.dayUseHours} onChange={(event) => set('dayUseHours', event.target.value.replace(/\D/g, '').slice(0, 2))} error={errors.dayUseHours} />
+              <TextField label="Hours of the stay" required type="number" min="1" max="23" value={form.dayUseHours} onChange={(event) => set('dayUseHours', event.target.value.replace(/\D/g, '').slice(0, 2))} error={errors.dayUseHours} />
             )}
-            <TextField label="Weekday rate (₹, Sun–Thu)" type="number" min="1" inputMode="decimal" value={form.weekdayRate} onChange={(event) => set('weekdayRate', event.target.value)} error={errors.weekdayRate} />
+            <TextField label="Weekday rate (₹, Sun–Thu)" required type="number" min="1" inputMode="decimal" value={form.weekdayRate} onChange={(event) => set('weekdayRate', event.target.value)} error={errors.weekdayRate} />
             <TextField label="Weekend rate (₹, Fri–Sat, optional)" type="number" min="1" inputMode="decimal" value={form.weekendRate} onChange={(event) => set('weekendRate', event.target.value)} error={errors.weekendRate} hint="Empty = same as weekday" />
             <TextField full as="textarea" rows={2} label="Description (optional)" value={form.description} maxLength={500} onChange={(event) => set('description', event.target.value)} error={errors.description} />
           </div>
@@ -381,13 +381,13 @@ export function NoticesPanel({ propertyId, notices, rooms, restaurants, today, o
       {form ? (
         <div className="pwx-subform">
           <div className="pi-grid">
-            <ResponsiveSelectField label="Category" value={form.category} onChange={(event) => set('category', event.target.value)} options={categories} error={errors.category} />
-            <ResponsiveSelectField label="Applies to" value={form.scope} onChange={(event) => set('scope', event.target.value)} options={NOTICE_SCOPES} error={errors.scope} />
-            {form.scope === 'ROOM' && <ResponsiveSelectField label="Room type" value={form.roomTypeId} onChange={(event) => set('roomTypeId', event.target.value)} options={roomOptions} error={errors.roomTypeId} />}
-            {form.scope === 'RESTAURANT' && <ResponsiveSelectField label="Restaurant" value={form.restaurantId} onChange={(event) => set('restaurantId', event.target.value)} options={restaurantOptions} error={errors.restaurantId} />}
-            <TextField label="From" type="date" min={today} value={form.startsOn} onChange={(event) => set('startsOn', event.target.value)} error={errors.startsOn} />
-            <TextField label="To" type="date" min={form.startsOn || today} value={form.endsOn} onChange={(event) => set('endsOn', event.target.value)} error={errors.endsOn} />
-            <TextField full as="textarea" rows={3} label="Notice text" value={form.details} maxLength={500} onChange={(event) => set('details', event.target.value)} error={errors.details}
+            <ResponsiveSelectField label="Category" required value={form.category} onChange={(event) => set('category', event.target.value)} options={categories} error={errors.category} />
+            <ResponsiveSelectField label="Applies to" required value={form.scope} onChange={(event) => set('scope', event.target.value)} options={NOTICE_SCOPES} error={errors.scope} />
+            {form.scope === 'ROOM' && <ResponsiveSelectField label="Room type" required value={form.roomTypeId} onChange={(event) => set('roomTypeId', event.target.value)} options={roomOptions} error={errors.roomTypeId} />}
+            {form.scope === 'RESTAURANT' && <ResponsiveSelectField label="Restaurant" required value={form.restaurantId} onChange={(event) => set('restaurantId', event.target.value)} options={restaurantOptions} error={errors.restaurantId} />}
+            <TextField label="From" required type="date" min={today} value={form.startsOn} onChange={(event) => set('startsOn', event.target.value)} error={errors.startsOn} />
+            <TextField label="To" required type="date" min={form.startsOn || today} value={form.endsOn} onChange={(event) => set('endsOn', event.target.value)} error={errors.endsOn} />
+            <TextField full as="textarea" rows={3} label="Notice text" required value={form.details} maxLength={500} onChange={(event) => set('details', event.target.value)} error={errors.details}
               hint={`${form.details.trim().length} / 500 · at least 10`} placeholder="e.g. The swimming pool is closed for maintenance." />
           </div>
           <div className="pwx-subform-actions">

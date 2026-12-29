@@ -284,7 +284,7 @@ export default function SuperAdminLoginPage() {
 
                 <form className="adm-login-form" onSubmit={handlePasswordSubmit} noValidate>
                   <label className="adm-field">
-                    <span>Admin Email</span>
+                    <span>Admin Email <span className="req-mark" aria-hidden="true">*</span></span>
                     <input
                       type="email"
                       name="email"
@@ -301,7 +301,7 @@ export default function SuperAdminLoginPage() {
                   </label>
 
                   <label className="adm-field">
-                    <span>Password</span>
+                    <span>Password <span className="req-mark" aria-hidden="true">*</span></span>
                     <div className={`adm-password-wrap ${passwordErr ? 'is-invalid' : ''}`}>
                       <input
                         type={showPassword ? 'text' : 'password'}
@@ -370,7 +370,7 @@ export default function SuperAdminLoginPage() {
                   aria-describedby="sa-otp-help"
                 >
                   <div className="adm-field">
-                    <span id="sa-otp-label">Verification code</span>
+                    <span id="sa-otp-label">Verification code <span className="req-mark" aria-hidden="true">*</span></span>
                     <div className="adm-otp">
                       <OtpInput
                         key={otpKey}

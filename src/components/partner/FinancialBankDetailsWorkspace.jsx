@@ -65,10 +65,10 @@ const PHASE_INDEX = Object.fromEntries(FINANCIAL_PHASES.map((item, index) => [it
 const SAVE = { payout: saveFinancePayout, tax: saveFinanceTax, compliance: saveFinanceCompliance };
 const PAYLOAD = { payout: payoutPayload, tax: taxPayload, compliance: compliancePayload };
 
-function Field({ label, error, hint, full, children }) {
+function Field({ label, error, hint, full, required = false, children }) {
   return (
     <label className={`fbd-field ${full ? 'is-full' : ''} ${error ? 'has-error' : ''}`}>
-      <span>{label}</span>
+      <span>{label}{required ? <span className="req-mark" aria-hidden="true">*</span> : null}</span>
       {children}
       {hint ? <small>{hint}</small> : null}
       {error ? <small className="fbd-field-error" role="alert">{error}</small> : null}
@@ -595,13 +595,13 @@ export default function FinancialBankDetailsWorkspace({ property, onPropertyChan
             {view && phase.id === 'payout' ? (
               <>
                 <div className="fbd-form-grid">
-                  <Field label={FIELD_LABELS.accountHolder} error={errors.accountHolder} hint="Exactly as on the bank account."><input value={form.accountHolder} onChange={(event) => setField('accountHolder', event.target.value)} maxLength={150} autoComplete="off" /></Field>
-                  <Field label={FIELD_LABELS.bankName} error={errors.bankName}><input value={form.bankName} onChange={(event) => setField('bankName', event.target.value)} maxLength={100} autoComplete="off" /></Field>
-                  <Field label={FIELD_LABELS.accountNumber} error={errors.accountNumber} hint={legal.accountLast4 ? `Saved account ends with ${legal.accountLast4}. Leave blank to keep it.` : ''}><input inputMode="numeric" value={form.accountNumber} onChange={(event) => setField('accountNumber', digitsOnly(event.target.value, 18))} maxLength={18} autoComplete="off" placeholder={legal.accountLast4 ? `•••• ${legal.accountLast4}` : ''} /></Field>
-                  <Field label={FIELD_LABELS.confirmAccount} error={errors.confirmAccount}><input inputMode="numeric" value={form.confirmAccount} onChange={(event) => setField('confirmAccount', digitsOnly(event.target.value, 18))} maxLength={18} autoComplete="off" disabled={!form.accountNumber} onPaste={(event) => event.preventDefault()} /></Field>
-                  <Field label={FIELD_LABELS.ifsc} error={errors.ifsc}><input value={form.ifsc} onChange={(event) => setField('ifsc', upperAlnum(event.target.value, 11))} maxLength={11} autoComplete="off" placeholder="HDFC0001234" /></Field>
+                  <Field label={FIELD_LABELS.accountHolder} required error={errors.accountHolder} hint="Exactly as on the bank account."><input value={form.accountHolder} onChange={(event) => setField('accountHolder', event.target.value)} maxLength={150} autoComplete="off" /></Field>
+                  <Field label={FIELD_LABELS.bankName} required error={errors.bankName}><input value={form.bankName} onChange={(event) => setField('bankName', event.target.value)} maxLength={100} autoComplete="off" /></Field>
+                  <Field label={FIELD_LABELS.accountNumber} required error={errors.accountNumber} hint={legal.accountLast4 ? `Saved account ends with ${legal.accountLast4}. Leave blank to keep it.` : ''}><input inputMode="numeric" value={form.accountNumber} onChange={(event) => setField('accountNumber', digitsOnly(event.target.value, 18))} maxLength={18} autoComplete="off" placeholder={legal.accountLast4 ? `•••• ${legal.accountLast4}` : ''} /></Field>
+                  <Field label={FIELD_LABELS.confirmAccount} required={Boolean(form.accountNumber)} error={errors.confirmAccount}><input inputMode="numeric" value={form.confirmAccount} onChange={(event) => setField('confirmAccount', digitsOnly(event.target.value, 18))} maxLength={18} autoComplete="off" disabled={!form.accountNumber} onPaste={(event) => event.preventDefault()} /></Field>
+                  <Field label={FIELD_LABELS.ifsc} required error={errors.ifsc}><input value={form.ifsc} onChange={(event) => setField('ifsc', upperAlnum(event.target.value, 11))} maxLength={11} autoComplete="off" placeholder="HDFC0001234" /></Field>
                   <Field label={`${FIELD_LABELS.branch} (optional)`} error={errors.branch}><input value={form.branch} onChange={(event) => setField('branch', event.target.value)} maxLength={100} autoComplete="off" placeholder="e.g. Bandra West" /></Field>
-                  <Field label={FIELD_LABELS.accountType} error={errors.accountType} full>
+                  <Field label={FIELD_LABELS.accountType} required error={errors.accountType} full>
                     <div className="fbd-yesno" role="radiogroup" aria-label={FIELD_LABELS.accountType}>
                       {BANK_ACCOUNT_TYPES.map((option) => (
                         <button type="button" key={option.code} role="radio" aria-checked={form.accountType === option.code} className={form.accountType === option.code ? 'is-selected' : ''} onClick={() => setField('accountType', option.code)}>
@@ -631,8 +631,8 @@ export default function FinancialBankDetailsWorkspace({ property, onPropertyChan
 
             {view && phase.id === 'tax' ? (
               <div className="fbd-form-grid">
-                <Field label={FIELD_LABELS.legalName} error={errors.legalName} full><input value={form.legalName} onChange={(event) => setField('legalName', event.target.value)} maxLength={150} autoComplete="organization" /></Field>
-                <Field label={FIELD_LABELS.pan} error={errors.pan} hint={legal.panLast4 ? `Saved PAN ends with ${legal.panLast4}. Leave blank to keep it.` : ''}><input value={form.pan} onChange={(event) => setField('pan', upperAlnum(event.target.value, 10))} maxLength={10} autoComplete="off" placeholder={legal.panLast4 ? `•••••• ${legal.panLast4}` : 'AAPFU0939F'} /></Field>
+                <Field label={FIELD_LABELS.legalName} required error={errors.legalName} full><input value={form.legalName} onChange={(event) => setField('legalName', event.target.value)} maxLength={150} autoComplete="organization" /></Field>
+                <Field label={FIELD_LABELS.pan} required error={errors.pan} hint={legal.panLast4 ? `Saved PAN ends with ${legal.panLast4}. Leave blank to keep it.` : ''}><input value={form.pan} onChange={(event) => setField('pan', upperAlnum(event.target.value, 10))} maxLength={10} autoComplete="off" placeholder={legal.panLast4 ? `•••••• ${legal.panLast4}` : 'AAPFU0939F'} /></Field>
                 <Field
                   label={`${FIELD_LABELS.hotelPan} (optional)`}
                   error={errors.hotelPan}
@@ -645,10 +645,10 @@ export default function FinancialBankDetailsWorkspace({ property, onPropertyChan
                     </button>
                   ) : null}
                 </Field>
-                <Field label={FIELD_LABELS.hasGst} error={errors.hasGst} full><YesNo value={form.hasGst} onChange={(value) => setField('hasGst', value)} /></Field>
+                <Field label={FIELD_LABELS.hasGst} required error={errors.hasGst} full><YesNo value={form.hasGst} onChange={(value) => setField('hasGst', value)} /></Field>
                 {form.hasGst === 'yes' ? (
                   <>
-                    <Field label={FIELD_LABELS.gstin} error={errors.gstin} hint={legal.gstinLast4 ? `Saved GSTIN ends with ${legal.gstinLast4}. Leave blank to keep it.` : 'Characters 3 to 12 must be your PAN.'}><input value={form.gstin} onChange={(event) => setField('gstin', upperAlnum(event.target.value, 15))} maxLength={15} autoComplete="off" placeholder={legal.gstinLast4 ? `••••••••••• ${legal.gstinLast4}` : '27AAPFU0939F1ZV'} /></Field>
+                    <Field label={FIELD_LABELS.gstin} required error={errors.gstin} hint={legal.gstinLast4 ? `Saved GSTIN ends with ${legal.gstinLast4}. Leave blank to keep it.` : 'Characters 3 to 12 must be your PAN.'}><input value={form.gstin} onChange={(event) => setField('gstin', upperAlnum(event.target.value, 15))} maxLength={15} autoComplete="off" placeholder={legal.gstinLast4 ? `••••••••••• ${legal.gstinLast4}` : '27AAPFU0939F1ZV'} /></Field>
                     <Field label={FIELD_LABELS.gstEntityName} error={errors.gstEntityName}><input value={form.gstEntityName} onChange={(event) => setField('gstEntityName', event.target.value)} maxLength={150} autoComplete="organization" /></Field>
                   </>
                 ) : null}
@@ -657,22 +657,22 @@ export default function FinancialBankDetailsWorkspace({ property, onPropertyChan
 
             {view && phase.id === 'compliance' ? (
               <div className="fbd-form-grid">
-                <Field label={FIELD_LABELS.hasTan} error={errors.hasTan}><YesNo value={form.hasTan} onChange={(value) => setField('hasTan', value)} /></Field>
-                {form.hasTan === 'yes' ? <Field label={FIELD_LABELS.tanNumber} error={errors.tanNumber}><input value={form.tanNumber} onChange={(event) => setField('tanNumber', upperAlnum(event.target.value, 10))} maxLength={10} autoComplete="off" placeholder="PNEL12345C" /></Field> : <span className="fbd-grid-gap" aria-hidden="true" />}
-                <Field label={FIELD_LABELS.msmeRegistered} error={errors.msmeRegistered} full><YesNo value={form.msmeRegistered} onChange={(value) => setField('msmeRegistered', value)} /></Field>
+                <Field label={FIELD_LABELS.hasTan} required error={errors.hasTan}><YesNo value={form.hasTan} onChange={(value) => setField('hasTan', value)} /></Field>
+                {form.hasTan === 'yes' ? <Field label={FIELD_LABELS.tanNumber} required error={errors.tanNumber}><input value={form.tanNumber} onChange={(event) => setField('tanNumber', upperAlnum(event.target.value, 10))} maxLength={10} autoComplete="off" placeholder="PNEL12345C" /></Field> : <span className="fbd-grid-gap" aria-hidden="true" />}
+                <Field label={FIELD_LABELS.msmeRegistered} required error={errors.msmeRegistered} full><YesNo value={form.msmeRegistered} onChange={(value) => setField('msmeRegistered', value)} /></Field>
                 {form.msmeRegistered === 'yes' ? (
                   <>
-                    <Field label={FIELD_LABELS.msmeCategory} error={errors.msmeCategory}><select value={form.msmeCategory} onChange={(event) => setField('msmeCategory', event.target.value)}><option value="">Select category</option>{MSME_CATEGORY_OPTIONS.map((option) => <option key={option.code} value={option.code}>{option.label}</option>)}</select></Field>
-                    <Field label={FIELD_LABELS.msmeNumber} error={errors.msmeNumber}><input value={form.msmeNumber} onChange={(event) => setField('msmeNumber', event.target.value.toUpperCase())} maxLength={22} autoComplete="off" placeholder="UDYAM-MH-26-0012345" /></Field>
+                    <Field label={FIELD_LABELS.msmeCategory} required error={errors.msmeCategory}><select value={form.msmeCategory} onChange={(event) => setField('msmeCategory', event.target.value)}><option value="">Select category</option>{MSME_CATEGORY_OPTIONS.map((option) => <option key={option.code} value={option.code}>{option.label}</option>)}</select></Field>
+                    <Field label={FIELD_LABELS.msmeNumber} required error={errors.msmeNumber}><input value={form.msmeNumber} onChange={(event) => setField('msmeNumber', event.target.value.toUpperCase())} maxLength={22} autoComplete="off" placeholder="UDYAM-MH-26-0012345" /></Field>
                   </>
                 ) : null}
-                <Field label={FIELD_LABELS.companyRegistered} error={errors.companyRegistered} full><YesNo value={form.companyRegistered} onChange={(value) => setField('companyRegistered', value)} /></Field>
+                <Field label={FIELD_LABELS.companyRegistered} required error={errors.companyRegistered} full><YesNo value={form.companyRegistered} onChange={(value) => setField('companyRegistered', value)} /></Field>
                 {form.companyRegistered === 'yes' ? (
                   <>
-                    <Field label={FIELD_LABELS.companyType} error={errors.companyType}><select value={form.companyType} onChange={(event) => setField('companyType', event.target.value)}><option value="">Select entity type</option>{companyTypes.map((option) => <option key={option.code} value={option.code}>{option.label}</option>)}</select></Field>
-                    <Field label={FIELD_LABELS.companyRegistrationNumber} error={errors.companyRegistrationNumber} hint="CIN, LLPIN or registration certificate number."><input value={form.companyRegistrationNumber} onChange={(event) => setField('companyRegistrationNumber', event.target.value.toUpperCase())} maxLength={30} autoComplete="off" /></Field>
-                    <Field label={FIELD_LABELS.companyRegistrationName} error={errors.companyRegistrationName}><input value={form.companyRegistrationName} onChange={(event) => setField('companyRegistrationName', event.target.value)} maxLength={150} autoComplete="organization" /></Field>
-                    <Field label={FIELD_LABELS.companyRegisteredOn} error={errors.companyRegisteredOn}><input type="date" value={form.companyRegisteredOn} min="1800-01-01" max={todayIso()} onChange={(event) => setField('companyRegisteredOn', event.target.value)} /></Field>
+                    <Field label={FIELD_LABELS.companyType} required error={errors.companyType}><select value={form.companyType} onChange={(event) => setField('companyType', event.target.value)}><option value="">Select entity type</option>{companyTypes.map((option) => <option key={option.code} value={option.code}>{option.label}</option>)}</select></Field>
+                    <Field label={FIELD_LABELS.companyRegistrationNumber} required error={errors.companyRegistrationNumber} hint="CIN, LLPIN or registration certificate number."><input value={form.companyRegistrationNumber} onChange={(event) => setField('companyRegistrationNumber', event.target.value.toUpperCase())} maxLength={30} autoComplete="off" /></Field>
+                    <Field label={FIELD_LABELS.companyRegistrationName} required error={errors.companyRegistrationName}><input value={form.companyRegistrationName} onChange={(event) => setField('companyRegistrationName', event.target.value)} maxLength={150} autoComplete="organization" /></Field>
+                    <Field label={FIELD_LABELS.companyRegisteredOn} required error={errors.companyRegisteredOn}><input type="date" value={form.companyRegisteredOn} min="1800-01-01" max={todayIso()} onChange={(event) => setField('companyRegisteredOn', event.target.value)} /></Field>
                   </>
                 ) : null}
               </div>

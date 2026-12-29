@@ -115,6 +115,15 @@ button {
   white-space: nowrap;
 }
 
+.req-mark,
+.pi-label em,
+.bi-field-label em {
+  color: #C93B2B;
+  font-style: normal;
+  font-weight: 700;
+  margin-left: 2px;
+}
+
 /* ---------- Layout helpers ---------- */
 .page {
   min-height: 100vh;

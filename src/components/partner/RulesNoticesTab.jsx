@@ -119,7 +119,7 @@ export default function RulesNoticesTab({ data, busy, onRun }) {
         >
           <div className="rpw-form-grid">
             <label className="rpw-field">
-              <span>Category</span>
+              <span>Category <span className="req-mark" aria-hidden="true">*</span></span>
               <select value={form.category} aria-invalid={Boolean(errors.category)} onChange={(event) => set('category', event.target.value)}>
                 <option value="">Choose</option>
                 {categories.map(([code, label]) => <option key={code} value={code}>{label}</option>)}
@@ -127,7 +127,7 @@ export default function RulesNoticesTab({ data, busy, onRun }) {
               {errors.category ? <small className="rpw-field-error">{errors.category}</small> : null}
             </label>
             <label className="rpw-field">
-              <span>Applies to</span>
+              <span>Applies to <span className="req-mark" aria-hidden="true">*</span></span>
               <select value={form.target} onChange={(event) => set('target', event.target.value)}>
                 <option value="PROPERTY">Whole property</option>
                 <option value="ALL_ROOMS">All rooms</option>
@@ -137,17 +137,17 @@ export default function RulesNoticesTab({ data, busy, onRun }) {
               {errors.roomTypeId || errors.restaurantId ? <small className="rpw-field-error">{errors.roomTypeId || errors.restaurantId}</small> : null}
             </label>
             <label className="rpw-field">
-              <span>First stay date</span>
+              <span>First stay date <span className="req-mark" aria-hidden="true">*</span></span>
               <input type="date" value={form.startsOn} aria-invalid={Boolean(errors.startsOn)} onChange={(event) => set('startsOn', event.target.value)} />
               {errors.startsOn ? <small className="rpw-field-error">{errors.startsOn}</small> : null}
             </label>
             <label className="rpw-field">
-              <span>Last stay date</span>
+              <span>Last stay date <span className="req-mark" aria-hidden="true">*</span></span>
               <input type="date" min={form.startsOn || undefined} value={form.endsOn} aria-invalid={Boolean(errors.endsOn)} onChange={(event) => set('endsOn', event.target.value)} />
               {errors.endsOn ? <small className="rpw-field-error">{errors.endsOn}</small> : null}
             </label>
             <label className="rpw-field is-full">
-              <span>What guests should know</span>
+              <span>What guests should know <span className="req-mark" aria-hidden="true">*</span></span>
               <textarea rows="4" maxLength={500} value={form.details} aria-invalid={Boolean(errors.details)} onChange={(event) => set('details', event.target.value)} placeholder="e.g. The rooftop lounge is closed for renovation; breakfast is served in the lobby." />
               <small className="rpw-counter">{form.details.trim().length}/500</small>
               {errors.details ? <small className="rpw-field-error">{errors.details}</small> : null}

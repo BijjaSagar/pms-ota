@@ -38,11 +38,11 @@ function formErrors(error, { passwordField = 'newPassword' } = {}) {
 }
 
 // ---------- small pieces ----------
-export function PasswordField({ label, value, onChange, error, placeholder, autoComplete, hint, children }) {
+export function PasswordField({ label, value, onChange, error, placeholder, autoComplete, hint, required = false, children }) {
   const [show, setShow] = useState(false);
   return (
     <label className={`form-field ${error ? 'has-error' : ''}`}>
-      {label}
+      <span>{label}{required ? <span className="req-mark" aria-hidden="true">*</span> : null}</span>
       <span className="pw-field">
         <input type={show ? 'text' : 'password'} value={value} onChange={onChange} placeholder={placeholder}
           autoComplete={autoComplete} maxLength={PASSWORD_INPUT_MAX} aria-invalid={Boolean(error)} />
@@ -70,10 +70,10 @@ export function PasswordChecklist({ password }) {
   );
 }
 
-function Field({ label, error, hint, ...props }) {
+function Field({ label, error, hint, required = false, ...props }) {
   return (
     <label className={`form-field ${error ? 'has-error' : ''}`}>
-      {label}
+      <span>{label}{required ? <span className="req-mark" aria-hidden="true">*</span> : null}</span>
       <input {...props} aria-invalid={Boolean(error)} />
       {hint && !error && <span className="muted-xs">{hint}</span>}
       {error && <span className="field-error" role="alert">{error}</span>}
@@ -323,9 +323,9 @@ export function PartnerAuthCard() {
 
       {view === 'signin' && (
         <form className="auth-form" onSubmit={signIn} noValidate>
-          <Field label="Email address" type="email" inputMode="email" placeholder="Enter your email address" autoComplete="username" maxLength={EMAIL_MAX}
+          <Field label="Email address" required type="email" inputMode="email" placeholder="Enter your email address" autoComplete="username" maxLength={EMAIL_MAX}
             value={form.identifier} onChange={set('identifier')} error={errors.identifier} />
-          <PasswordField label="Password" placeholder="Enter your password" autoComplete="current-password"
+          <PasswordField label="Password" required placeholder="Enter your password" autoComplete="current-password"
             value={form.password} onChange={set('password')} error={errors.password} />
           <button type="button" className="auth-link lp-forgot" data-track-action="OPEN_FORGOT_PASSWORD" data-track-module="PARTNER_AUTH" onClick={() => { setForm((f) => ({ ...f, email: f.identifier.includes('@') ? f.identifier : f.email })); go('forgot'); }}>
             Forgot your password?
@@ -338,16 +338,16 @@ export function PartnerAuthCard() {
 
       {view === 'signup' && (
         <form className="auth-form" onSubmit={signUp} noValidate>
-          <Field label="Your name" placeholder="First and last name" autoComplete="name" maxLength={60}
+          <Field label="Your name" required placeholder="First and last name" autoComplete="name" maxLength={60}
             value={form.name} onChange={set('name')} error={errors.name} />
-          <Field label="Email address" type="email" inputMode="email" placeholder="Enter your email address" autoComplete="email" maxLength={EMAIL_MAX}
+          <Field label="Email address" required type="email" inputMode="email" placeholder="Enter your email address" autoComplete="email" maxLength={EMAIL_MAX}
             value={form.email} onChange={set('email')} error={errors.email} hint="We will send a confirmation code to your email." />
-          <PasswordField label="Password" placeholder={`Enter at least ${PASSWORD_MIN} characters`} autoComplete="new-password"
+          <PasswordField label="Password" required placeholder={`Enter at least ${PASSWORD_MIN} characters`} autoComplete="new-password"
             value={form.newPassword} onChange={set('newPassword')} error={errors.newPassword}
             hint="Use letters, numbers, and special characters.">
             <PasswordChecklist password={form.newPassword} />
           </PasswordField>
-          <PasswordField label="Confirm new password" placeholder="Re-enter your password" autoComplete="new-password"
+          <PasswordField label="Confirm new password" required placeholder="Re-enter your password" autoComplete="new-password"
             value={form.confirm} onChange={set('confirm')} error={errors.confirm} />
           {errors.form && <p className="field-error" role="alert">{errors.form}</p>}
           <button type="submit" className="btn btn-dark btn-block auth-cta" disabled={busy} aria-busy={busy}>{busy ? 'Creating…' : 'Create account'}</button>
@@ -357,7 +357,7 @@ export function PartnerAuthCard() {
 
       {view === 'forgot' && (
         <form className="auth-form" onSubmit={forgot} noValidate>
-          <Field label="Email address" type="email" inputMode="email" placeholder="Enter your email address" autoComplete="email" maxLength={EMAIL_MAX}
+          <Field label="Email address" required type="email" inputMode="email" placeholder="Enter your email address" autoComplete="email" maxLength={EMAIL_MAX}
             value={form.email} onChange={set('email')} error={errors.email} />
           {errors.form && <p className="field-error" role="alert">{errors.form}</p>}
           <button type="submit" className="btn btn-dark btn-block auth-cta" disabled={busy} aria-busy={busy}>{busy ? 'Sending…' : 'Send code'}</button>
@@ -367,12 +367,12 @@ export function PartnerAuthCard() {
 
       {view === 'reset' && (
         <form className="auth-form" onSubmit={resetPassword} noValidate>
-          <PasswordField label="New password" placeholder={`Enter at least ${PASSWORD_MIN} characters`} autoComplete="new-password"
+          <PasswordField label="New password" required placeholder={`Enter at least ${PASSWORD_MIN} characters`} autoComplete="new-password"
             value={form.newPassword} onChange={set('newPassword')} error={errors.newPassword}
             hint="Use letters, numbers, and special characters.">
             <PasswordChecklist password={form.newPassword} />
           </PasswordField>
-          <PasswordField label="Confirm new password" placeholder="Re-enter your password" autoComplete="new-password"
+          <PasswordField label="Confirm new password" required placeholder="Re-enter your password" autoComplete="new-password"
             value={form.confirm} onChange={set('confirm')} error={errors.confirm} />
           {errors.form && <p className="field-error" role="alert">{errors.form}</p>}
           <button type="submit" className="btn btn-dark btn-block auth-cta" disabled={busy} aria-busy={busy}>{busy ? 'Saving…' : 'Update password'}</button>

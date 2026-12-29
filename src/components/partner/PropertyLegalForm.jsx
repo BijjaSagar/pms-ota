@@ -92,10 +92,10 @@ function DocumentRow({ label, hint, required, document, disabled, flag, onPick, 
   );
 }
 
-function YesNoField({ name, legend, value, onChange, error, flag }) {
+function YesNoField({ name, legend, value, onChange, error, flag, required = false }) {
   return (
     <fieldset className={`pi-field ${error ? 'has-error' : ''} ${flag ? 'has-flag' : ''}`}>
-      <legend className="pi-label">{legend}</legend>
+      <legend className="pi-label">{legend}{required ? <span className="req-mark" aria-hidden="true">*</span> : null}</legend>
       <div className="pi-segments">
         {YES_NO.map(([option, label]) => (
           <label key={option} className={`pi-segment ${value === option ? 'is-on' : ''}`}>
@@ -300,21 +300,21 @@ export function PropertyLegalForm({ property, review = null, SectionCard, allOth
       <form ref={formRef} noValidate onSubmit={onSubmit}>
         <SectionCard icon={Landmark} title="Tax & bank details" subtitle="Used for payouts and invoices. Never shown to guests.">
           <div className="pi-grid">
-            <TextField full label="Legal / business name" {...field('legalName')} maxLength={150} autoComplete="organization" />
-            <TextField label="PAN" {...field('pan', (v) => upperAlnum(v, 10))} maxLength={10} autoComplete="off" placeholder={saved ? `Saved · ends with ${saved.panLast4}` : 'e.g. AAPFU0939F'} />
+            <TextField full label="Legal / business name" required {...field('legalName')} maxLength={150} autoComplete="organization" />
+            <TextField label="PAN" required {...field('pan', (v) => upperAlnum(v, 10))} maxLength={10} autoComplete="off" placeholder={saved ? `Saved · ends with ${saved.panLast4}` : 'e.g. AAPFU0939F'} />
             <TextField label="Hotel PAN (optional)" {...field('hotelPan', (v) => upperAlnum(v, 10))} maxLength={10} autoComplete="off"
               placeholder={finance?.tax?.hotelPanLast4 ? `Saved · ends with ${finance.tax.hotelPanLast4}` : 'If the hotel has its own PAN'} />
-            <YesNoField name="pi-has-gst" legend="Are you registered for GST?" value={form.hasGst} onChange={(value) => setValue('hasGst', value)} error={errors.hasGst} flag={flag('hasGst')} />
+            <YesNoField name="pi-has-gst" legend="Are you registered for GST?" required value={form.hasGst} onChange={(value) => setValue('hasGst', value)} error={errors.hasGst} flag={flag('hasGst')} />
             {form.hasGst === 'yes' && (
               <>
-                <TextField label="GSTIN" {...field('gstin', (v) => upperAlnum(v, 15))} maxLength={15} autoComplete="off" placeholder={saved?.hasGst ? `Saved · ends with ${saved.gstinLast4}` : '15 characters'} />
+                <TextField label="GSTIN" required {...field('gstin', (v) => upperAlnum(v, 15))} maxLength={15} autoComplete="off" placeholder={saved?.hasGst ? `Saved · ends with ${saved.gstinLast4}` : '15 characters'} />
                 <TextField label="Name on the GST registration (optional)" {...field('gstEntityName')} maxLength={150} autoComplete="off" hint="Leave empty if it is the legal name." />
               </>
             )}
-            <TextField label="Account holder name" {...field('accountHolder')} maxLength={150} autoComplete="off" />
-            <TextField label="Bank name" {...field('bankName')} maxLength={100} autoComplete="off" />
+            <TextField label="Account holder name" required {...field('accountHolder')} maxLength={150} autoComplete="off" />
+            <TextField label="Bank name" required {...field('bankName')} maxLength={100} autoComplete="off" />
             <fieldset className={`pi-field ${errors.accountType ? 'has-error' : ''} ${flag('accountType') ? 'has-flag' : ''}`}>
-              <legend className="pi-label">Account type</legend>
+              <legend className="pi-label">Account type <span className="req-mark" aria-hidden="true">*</span></legend>
               <div className="pi-segments">
                 {BANK_ACCOUNT_TYPES.map(([value, label]) => (
                   <label key={value} className={`pi-segment ${form.accountType === value ? 'is-on' : ''}`}>
@@ -327,9 +327,9 @@ export function PropertyLegalForm({ property, review = null, SectionCard, allOth
               <FlagNote flag={flag('accountType')} />
             </fieldset>
             <TextField label="Branch (optional)" {...field('branch')} maxLength={100} autoComplete="off" placeholder="e.g. Koregaon Park" />
-            <TextField label="Account number" {...field('accountNumber', (v) => digitsOnly(v, 18))} inputMode="numeric" maxLength={18} autoComplete="off" placeholder={saved ? `Saved · ends with ${saved.accountLast4}` : '9 to 18 digits'} />
-            <TextField label="Confirm account number" {...field('confirmAccount', (v) => digitsOnly(v, 18))} inputMode="numeric" maxLength={18} autoComplete="off" onPaste={(event) => event.preventDefault()} placeholder={saved ? 'Only when you change it' : ''} />
-            <TextField label="IFSC code" {...field('ifsc', (v) => upperAlnum(v, 11))} maxLength={11} autoComplete="off" placeholder="e.g. HDFC0001234" />
+            <TextField label="Account number" required {...field('accountNumber', (v) => digitsOnly(v, 18))} inputMode="numeric" maxLength={18} autoComplete="off" placeholder={saved ? `Saved · ends with ${saved.accountLast4}` : '9 to 18 digits'} />
+            <TextField label="Confirm account number" required {...field('confirmAccount', (v) => digitsOnly(v, 18))} inputMode="numeric" maxLength={18} autoComplete="off" onPaste={(event) => event.preventDefault()} placeholder={saved ? 'Only when you change it' : ''} />
+            <TextField label="IFSC code" required {...field('ifsc', (v) => upperAlnum(v, 11))} maxLength={11} autoComplete="off" placeholder="e.g. HDFC0001234" />
           </div>
           <label className={`pi-consent ${errors.declaration ? 'has-error' : ''} ${flag('declaration') ? 'has-flag' : ''}`}>
             <input type="checkbox" checked={form.declaration} onChange={(event) => setValue('declaration', event.target.checked)} />
@@ -363,21 +363,21 @@ export function PropertyLegalForm({ property, review = null, SectionCard, allOth
           forceOpen={Object.keys(complianceErrors).length > 0 || complianceFlagged}>
           <div ref={complianceRef} className="pi-grid">
             <YesNoField name="pi-has-tan" legend="Do you have a TAN?" value={compliance.hasTan} onChange={(value) => setComplianceValue('hasTan', value)} error={complianceErrors.hasTan} flag={flag('hasTan')} />
-            {compliance.hasTan === 'yes' && <TextField label="TAN" {...complianceField('tanNumber', (v) => upperAlnum(v, 10))} maxLength={10} placeholder="e.g. PNEL12345C" />}
+            {compliance.hasTan === 'yes' && <TextField label="TAN" required {...complianceField('tanNumber', (v) => upperAlnum(v, 10))} maxLength={10} placeholder="e.g. PNEL12345C" />}
             <YesNoField name="pi-msme" legend="Registered as MSME (Udyam)?" value={compliance.msmeRegistered} onChange={(value) => setComplianceValue('msmeRegistered', value)} error={complianceErrors.msmeRegistered} flag={flag('msmeRegistered')} />
             {compliance.msmeRegistered === 'yes' && (
               <>
-                <ResponsiveSelectField label="MSME category" value={compliance.msmeCategory} onChange={(event) => setComplianceValue('msmeCategory', event.target.value)} options={MSME_CATEGORY_OPTIONS} error={complianceErrors.msmeCategory} flag={flag('msmeCategory')} />
-                <TextField label="Udyam number" {...complianceField('msmeNumber', (v) => v.toUpperCase().slice(0, 19))} maxLength={19} placeholder="UDYAM-MH-26-0012345" />
+                <ResponsiveSelectField label="MSME category" required value={compliance.msmeCategory} onChange={(event) => setComplianceValue('msmeCategory', event.target.value)} options={MSME_CATEGORY_OPTIONS} error={complianceErrors.msmeCategory} flag={flag('msmeCategory')} />
+                <TextField label="Udyam number" required {...complianceField('msmeNumber', (v) => v.toUpperCase().slice(0, 19))} maxLength={19} placeholder="UDYAM-MH-26-0012345" />
               </>
             )}
             <YesNoField name="pi-company" legend="Is the business a registered company?" value={compliance.companyRegistered} onChange={(value) => setComplianceValue('companyRegistered', value)} error={complianceErrors.companyRegistered} flag={flag('companyRegistered')} />
             {compliance.companyRegistered === 'yes' && (
               <>
-                <ResponsiveSelectField label="Company type" value={compliance.companyType} onChange={(event) => setComplianceValue('companyType', event.target.value)} options={companyTypes} error={complianceErrors.companyType} flag={flag('companyType')} />
-                <TextField label="Registration number (CIN / LLPIN)" {...complianceField('companyRegistrationNumber', (v) => v.toUpperCase().slice(0, 30))} maxLength={30} />
-                <TextField label="Registered name" {...complianceField('companyRegistrationName')} maxLength={150} />
-                <TextField label="Registered on" type="date" max={new Date().toISOString().slice(0, 10)} {...complianceField('companyRegisteredOn')} />
+                <ResponsiveSelectField label="Company type" required value={compliance.companyType} onChange={(event) => setComplianceValue('companyType', event.target.value)} options={companyTypes} error={complianceErrors.companyType} flag={flag('companyType')} />
+                <TextField label="Registration number (CIN / LLPIN)" required {...complianceField('companyRegistrationNumber', (v) => v.toUpperCase().slice(0, 30))} maxLength={30} />
+                <TextField label="Registered name" required {...complianceField('companyRegistrationName')} maxLength={150} />
+                <TextField label="Registered on" required type="date" max={new Date().toISOString().slice(0, 10)} {...complianceField('companyRegisteredOn')} />
               </>
             )}
           </div>

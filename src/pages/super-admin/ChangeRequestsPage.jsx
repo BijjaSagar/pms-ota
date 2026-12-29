@@ -458,7 +458,7 @@ function RequestDetail({ requestId, canEdit, onBack, onToast, onChanged, onName,
                   : 'The live property stays as it is. Tell the partner why the change was rejected.'}
               </p>
               <label className="sa-msg-label" htmlFor="sa-cr-note">
-                {mode === 'reject' ? 'Reason for the partner (10–1000 characters)' : 'Note (optional)'}
+                {mode === 'reject' ? <>Reason for the partner (10–1000 characters) <span className="req-mark" aria-hidden="true">*</span></> : 'Note (optional)'}
               </label>
               <textarea
                 id="sa-cr-note"

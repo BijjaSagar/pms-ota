@@ -261,7 +261,7 @@ export default function AdminLoginPage() {
 
                 <form className="adm-login-form" onSubmit={handlePasswordSubmit} noValidate>
                   <label className="adm-field">
-                    <span>Admin Email</span>
+                    <span>Admin Email <span className="req-mark" aria-hidden="true">*</span></span>
                     <input
                       type="email"
                       name="email"
@@ -278,7 +278,7 @@ export default function AdminLoginPage() {
                   </label>
 
                   <label className="adm-field">
-                    <span>Password</span>
+                    <span>Password <span className="req-mark" aria-hidden="true">*</span></span>
                     <div className={`adm-password-wrap ${passwordErr ? 'is-invalid' : ''}`}>
                       <input
                         type={showPassword ? 'text' : 'password'}
@@ -342,7 +342,7 @@ export default function AdminLoginPage() {
 
                 <form className="adm-login-form" onSubmit={handleCodeSubmit} noValidate aria-describedby="adm-otp-help">
                   <div className="adm-field">
-                    <span id="adm-otp-label">Verification code</span>
+                    <span id="adm-otp-label">Verification code <span className="req-mark" aria-hidden="true">*</span></span>
                     <div className="adm-otp">
                       <OtpInput
                         key={otpKey}

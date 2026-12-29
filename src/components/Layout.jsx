@@ -291,12 +291,14 @@ export function Modal({ title, onClose, children, wide = false }) {
   return typeof document !== 'undefined' ? createPortal(content, document.body) : content;
 }
 
-export function SelectField({ label, value, onChange, options, error }) {
+const hasStar = (label) => typeof label === 'string' && label.includes('*');
+
+export function SelectField({ label, value, onChange, options, error, required = false }) {
   return (
     <label className={`form-field ${error ? 'has-error' : ''}`}>
-      {label}
+      <span>{label}{required && !hasStar(label) ? <span className="req-mark" aria-hidden="true">*</span> : null}</span>
       <span className="select-wrap">
-        <select value={value} onChange={onChange}>
+        <select value={value} onChange={onChange} required={required || undefined}>
           {options.map(([v, name]) => <option key={v} value={v}>{name}</option>)}
         </select>
         <ChevronDown size={16} className="select-caret" aria-hidden="true" />
@@ -307,12 +309,12 @@ export function SelectField({ label, value, onChange, options, error }) {
 }
 
 // `flag`: a TriponX review flag ({ note }) -> the field is highlighted with the note under it.
-export function TextField({ label, error, full, hint, flag, as = 'input', ...props }) {
+export function TextField({ label, error, full, hint, flag, required = false, as = 'input', ...props }) {
   const Tag = as;
   return (
     <label className={`form-field ${full ? 'span-all' : ''} ${error ? 'has-error' : ''} ${flag ? 'has-flag' : ''}`}>
-      {label}
-      <Tag {...props} />
+      <span>{label}{required && !hasStar(label) ? <span className="req-mark" aria-hidden="true">*</span> : null}</span>
+      <Tag {...props} required={required || undefined} />
       {hint && !error && <span className="muted-xs">{hint}</span>}
       {error && <span className="field-error" role="alert">{error}</span>}
       <FlagNote flag={flag} />
