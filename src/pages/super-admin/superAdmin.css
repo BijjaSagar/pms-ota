@@ -4955,3 +4955,359 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* ============================================================================
+   Super Admin Management Views (RMs, Partners, Properties, Settings)
+   ============================================================================ */
+.sa-inline-cta {
+  width: auto !important;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 10px 16px;
+  white-space: nowrap;
+}
+
+.sa-mgmt-kpis {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.sa-mgmt-kpi {
+  padding: 16px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.sa-mgmt-kpi span {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: var(--sa-muted, #5b6b6d);
+  text-transform: uppercase;
+}
+
+.sa-mgmt-kpi strong {
+  font-size: 24px;
+  font-weight: 800;
+  color: var(--sa-ink, #1c2b2d);
+  font-variant-numeric: tabular-nums;
+}
+
+.sa-mgmt-kpi small {
+  font-size: 12px;
+  color: var(--sa-muted, #5b6b6d);
+}
+
+.sa-mgmt-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.sa-mgmt-card {
+  padding: 18px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.sa-mgmt-card-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.sa-mgmt-identity {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  min-width: 0;
+  flex: 1 1 280px;
+}
+
+.sa-mgmt-title-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+
+.sa-mgmt-title-row h3 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--sa-ink, #1c2b2d);
+}
+
+.sa-mgmt-actions {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.sa-mgmt-rm-assign {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--sa-muted, #5b6b6d);
+}
+
+.sa-mgmt-rm-assign span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.sa-mgmt-metrics-row {
+  display: grid;
+  grid-template-columns: minmax(200px, 1.2fr) auto auto;
+  align-items: center;
+  gap: 14px 18px;
+  padding-top: 12px;
+  border-top: 1px solid var(--sa-line, #e4e2db);
+}
+
+.sa-mgmt-capacity {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.sa-mgmt-cap-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--sa-muted, #5b6b6d);
+}
+
+.sa-mgmt-cap-head span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-weight: 600;
+}
+
+.sa-mgmt-cap-head strong {
+  color: var(--sa-ink, #1c2b2d);
+  font-variant-numeric: tabular-nums;
+}
+
+.sa-mgmt-cap-head strong.is-full {
+  color: #b3412f;
+}
+
+.sa-progress-fill.is-warn {
+  background: #c93b2b;
+}
+
+.sa-mgmt-stat-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.sa-mgmt-stat-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: #f6f5f1;
+  border: 1px solid #e4e2db;
+  font-size: 12px;
+  color: #3d4f51;
+}
+
+.sa-mgmt-rights {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.sa-right-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 700;
+  background: #f2f1ec;
+  color: #6c7a7c;
+}
+
+.sa-right-tag.is-on {
+  background: #e7eee9;
+  color: #2f5447;
+}
+
+.sa-mgmt-card-foot {
+  padding-top: 8px;
+  border-top: 1px dashed #e4e2db;
+}
+
+.sa-mgmt-sublist {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border-radius: 12px;
+  background: #faf9f6;
+  border: 1px solid #e4e2db;
+}
+
+.sa-mgmt-subrow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: #ffffff;
+  border: 1px solid #eceae3;
+}
+
+.sa-mgmt-subrow strong {
+  display: block;
+  font-size: 13px;
+  color: #1c2b2d;
+}
+
+.sa-mgmt-subrow small {
+  font-size: 12px;
+  color: #5b6b6d;
+}
+
+.sa-mgmt-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.sa-mgmt-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.sa-mgmt-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #1c2b2d;
+}
+
+.sa-mgmt-field input,
+.sa-mgmt-field select,
+.sa-mgmt-field textarea {
+  width: 100%;
+  padding: 9px 12px;
+  border: 1px solid #d5d9d2;
+  border-radius: 10px;
+  background: #ffffff;
+  color: #1c2b2d;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.sa-mgmt-field small {
+  font-size: 11px;
+  font-weight: 500;
+  color: #5b6b6d;
+}
+
+.sa-mgmt-checks {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.sa-mgmt-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 13px;
+  color: #1c2b2d;
+  cursor: pointer;
+}
+
+.sa-mgmt-check input {
+  margin-top: 2px;
+  accent-color: #3f6b5c;
+}
+
+.sa-mgmt-settings-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.sa-mgmt-section-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid #e4e2db;
+}
+
+.sa-mgmt-section-head h2 {
+  margin: 0 0 2px;
+  font-size: 16px;
+  font-weight: 700;
+  color: #1c2b2d;
+}
+
+.sa-mgmt-section-head p {
+  margin: 0;
+  font-size: 12px;
+  color: #5b6b6d;
+}
+
+.sa-mgmt-rights-banner {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 12px;
+  border-radius: 10px;
+  background: #e7eee9;
+  color: #2f5447;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.sa-mgmt-settings-foot {
+  grid-column: 1 / -1;
+  display: flex;
+  justify-content: flex-end;
+}
+
+@media (max-width: 960px) {
+  .sa-mgmt-kpis,
+  .sa-mgmt-settings-grid,
+  .sa-mgmt-metrics-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 640px) {
+  .sa-mgmt-form-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
