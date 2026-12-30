@@ -211,6 +211,14 @@ export default function SuperAdminDashboardPage() {
                           navigate('/super-admin/property-approvals');
                         } else if (item.id === 'change-requests') {
                           navigate('/super-admin/change-requests');
+                        } else if (item.id === 'rms') {
+                          navigate('/super-admin/rms');
+                        } else if (item.id === 'partners') {
+                          navigate('/super-admin/partners');
+                        } else if (item.id === 'properties') {
+                          navigate('/super-admin/properties');
+                        } else if (item.id === 'settings') {
+                          navigate('/super-admin/settings');
                         } else {
                           setToast(`${item.label} module will be implemented next.`);
                         }

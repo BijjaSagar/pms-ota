@@ -5,6 +5,7 @@ import { useNavigate } from 'react-router-dom';
 import { DestinationCombobox } from './DestinationCombobox.jsx';
 import { hotelDetailsUrl } from '../../lib/utils/hotelUrls.js';
 import { SEARCH_LIMITS, addDays, clampInt, toISODate, todayISO } from '../../lib/utils/date.js';
+import { clampGuestsToOccupancy, evaluateOccupancy } from '../../lib/utils/occupancy.js';
 import { trackEvent, trackFormSubmit, trackSearch } from '../../lib/analytics/monitoringTracker.js';
 import '../../styles/hotels.css';
 
@@ -23,7 +24,7 @@ export const suggestionAsHotel = (item) => ({
 function formatNumericDate(value) {
   if (!value) return '';
   const [year, month, day] = value.split('-');
-  return `${month}/${day}/${year}`;
+  return `${day}/${month}/${year}`;
 }
 
 // Logs a date-field change: field name + ISO day only.
@@ -63,6 +64,8 @@ export function SearchBar({
   // Listing pages: emptying the destination and leaving the box shows all stays again, so the
   // box never reads empty while the results are still for the old place.
   searchOnClear = false,
+  // Optional room occupancy cap (used on HotelDetailsPage so guest counters obey the chosen room's capacity).
+  occupancyLimits = null,
 }) {
   const [search, setSearch] = useState(initial);
   const navigate = useNavigate();
@@ -95,14 +98,45 @@ export function SearchBar({
     setError('');
   };
 
+  const occupancy = evaluateOccupancy(search, occupancyLimits);
+  const maxRoomsAllowed = occupancyLimits?.maxRooms
+    ? Math.min(SEARCH_LIMITS.rooms[1], occupancyLimits.maxRooms)
+    : SEARCH_LIMITS.rooms[1];
+  const maxAdultsAllowed = Math.min(SEARCH_LIMITS.adults[1], occupancy.adultsMax);
+  const maxChildrenAllowed = Math.min(SEARCH_LIMITS.kids[1], occupancy.childrenMax);
+
+  const updateRooms = (nextRooms) => {
+    const boundedRooms = Math.max(1, Math.min(maxRoomsAllowed, nextRooms));
+    setSearch((c) => {
+      const clamped = occupancyLimits
+        ? clampGuestsToOccupancy({ adults: c.adults, kids: c.kids, rooms: boundedRooms }, occupancyLimits)
+        : { adults: c.adults, kids: c.kids, rooms: boundedRooms, guests: c.adults + c.kids };
+      if (clamped.kids !== c.kids) {
+        setChildAges((ages) => Array.from({ length: clamped.kids }, (_, i) => ages[i] ?? 5));
+      }
+      return { ...c, ...clamped };
+    });
+    setError('');
+  };
+
   const updateAdults = (nextAdults) => {
-    setSearch((c) => ({ ...c, adults: nextAdults, guests: nextAdults + c.kids }));
+    setSearch((c) => {
+      const occ = evaluateOccupancy(c, occupancyLimits);
+      const limit = Math.min(SEARCH_LIMITS.adults[1], occ.adultsMax);
+      const bounded = Math.max(1, Math.min(limit, nextAdults));
+      return { ...c, adults: bounded, guests: bounded + c.kids };
+    });
     setError('');
   };
 
   const updateChildren = (nextChildren) => {
-    setSearch((c) => ({ ...c, kids: nextChildren, guests: c.adults + nextChildren }));
-    setChildAges((c) => Array.from({ length: nextChildren }, (_, i) => c[i] ?? 5));
+    setSearch((c) => {
+      const occ = evaluateOccupancy(c, occupancyLimits);
+      const limit = Math.min(SEARCH_LIMITS.kids[1], occ.childrenMax);
+      const bounded = Math.max(0, Math.min(limit, nextChildren));
+      setChildAges((ages) => Array.from({ length: bounded }, (_, i) => ages[i] ?? 5));
+      return { ...c, kids: bounded, guests: c.adults + bounded };
+    });
     setError('');
   };
 
@@ -188,9 +222,18 @@ export function SearchBar({
 
           {guestMenuOpen && (
             <div className="sb-guest-pop glass-pop">
-              <Counter label="Rooms" trackModule="HOTELS" value={search.rooms} min={1} onChange={(v) => setField('rooms', Math.min(3, v))} />
-              <Counter label="Adults" trackModule="HOTELS" value={search.adults} min={1} max={SEARCH_LIMITS.adults[1]} onChange={updateAdults} />
-              <Counter label="Children" trackModule="HOTELS" value={search.kids} min={0} max={SEARCH_LIMITS.kids[1]} onChange={updateChildren} />
+              <Counter label="Rooms" trackModule="HOTELS" value={search.rooms} min={1} max={maxRoomsAllowed} onChange={updateRooms} />
+              <Counter label="Adults" trackModule="HOTELS" value={search.adults} min={1} max={maxAdultsAllowed} onChange={updateAdults} />
+              <Counter label="Children" trackModule="HOTELS" value={search.kids} min={0} max={maxChildrenAllowed} onChange={updateChildren} />
+              {occupancyLimits && (
+                <p className="muted-xs mt-8" role="status">
+                  {occupancy.overCapacity
+                    ? occupancy.reason
+                    : occupancy.atMaxOccupancy
+                      ? `Maximum occupancy reached (${occupancy.totalMaxGuests} ${occupancy.totalMaxGuests === 1 ? 'guest' : 'guests'} for ${search.rooms} ${search.rooms === 1 ? 'room' : 'rooms'}).`
+                      : `Up to ${occupancyLimits.maxOccupancy} ${occupancyLimits.maxOccupancy === 1 ? 'guest' : 'guests'} per room (max ${occupancyLimits.maxAdults} ${occupancyLimits.maxAdults === 1 ? 'adult' : 'adults'}, ${occupancyLimits.maxChildren} ${occupancyLimits.maxChildren === 1 ? 'child' : 'children'}).`}
+                </p>
+              )}
               {childAges.map((age, index) => (
                 <label key={index} className="sb-child-age">
                   Child {index + 1} age

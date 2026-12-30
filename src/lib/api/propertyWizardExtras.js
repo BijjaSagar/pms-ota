@@ -9,14 +9,14 @@ import {
 import { HOTEL_CHAIN_OPTIONS } from '../data/basicInformation.js';
 import {
   basicFromApi, createNotice, createRatePlan, createRestaurant, deleteNotice, deleteRatePlan, deleteRestaurant, getAmenities,
-  getFinance, getInclusions, getInformation, getRules, reorderMedia, saveChildAge, saveFinanceCompliance,
+  getFinance, getInclusions, getInformation, getRules, reorderMedia, revealFinance, saveChildAge, saveFinanceCompliance,
   saveFinanceTax, saveGracePeriod, saveInformationReach, savePostBooking, savePropertyRules, saveRoomFull, setPlanInclusions,
   updateMedia, updateRestaurant, verifyFinanceBank,
 } from './properties.js';
 
 export {
   createNotice, createRatePlan, createRestaurant, deleteNotice, deleteRatePlan, deleteRestaurant, getAmenities, getFinance,
-  getInclusions, getInformation, getRules, setPlanInclusions, updateRestaurant, verifyFinanceBank,
+  getInclusions, getInformation, getRules, revealFinance, setPlanInclusions, updateRestaurant, verifyFinanceBank,
 };
 
 const enc = (segment) => encodeURIComponent(String(segment));
@@ -369,6 +369,30 @@ const housePoliciesBody = (info) => ({
   securityDepositAmount: yes(info, 'securityDepositRequired') ? Number(info.securityDepositAmount) : null,
   paymentMethodsAtHotel: info.paymentMethodsAtHotel,
 });
+
+/**
+ * Partial draft save for "Save & next" on a 3-category Policies page.
+ * Persists any standalone Rules sub-endpoints present on the current page.
+ */
+export async function saveWizardPoliciesDraft(id, info, categoryIds = []) {
+  const ids = new Set(categoryIds);
+  if (ids.has('bookingChanges')) {
+    await savePostBooking(id, { allowGuestNameChange: yes(info, 'allowGuestNameChange') });
+    await withFieldNames(saveGracePeriod(id, {
+      enabled: yes(info, 'graceEnabled'),
+      hours: numberOr(info.graceHours, 24),
+      minLeadDays: numberOr(info.graceMinLeadDays, 7),
+    }), { enabled: 'graceEnabled', hours: 'graceHours', minLeadDays: 'graceMinLeadDays' });
+  }
+  if (ids.has('housePolicies')) {
+    await saveHousePolicies(id, housePoliciesBody(info));
+  }
+  if (ids.has('childAge')) {
+    const freeAge = /^\d+$/.test(info.freeMaxAge) ? Number(info.freeMaxAge) : 5;
+    const paidAge = /^\d+$/.test(info.paidMaxAge) && Number(info.paidMaxAge) > freeAge ? Number(info.paidMaxAge) : Math.max(12, freeAge + 1);
+    await saveChildAge(id, { childrenAllowed: yes(info, 'childrenAllowed'), freeMaxAge: freeAge, paidMaxAge: paidAge });
+  }
+}
 
 /**
  * Saves the whole Policies step. The Rules & Policies saves go first, the wizard save last, so its answer (the

@@ -1,7 +1,7 @@
 // Last wizard step: tax and bank details, documents, then "Submit property" (approved at once until admins review listings).
 // PAN, GSTIN and account number are never sent back by the API (last 4 only): an empty box keeps the saved one.
 import { useEffect, useRef, useState } from 'react';
-import { ArrowRight, CheckCircle2, FileText, Landmark, Send, ShieldCheck, Trash2 } from 'lucide-react';
+import { ArrowRight, CheckCircle2, Eye, EyeOff, FileText, Landmark, Send, ShieldCheck, Trash2 } from 'lucide-react';
 import { TextField } from '../Layout.jsx';
 import { ResponsiveSelectField } from './ResponsiveSelectField.jsx';
 import { Collapsible } from './WizardExtras.jsx';
@@ -11,7 +11,7 @@ import {
   DOCUMENT_ACCEPT, deleteDocument, documentFileProblem, formErrors, loadFile, submitProperty, uploadDocument,
 } from '../../lib/api/properties.js';
 import {
-  complianceFromApi, getFinance, saveWizardCompliance, saveWizardLegal, saveWizardTaxExtras, verifyFinanceBank,
+  complianceFromApi, getFinance, revealFinance, saveWizardCompliance, saveWizardLegal, saveWizardTaxExtras, verifyFinanceBank,
 } from '../../lib/api/propertyWizardExtras.js';
 import {
   BANK_ACCOUNT_TYPES, EMPTY_COMPLIANCE, LEGAL_DOCUMENTS, MSME_CATEGORY_OPTIONS, validateCompliance, validateLegalExtras,
@@ -31,6 +31,146 @@ const LABELS = {
 };
 const compact = (v) => String(v ?? '').replace(/\s/g, '').toUpperCase();
 const YES_NO = [['yes', 'Yes'], ['no', 'No']];
+
+/** Masks every character except the last 4 with `*` (e.g. `AAPFU0939F` -> `******939F`). */
+function maskKeepLast4(value) {
+  const text = String(value ?? '');
+  if (text.length <= 4) return text;
+  return `${'*'.repeat(text.length - 4)}${text.slice(-4)}`;
+}
+
+/** Builds a masked display for an already-saved value when only `last4` is loaded. */
+function maskSavedLast4(last4, totalLength = 10) {
+  const tail = String(last4 ?? '').trim();
+  if (!tail) return '';
+  return `${'*'.repeat(Math.max(4, totalLength - tail.length))}${tail}`;
+}
+
+/** Applies an edit made inside a masked input (`*` + last 4) back to the underlying value without losing leading chars. */
+function applyMaskedEdit(realValue, nextDisplay, clean) {
+  const real = String(realValue ?? '');
+  const prevDisplay = maskKeepLast4(real);
+  const next = String(nextDisplay ?? '');
+
+  let prefix = 0;
+  const minLen = Math.min(prevDisplay.length, next.length);
+  while (prefix < minLen && prevDisplay[prefix] === next[prefix]) prefix += 1;
+
+  let suffix = 0;
+  while (
+    suffix < prevDisplay.length - prefix &&
+    suffix < next.length - prefix &&
+    prevDisplay[prevDisplay.length - 1 - suffix] === next[next.length - 1 - suffix]
+  ) {
+    suffix += 1;
+  }
+
+  const inserted = next.slice(prefix, next.length - suffix);
+  const spliced = real.slice(0, prefix) + inserted + real.slice(real.length - suffix);
+  return clean ? clean(spliced) : spliced;
+}
+
+/**
+ * Crucial financial/legal input: shows `*` for all leading characters and only the last 4 visible by default,
+ * with a View / Hide eye button so the partner can inspect the full value anytime.
+ */
+function MaskedField({
+  label,
+  value,
+  onValueChange,
+  clean,
+  savedLast4 = '',
+  savedLength = 10,
+  revealedSavedValue = '',
+  onRequestRevealSaved,
+  revealingSaved = false,
+  error,
+  hint,
+  flag,
+  full = false,
+  required = false,
+  placeholder,
+  ...inputProps
+}) {
+  const [revealed, setRevealed] = useState(false);
+  const hasTyped = Boolean(value);
+  const showingSaved = !hasTyped && Boolean(savedLast4);
+
+  let displayValue = '';
+  if (hasTyped) {
+    displayValue = revealed ? value : maskKeepLast4(value);
+  } else if (showingSaved) {
+    if (revealed) {
+      displayValue = revealingSaved ? 'Loading…' : (revealedSavedValue || maskSavedLast4(savedLast4, savedLength));
+    } else {
+      displayValue = maskSavedLast4(savedLast4, savedLength);
+    }
+  }
+
+  const handleChange = (event) => {
+    const nextRaw = event.target.value;
+    if (showingSaved) {
+      // Editing an already-saved masked value: extract only newly typed characters (or clear on backspace).
+      const prevMasked = revealed && revealedSavedValue ? revealedSavedValue : maskSavedLast4(savedLast4, savedLength);
+      if (nextRaw.length < prevMasked.length) {
+        onValueChange('');
+        return;
+      }
+      const nextClean = applyMaskedEdit('', nextRaw.replace(/\*/g, ''), clean);
+      // If user typed a character at the end of `******939F`, avoid keeping the old `939F` tail.
+      if (prevMasked.startsWith('*') && nextRaw.startsWith(prevMasked)) {
+        const added = nextRaw.slice(prevMasked.length);
+        onValueChange(clean ? clean(added) : added);
+        return;
+      }
+      onValueChange(nextClean);
+      return;
+    }
+    if (revealed) {
+      onValueChange(clean ? clean(nextRaw) : nextRaw);
+    } else {
+      onValueChange(applyMaskedEdit(value, nextRaw, clean));
+    }
+  };
+
+  const toggleReveal = () => {
+    const next = !revealed;
+    setRevealed(next);
+    if (next && showingSaved && !revealedSavedValue && onRequestRevealSaved) {
+      onRequestRevealSaved();
+    }
+  };
+
+  return (
+    <label className={`form-field ${full ? 'span-all' : ''} ${error ? 'has-error' : ''} ${flag ? 'has-flag' : ''}`}>
+      <span>{label}{required ? <span className="req-mark" aria-hidden="true">*</span> : null}</span>
+      <div className="pwx-masked-wrap">
+        <input
+          {...inputProps}
+          type="text"
+          value={displayValue}
+          onChange={handleChange}
+          placeholder={showingSaved ? undefined : placeholder}
+          required={required || undefined}
+          aria-invalid={Boolean(error)}
+        />
+        <button
+          type="button"
+          className="pwx-masked-toggle"
+          onClick={toggleReveal}
+          disabled={revealingSaved && showingSaved}
+          aria-label={revealed ? `Hide ${label}` : `View ${label}`}
+          title={revealed ? `Hide ${label}` : `View ${label}`}
+        >
+          {revealed ? <EyeOff size={16} aria-hidden="true" /> : <Eye size={16} aria-hidden="true" />}
+        </button>
+      </div>
+      {hint && !error && <span className="muted-xs">{hint}</span>}
+      {error && <span className="field-error" role="alert">{error}</span>}
+      <FlagNote flag={flag} />
+    </label>
+  );
+}
 
 function validate(form, saved) {
   const errors = {};
@@ -128,10 +268,25 @@ export function PropertyLegalForm({ property, review = null, SectionCard, allOth
   const [errors, setErrors] = useState({});
   // Finance view (GET .../information/finance): bank check, hotel PAN, GST entity name, TAN / MSME / company.
   const [finance, setFinance] = useState(null);
+  const [revealedSecrets, setRevealedSecrets] = useState(null);
+  const [revealingSecrets, setRevealingSecrets] = useState(false);
   const [compliance, setCompliance] = useState(EMPTY_COMPLIANCE);
   const [complianceErrors, setComplianceErrors] = useState({});
   const touchedRef = useRef(false);
   const complianceTouchedRef = useRef(false);
+
+  const loadRevealedSecrets = async () => {
+    if (revealingSecrets || revealedSecrets) return;
+    setRevealingSecrets(true);
+    try {
+      const secrets = await revealFinance(property.id);
+      setRevealedSecrets(secrets ?? {});
+    } catch {
+      notify({ kind: 'error', text: 'Could not load the saved number right now. Please try again.' });
+    } finally {
+      setRevealingSecrets(false);
+    }
+  };
 
   useEffect(() => {
     let alive = true;
@@ -223,6 +378,7 @@ export function PropertyLegalForm({ property, review = null, SectionCard, allOth
       if (view) setFinance(view);
       trackFormSubmit({ formName: 'PROPERTY_LEGAL_DETAILS', moduleName: 'PARTNER_HUB', success: true, recordType: 'PROPERTY', recordId: property.id });
       setForm(formFrom(next.legal, view ?? finance));
+      setRevealedSecrets(null);
       setDirty(false);
       notify({
         kind: 'success',
@@ -301,13 +457,59 @@ export function PropertyLegalForm({ property, review = null, SectionCard, allOth
         <SectionCard icon={Landmark} title="Tax & bank details" subtitle="Used for payouts and invoices. Never shown to guests.">
           <div className="pi-grid">
             <TextField full label="Legal / business name" required {...field('legalName')} maxLength={150} autoComplete="organization" />
-            <TextField label="PAN" required {...field('pan', (v) => upperAlnum(v, 10))} maxLength={10} autoComplete="off" placeholder={saved ? `Saved · ends with ${saved.panLast4}` : 'e.g. AAPFU0939F'} />
-            <TextField label="Hotel PAN (optional)" {...field('hotelPan', (v) => upperAlnum(v, 10))} maxLength={10} autoComplete="off"
-              placeholder={finance?.tax?.hotelPanLast4 ? `Saved · ends with ${finance.tax.hotelPanLast4}` : 'If the hotel has its own PAN'} />
+            <MaskedField
+              label="PAN"
+              required
+              value={form.pan}
+              onValueChange={(val) => setValue('pan', val)}
+              clean={(v) => upperAlnum(v, 10)}
+              savedLast4={saved?.panLast4}
+              savedLength={10}
+              revealedSavedValue={revealedSecrets?.pan ?? ''}
+              onRequestRevealSaved={loadRevealedSecrets}
+              revealingSaved={revealingSecrets}
+              error={errors.pan}
+              flag={flag('pan')}
+              maxLength={10}
+              autoComplete="off"
+              placeholder="e.g. AAPFU0939F"
+            />
+            <MaskedField
+              label="Hotel PAN (optional)"
+              value={form.hotelPan}
+              onValueChange={(val) => setValue('hotelPan', val)}
+              clean={(v) => upperAlnum(v, 10)}
+              savedLast4={finance?.tax?.hotelPanLast4}
+              savedLength={10}
+              revealedSavedValue={revealedSecrets?.hotelPan ?? ''}
+              onRequestRevealSaved={loadRevealedSecrets}
+              revealingSaved={revealingSecrets}
+              error={errors.hotelPan}
+              flag={flag('hotelPan')}
+              maxLength={10}
+              autoComplete="off"
+              placeholder="If the hotel has its own PAN"
+            />
             <YesNoField name="pi-has-gst" legend="Are you registered for GST?" required value={form.hasGst} onChange={(value) => setValue('hasGst', value)} error={errors.hasGst} flag={flag('hasGst')} />
             {form.hasGst === 'yes' && (
               <>
-                <TextField label="GSTIN" required {...field('gstin', (v) => upperAlnum(v, 15))} maxLength={15} autoComplete="off" placeholder={saved?.hasGst ? `Saved · ends with ${saved.gstinLast4}` : '15 characters'} />
+                <MaskedField
+                  label="GSTIN"
+                  required
+                  value={form.gstin}
+                  onValueChange={(val) => setValue('gstin', val)}
+                  clean={(v) => upperAlnum(v, 15)}
+                  savedLast4={saved?.hasGst ? saved.gstinLast4 : ''}
+                  savedLength={15}
+                  revealedSavedValue={revealedSecrets?.gstin ?? ''}
+                  onRequestRevealSaved={loadRevealedSecrets}
+                  revealingSaved={revealingSecrets}
+                  error={errors.gstin}
+                  flag={flag('gstin')}
+                  maxLength={15}
+                  autoComplete="off"
+                  placeholder="15 characters"
+                />
                 <TextField label="Name on the GST registration (optional)" {...field('gstEntityName')} maxLength={150} autoComplete="off" hint="Leave empty if it is the legal name." />
               </>
             )}
@@ -327,9 +529,50 @@ export function PropertyLegalForm({ property, review = null, SectionCard, allOth
               <FlagNote flag={flag('accountType')} />
             </fieldset>
             <TextField label="Branch (optional)" {...field('branch')} maxLength={100} autoComplete="off" placeholder="e.g. Koregaon Park" />
-            <TextField label="Account number" required {...field('accountNumber', (v) => digitsOnly(v, 18))} inputMode="numeric" maxLength={18} autoComplete="off" placeholder={saved ? `Saved · ends with ${saved.accountLast4}` : '9 to 18 digits'} />
-            <TextField label="Confirm account number" required {...field('confirmAccount', (v) => digitsOnly(v, 18))} inputMode="numeric" maxLength={18} autoComplete="off" onPaste={(event) => event.preventDefault()} placeholder={saved ? 'Only when you change it' : ''} />
-            <TextField label="IFSC code" required {...field('ifsc', (v) => upperAlnum(v, 11))} maxLength={11} autoComplete="off" placeholder="e.g. HDFC0001234" />
+            <MaskedField
+              label="Account number"
+              required
+              value={form.accountNumber}
+              onValueChange={(val) => setValue('accountNumber', val)}
+              clean={(v) => digitsOnly(v, 18)}
+              savedLast4={saved?.accountLast4}
+              savedLength={12}
+              revealedSavedValue={revealedSecrets?.accountNumber ?? ''}
+              onRequestRevealSaved={loadRevealedSecrets}
+              revealingSaved={revealingSecrets}
+              error={errors.accountNumber}
+              flag={flag('accountNumber')}
+              inputMode="numeric"
+              maxLength={18}
+              autoComplete="off"
+              placeholder="9 to 18 digits"
+            />
+            <MaskedField
+              label="Confirm account number"
+              required={!saved || Boolean(form.accountNumber)}
+              value={form.confirmAccount}
+              onValueChange={(val) => setValue('confirmAccount', val)}
+              clean={(v) => digitsOnly(v, 18)}
+              error={errors.confirmAccount}
+              flag={flag('confirmAccount')}
+              inputMode="numeric"
+              maxLength={18}
+              autoComplete="off"
+              onPaste={(event) => event.preventDefault()}
+              placeholder={saved ? 'Only when you change it' : 'Re-enter account number'}
+            />
+            <MaskedField
+              label="IFSC code"
+              required
+              value={form.ifsc}
+              onValueChange={(val) => setValue('ifsc', val)}
+              clean={(v) => upperAlnum(v, 11)}
+              error={errors.ifsc}
+              flag={flag('ifsc')}
+              maxLength={11}
+              autoComplete="off"
+              placeholder="e.g. HDFC0001234"
+            />
           </div>
           <label className={`pi-consent ${errors.declaration ? 'has-error' : ''} ${flag('declaration') ? 'has-flag' : ''}`}>
             <input type="checkbox" checked={form.declaration} onChange={(event) => setValue('declaration', event.target.checked)} />
@@ -363,19 +606,53 @@ export function PropertyLegalForm({ property, review = null, SectionCard, allOth
           forceOpen={Object.keys(complianceErrors).length > 0 || complianceFlagged}>
           <div ref={complianceRef} className="pi-grid">
             <YesNoField name="pi-has-tan" legend="Do you have a TAN?" value={compliance.hasTan} onChange={(value) => setComplianceValue('hasTan', value)} error={complianceErrors.hasTan} flag={flag('hasTan')} />
-            {compliance.hasTan === 'yes' && <TextField label="TAN" required {...complianceField('tanNumber', (v) => upperAlnum(v, 10))} maxLength={10} placeholder="e.g. PNEL12345C" />}
+            {compliance.hasTan === 'yes' && (
+              <MaskedField
+                label="TAN"
+                required
+                value={compliance.tanNumber}
+                onValueChange={(val) => setComplianceValue('tanNumber', val)}
+                clean={(v) => upperAlnum(v, 10)}
+                error={complianceErrors.tanNumber}
+                flag={flag('tanNumber')}
+                maxLength={10}
+                autoComplete="off"
+                placeholder="e.g. PNEL12345C"
+              />
+            )}
             <YesNoField name="pi-msme" legend="Registered as MSME (Udyam)?" value={compliance.msmeRegistered} onChange={(value) => setComplianceValue('msmeRegistered', value)} error={complianceErrors.msmeRegistered} flag={flag('msmeRegistered')} />
             {compliance.msmeRegistered === 'yes' && (
               <>
                 <ResponsiveSelectField label="MSME category" required value={compliance.msmeCategory} onChange={(event) => setComplianceValue('msmeCategory', event.target.value)} options={MSME_CATEGORY_OPTIONS} error={complianceErrors.msmeCategory} flag={flag('msmeCategory')} />
-                <TextField label="Udyam number" required {...complianceField('msmeNumber', (v) => v.toUpperCase().slice(0, 19))} maxLength={19} placeholder="UDYAM-MH-26-0012345" />
+                <MaskedField
+                  label="Udyam number"
+                  required
+                  value={compliance.msmeNumber}
+                  onValueChange={(val) => setComplianceValue('msmeNumber', val)}
+                  clean={(v) => v.toUpperCase().slice(0, 19)}
+                  error={complianceErrors.msmeNumber}
+                  flag={flag('msmeNumber')}
+                  maxLength={19}
+                  autoComplete="off"
+                  placeholder="UDYAM-MH-26-0012345"
+                />
               </>
             )}
             <YesNoField name="pi-company" legend="Is the business a registered company?" value={compliance.companyRegistered} onChange={(value) => setComplianceValue('companyRegistered', value)} error={complianceErrors.companyRegistered} flag={flag('companyRegistered')} />
             {compliance.companyRegistered === 'yes' && (
               <>
                 <ResponsiveSelectField label="Company type" required value={compliance.companyType} onChange={(event) => setComplianceValue('companyType', event.target.value)} options={companyTypes} error={complianceErrors.companyType} flag={flag('companyType')} />
-                <TextField label="Registration number (CIN / LLPIN)" required {...complianceField('companyRegistrationNumber', (v) => v.toUpperCase().slice(0, 30))} maxLength={30} />
+                <MaskedField
+                  label="Registration number (CIN / LLPIN)"
+                  required
+                  value={compliance.companyRegistrationNumber}
+                  onValueChange={(val) => setComplianceValue('companyRegistrationNumber', val)}
+                  clean={(v) => v.toUpperCase().slice(0, 30)}
+                  error={complianceErrors.companyRegistrationNumber}
+                  flag={flag('companyRegistrationNumber')}
+                  maxLength={30}
+                  autoComplete="off"
+                />
                 <TextField label="Registered name" required {...complianceField('companyRegistrationName')} maxLength={150} />
                 <TextField label="Registered on" required type="date" max={new Date().toISOString().slice(0, 10)} {...complianceField('companyRegisteredOn')} />
               </>

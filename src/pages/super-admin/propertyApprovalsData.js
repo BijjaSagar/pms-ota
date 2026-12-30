@@ -10,8 +10,9 @@ export const SUPER_ADMIN_NAV_GROUPS = [
       { id: 'dashboard', label: 'Dashboard' },
       { id: 'partner-approvals', label: 'Partner Approvals' },
       { id: 'change-requests', label: 'Change Requests' },
-      { id: 'properties', label: 'Properties' },
+      { id: 'rms', label: 'Relationship Managers' },
       { id: 'partners', label: 'Partners' },
+      { id: 'properties', label: 'Properties' },
     ],
   },
   {
@@ -22,6 +23,7 @@ export const SUPER_ADMIN_NAV_GROUPS = [
       { id: 'payouts-finance', label: 'Payouts & Finance' },
       { id: 'reviews-moderation', label: 'Reviews Moderation' },
       { id: 'support-tickets', label: 'Support Tickets' },
+      { id: 'settings', label: 'Settings' },
     ],
   },
 ];
