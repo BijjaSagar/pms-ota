@@ -3,7 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import {
   AlertTriangle, CheckCircle2, ChevronLeft, ChevronRight, Clock, Info, Plus, Search, Sparkles, Trash2, UtensilsCrossed, X,
 } from 'lucide-react';
-import { AMENITY_CATEGORIES, MASTER_LISTS, ROOM_AMENITY_ITEMS, masterLabel } from '../../lib/data/partner.js';
+import { AMENITY_CATEGORIES, MASTER_LISTS, masterLabel, propertyHasPool, visibleRoomAmenityItems } from '../../lib/data/partner.js';
 import { AMENITY_CATEGORY_ORDER } from '../../lib/data/amenitiesRestaurant.js';
 import {
   createRestaurant, deleteRestaurant, getAmenities, loadMasters, saveAmenityAnswers, saveRoomAmenities, updateRestaurant,
@@ -93,8 +93,10 @@ export default function AmenitiesRestaurantWorkspace({ property }) {
     const rank = (category) => ranks.get(normalize(category.label)) ?? 999;
     return [...AMENITY_CATEGORIES].sort((a, b) => rank(a) - rank(b));
   }, [data]);
+  const propertyAnswers = useMemo(() => answerMap(data?.answers), [data]);
+  const hasPropertyPool = useMemo(() => propertyHasPool(propertyAnswers), [propertyAnswers]);
   const room = view === HOTEL ? null : data?.rooms.find((item) => item.id === view);
-  const categories = room ? [{ id: ROOM_CATEGORY, label: 'Room amenities', items: ROOM_AMENITY_ITEMS }] : hotelCategories;
+  const categories = room ? [{ id: ROOM_CATEGORY, label: 'Room amenities', items: visibleRoomAmenityItems(hasPropertyPool) }] : hotelCategories;
 
   // Saved answers of what is on screen; the draft holds unsaved changes.
   const saved = useMemo(() => answerMap(room ? room.answers : data?.answers), [data, room]);

@@ -88,3 +88,17 @@
   .pi-grid.pwx-occupancy-grid > fieldset,
   .pi-grid.pwx-occupancy-grid > :nth-child(7) { grid-column: 1 / -1; }
 }
+
+/* Masked sensitive financial & legal fields (stars + last 4 digits + View/Hide eye button). */
+.pwx-masked-wrap { position: relative; display: flex; align-items: center; width: 100%; }
+.pwx-masked-wrap input { width: 100%; padding-right: 44px; font-variant-numeric: tabular-nums; letter-spacing: 0.03em; }
+.pwx-masked-toggle {
+  position: absolute; right: 6px; top: 50%; transform: translateY(-50%);
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 34px; height: 34px; border: 0; border-radius: 8px;
+  background: transparent; color: var(--muted); cursor: pointer;
+  transition: background-color .15s ease, color .15s ease;
+}
+.pwx-masked-toggle:hover:not(:disabled) { background: var(--bg); color: var(--ink-2); }
+.pwx-masked-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.pwx-masked-toggle:disabled { opacity: 0.5; cursor: wait; }

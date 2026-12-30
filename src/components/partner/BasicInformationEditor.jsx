@@ -10,7 +10,7 @@ import {
   SAMPLE_DIRECTIONS, STAR_RATING_OPTIONS, TIMEZONE_OPTIONS,
   VEHICLE_TYPE_OPTIONS,
 } from '../../lib/data/basicInformation.js';
-import { mobileError, propertyNameError } from '../../lib/data/partner.js';
+import { customerCareNumbersError, mobileError, propertyNameError, sanitizeCustomerCareNumbers } from '../../lib/data/partner.js';
 import {
   getInformation, listChangeRequests, requestContactOtp, saveInformationContacts, saveInformationDetails,
   saveInformationReach, saveLocation, verifyContactOtp, withdrawChangeRequest,
@@ -27,9 +27,7 @@ import '../../styles/partner-basic-information.css';
 import { toUserMessage } from '../../lib/api/userMessage.js';
 
 const splitList = (value) => String(value ?? '').split(',').map((item) => item.trim()).filter(Boolean);
-/** Comma-separated mobiles while typing: digits only, each at most 10, at most 5 numbers. */
-const sanitizeMobileList = (value) => String(value ?? '').replace(/[^\d,]/g, '').split(',').slice(0, 5)
-  .map((part) => part.slice(0, 10)).join(',');
+const sanitizeMobileList = (value) => sanitizeCustomerCareNumbers(value);
 const joinList = (values) => (Array.isArray(values) ? values.join(', ') : '');
 const yesNoOf = (value) => (value === true ? 'yes' : value === false ? 'no' : '');
 const countText = (value) => (value === null || value === undefined ? '' : String(value));
@@ -489,9 +487,8 @@ export function BasicInformationEditor({ property, information, onInformationCha
       if (!isValidEmail(form.hotelEmail)) next.hotelEmail = 'Enter a valid email address.';
       else if (emailNeedsCode) next.hotelEmail = 'Verify the new email first.';
       if (!form.whatsappSameAsMobile && mobileError(form.whatsappMobile)) next.whatsappMobile = MOBILE_ERROR;
-      const careNumbers = splitList(form.customerCareNumber);
-      if (!careNumbers.length || careNumbers.length > 5) next.customerCareNumber = 'Enter 1–5 mobile numbers, separated by commas.';
-      else if (careNumbers.some((value) => !isValidIndianMobile(value))) next.customerCareNumber = `${MOBILE_ERROR} (each number).`;
+      const careProblem = customerCareNumbersError(form.customerCareNumber);
+      if (careProblem) next.customerCareNumber = careProblem;
       if (splitList(form.emailList).some((value) => !isValidEmail(value))) next.emailList = 'Every entry must be an email address.';
       if (splitList(form.websiteList).some((value) => !isHttpsUrl(value))) next.websiteList = 'Every website must be a full https:// address.';
       if (splitList(form.phoneList).some((value) => !/^(?=(?:\D*\d){7,15}\D*$)[+\d\s()-]{7,25}$/.test(value))) next.phoneList = 'Every entry must be a phone number.';
@@ -500,8 +497,10 @@ export function BasicInformationEditor({ property, information, onInformationCha
       if (!form.vehicleAccess) next.vehicleAccess = 'Choose whether a vehicle can reach the entrance.';
       if (!form.vehicleTypeMode) next.vehicleTypeMode = 'Choose which vehicle types can reach the property.';
       if (form.vehicleTypeMode === 'selected' && !form.vehicleTypes.length) next.vehicleTypes = 'Select at least one vehicle type.';
-      const length = form.directions.trim().length;
-      if (length < 100 || length > 1200) next.directions = `Directions must be 100–1200 characters (now ${length}).`;
+      const text = form.directions.trim();
+      const words = text ? text.split(/\s+/).length : 0;
+      if (words < 10) next.directions = `Directions must be at least 10 words (now ${words}).`;
+      else if (text.length > 1200) next.directions = `Directions must be at most 1200 characters (now ${text.length}).`;
       const placesProblem = nearbyPlacesError(form.nearbyPlaces);
       if (placesProblem) next.nearbyPlaces = placesProblem;
     }
@@ -817,7 +816,7 @@ export function BasicInformationEditor({ property, information, onInformationCha
                 <div className="pbi-compliance">
                   Hotel partners must provide customer care numbers for display to TriponX guests under the Consumer Protection (E-commerce) Rules, 2020.
                 </div>
-                <TextField label="Customer Care Number" type="tel" inputMode="numeric" autoComplete="tel-national" maxLength={64} value={form.customerCareNumber} onChange={(value) => setField('customerCareNumber', sanitizeMobileList(value))} error={errors.customerCareNumber} required hint="Multiple 10-digit numbers can be separated by commas. Must receive SMS and WhatsApp." />
+                <TextField label="Customer Care Number" type="tel" inputMode="numeric" autoComplete="tel-national" maxLength={70} value={form.customerCareNumber} onChange={(value) => setField('customerCareNumber', sanitizeMobileList(value))} error={errors.customerCareNumber} required hint="10-digit mobile numbers (starting with 6–9). Add a comma (,) after 10 digits to enter a 2nd number." />
               </SectionCard>
             </>
           ) : null}
@@ -917,7 +916,7 @@ export function BasicInformationEditor({ property, information, onInformationCha
                   <button type="button" onClick={() => insertDirection('Step 1: ')}>Step by step</button>
                   <button type="button" className="pbi-sample-link" onClick={() => setField('directions', SAMPLE_DIRECTIONS)}>See a Sample Direction Description</button>
                 </div>
-                <TextareaField label="Directions" value={form.directions} onChange={(value) => setField('directions', value)} error={errors.directions} required rows={9} maxLength={1200} hint={`${form.directions.trim().length} / 1200 characters · 100–1200 required`} />
+                <TextareaField label="Directions" value={form.directions} onChange={(value) => setField('directions', value)} error={errors.directions} required rows={9} maxLength={1200} hint={`${form.directions.trim() ? form.directions.trim().split(/\s+/).length : 0} words · at least 10 words · ${form.directions.trim().length} / 1200 characters`} />
                 <div className="pbi-compliance">
                   Guests receive directions one day before check-in through WhatsApp and Message Inbox. Directions are also available in the TriponX app and website after booking.
                 </div>

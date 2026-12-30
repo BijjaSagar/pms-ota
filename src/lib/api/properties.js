@@ -396,6 +396,7 @@ export const saveLegal = (id, form) => partnerApi.put(`${base(id)}/legal`, {
 });
 // Property Information > Financial & Bank Details (each call answers with the whole finance view).
 export const getFinance = (id) => partnerApi.get(`${info(id)}/finance`);
+export const revealFinance = (id) => partnerApi.get(`${info(id)}/finance/reveal`);
 export const saveFinancePayout = (id, body) => partnerApi.put(`${info(id)}/finance/payout`, body);
 // A 6-digit code to the sign-in e-mail, needed to change the bank account of a listed property.
 export const requestBankChangeCode = (id) => partnerApi.post(`${info(id)}/finance/payout/code`, {});

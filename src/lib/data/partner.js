@@ -85,6 +85,50 @@ export function sanitizeMobile(value, { keepLast = false } = {}) {
 
 export const mobileError = (value) => mobileFieldError(value);
 
+/**
+ * Formats comma-separated 10-digit customer care mobile numbers while typing:
+ * - Only digits, commas, and spaces are accepted.
+ * - Each number is capped at 10 digits; typing an 11th digit automatically inserts ", "
+ *   so the next customer care number starts cleanly after the comma (up to `maxCount`).
+ * - A trailing comma ("," or ", ") is preserved cleanly for typing and backspacing.
+ */
+export function sanitizeCustomerCareNumbers(raw, maxCount = MAX_CUSTOMER_CARE_NUMBERS) {
+  const cleaned = String(raw ?? '').replace(/[^\d,\s]/g, '');
+  if (!cleaned) return '';
+
+  const trailingCommaSpace = /,\s+$/.test(cleaned);
+  const trailingComma = /,\s*$/.test(cleaned);
+
+  const segments = [];
+  for (const part of cleaned.split(',')) {
+    const digits = part.replace(/\D/g, '');
+    if (!digits) continue;
+    for (let i = 0; i < digits.length && segments.length < maxCount; i += MOBILE_LENGTH) {
+      segments.push(digits.slice(i, i + MOBILE_LENGTH));
+    }
+    if (segments.length >= maxCount) break;
+  }
+
+  if (!segments.length) return '';
+
+  const joined = segments.join(', ');
+  if (trailingComma && segments.length < maxCount) {
+    return `${joined}${trailingCommaSpace ? ', ' : ','}`;
+  }
+  return joined;
+}
+
+export function customerCareNumbersError(value, { required = true } = {}) {
+  const care = splitList(value);
+  if (!care.length) return required ? 'Enter at least one customer care number.' : '';
+  if (care.length > MAX_CUSTOMER_CARE_NUMBERS) return `Enter up to ${MAX_CUSTOMER_CARE_NUMBERS} numbers.`;
+  if (care.some((number) => mobileError(number))) {
+    return 'Each customer care number must be a valid 10-digit mobile number starting with 6–9.';
+  }
+  if (new Set(care).size !== care.length) return 'Each number can be listed once.';
+  return '';
+}
+
 export function validateBasicInfo(info) {
   const errors = {};
   const year = new Date().getFullYear();
@@ -138,11 +182,8 @@ export function validateBasicInfo(info) {
     if (whatsappProblem) errors.whatsappMobile = String(info.whatsappMobile ?? '').trim() ? whatsappProblem : 'Enter the WhatsApp number.';
   }
 
-  const care = splitList(info.customerCareNumbers);
-  if (!care.length) errors.customerCareNumbers = 'Enter at least one customer care number.';
-  else if (care.length > MAX_CUSTOMER_CARE_NUMBERS) errors.customerCareNumbers = `Enter up to ${MAX_CUSTOMER_CARE_NUMBERS} numbers.`;
-  else if (care.some((number) => mobileError(number))) errors.customerCareNumbers = 'Each number must be a 10-digit mobile number starting with 6–9.';
-  else if (new Set(care).size !== care.length) errors.customerCareNumbers = 'Each number can be listed once.';
+  const careProblem = customerCareNumbersError(info.customerCareNumbers);
+  if (careProblem) errors.customerCareNumbers = careProblem;
 
   const phones = splitList(info.phones);
   if (phones.length > 10) errors.phones = 'Enter up to 10 phone numbers.';
@@ -186,7 +227,8 @@ export const NEARBY_PLACE_KINDS = [
   ['ATTRACTION', 'Attraction'], ['HOSPITAL', 'Hospital'], ['MARKET', 'Market'], ['OTHER', 'Other'],
 ];
 export const MAX_NEARBY_PLACES = 15;
-export const DIRECTIONS_MIN = 100;
+export const DIRECTIONS_MIN = 10;
+export const DIRECTIONS_MIN_WORDS = 10;
 export const DIRECTIONS_MAX = 1200;
 export const EMPTY_REACH_INFO = { vehicleAccess: '', vehicleTypeMode: '', vehicleTypes: [], directions: '', nearbyPlaces: [] };
 const NEARBY_KIND_CODES = new Set(NEARBY_PLACE_KINDS.map(([code]) => code));
@@ -197,8 +239,10 @@ export function validateReachInfo(info = {}) {
   if (info.vehicleAccess !== 'yes' && info.vehicleAccess !== 'no') errors.vehicleAccess = 'Choose whether a vehicle can reach the entrance.';
   if (info.vehicleTypeMode !== 'all' && info.vehicleTypeMode !== 'selected') errors.vehicleTypeMode = 'Choose which vehicle types can reach the property.';
   else if (info.vehicleTypeMode === 'selected' && !(info.vehicleTypes ?? []).length) errors.vehicleTypes = 'Select at least one vehicle type.';
-  const length = String(info.directions ?? '').trim().length;
-  if (length < DIRECTIONS_MIN || length > DIRECTIONS_MAX) errors.directions = `Directions must be ${DIRECTIONS_MIN}–${DIRECTIONS_MAX} characters (now ${length}).`;
+  const text = String(info.directions ?? '').trim();
+  const words = wordCount(text);
+  if (words < DIRECTIONS_MIN_WORDS) errors.directions = `Directions must be at least ${DIRECTIONS_MIN_WORDS} words (now ${words}).`;
+  else if (text.length > DIRECTIONS_MAX) errors.directions = `Directions must be at most ${DIRECTIONS_MAX} characters (now ${text.length}).`;
   const places = info.nearbyPlaces ?? [];
   if (places.length > MAX_NEARBY_PLACES) errors.nearbyPlaces = `Add up to ${MAX_NEARBY_PLACES} nearby places.`;
   const seen = new Set();
@@ -307,6 +351,43 @@ export const ROOM_CATEGORIES = [
 
 export const ROOM_DESCRIPTION_MAX = 2000;
 export const MAX_BED_ROWS = 6;
+export const PROPERTY_POOL_AMENITY_IDS = ['swimming-pool', 'kids-pool'];
+export const ROOM_POOL_AMENITY_IDS = new Set(['private-pool']);
+export const ROOM_POOL_VIEW_VALUES = new Set(['pool']);
+
+/**
+ * True when the property has a pool enabled in its Amenities.
+ * Accepts the wizard `amenitiesInfo` map ({ categoryId: { itemId: 'yes'|'no' } }),
+ * an array of enabled amenity codes (e.g. `property.amenities`), or an answer map
+ * ({ 'swimming-pool': { available: true } }).
+ */
+export function propertyHasPool(source) {
+  if (!source) return false;
+  if (Array.isArray(source)) {
+    return PROPERTY_POOL_AMENITY_IDS.some((id) => source.includes(id));
+  }
+  if (typeof source === 'object') {
+    for (const id of PROPERTY_POOL_AMENITY_IDS) {
+      const direct = source[id];
+      if (direct === 'yes' || direct === true || direct?.available === true) return true;
+    }
+    for (const categoryAnswers of Object.values(source)) {
+      if (!categoryAnswers || typeof categoryAnswers !== 'object') continue;
+      for (const id of PROPERTY_POOL_AMENITY_IDS) {
+        if (categoryAnswers[id] === 'yes' || categoryAnswers[id] === true) return true;
+      }
+    }
+  }
+  return false;
+}
+
+export function visibleRoomAmenityItems(hasPool = true) {
+  return hasPool ? ROOM_AMENITY_ITEMS : ROOM_AMENITY_ITEMS.filter((item) => !ROOM_POOL_AMENITY_IDS.has(item.id));
+}
+
+export function visibleRoomViewOptions(hasPool = true) {
+  return hasPool ? ROOM_VIEW_OPTIONS : ROOM_VIEW_OPTIONS.filter(([value]) => !ROOM_POOL_VIEW_VALUES.has(value));
+}
 export const EMPTY_ROOMS_INFO = {
   roomType: '', roomView: '', roomSize: '', roomSizeUnit: 'sqft', roomName: '', roomCount: '', description: '',
   beds: [{ bedType: '', count: '1' }], alternateBeds: [],
@@ -327,12 +408,14 @@ function bedRowsError(rows, { required }) {
   return '';
 }
 
-export function validateRoomsInfo(info = {}) {
+export function validateRoomsInfo(info = {}, { hasPool = true } = {}) {
   const errors = {};
   const isOption = (options, value) => options.some(([option]) => option && option === value);
+  const viewOptions = visibleRoomViewOptions(hasPool);
+  const amenityItems = visibleRoomAmenityItems(hasPool);
 
   if (!isOption(ROOM_TYPE_OPTIONS, info.roomType)) errors.roomType = 'Choose a room type.';
-  if (!isOption(ROOM_VIEW_OPTIONS, info.roomView)) errors.roomView = 'Choose a room view.';
+  if (!isOption(viewOptions, info.roomView)) errors.roomView = 'Choose a room view.';
   if (!isDecimal(info.roomSize, 1, MAX_ROOM_SIZE)) errors.roomSize = 'Enter a valid room size (at least 1, up to 2 decimals).';
   if (!isOption(ROOM_SIZE_UNITS, info.roomSizeUnit)) errors.roomSizeUnit = 'Choose a size unit.';
   if (!info.roomName || !lengthBetween(info.roomName, 2, 100)) errors.roomName = 'Enter the room name (2–100 characters).';
@@ -371,7 +454,7 @@ export function validateRoomsInfo(info = {}) {
   if (!isWholeIn(info.minNights, 1, 30)) errors.minNights = 'Enter the minimum nights (1 to 30).';
 
   const answers = info.amenities ?? {};
-  const missing = ROOM_AMENITY_ITEMS
+  const missing = amenityItems
     .filter(({ id }) => answers[id] !== 'yes' && answers[id] !== 'no')
     .map(({ id }) => id);
   if (missing.length) errors.amenities = missing;
@@ -498,7 +581,7 @@ export const POLICY_OPTIONAL_FIELDS = new Set(['petRestrictedAreas', 'infantFood
 
 export const PET_CHARGE_FREQUENCIES = [['', 'Select how often'], ['per-day', 'Per day'], ['per-night', 'Per night'], ['per-stay', 'Per stay']];
 export const PET_AREAS = [['guest-rooms', 'Guest rooms'], ['restaurant', 'Restaurant'], ['pool', 'Pool'], ['lobby', 'Lobby'], ['terrace', 'Terrace']];
-export const EXTRA_BED_INCLUSION_OPTIONS = [['', 'Select who it is included for'], ['both', 'Extra adult and extra paid child'], ['adult', 'Extra adult only']];
+export const EXTRA_BED_INCLUSION_OPTIONS = [['', 'Select who it is included for'], ['both', 'Extra adult and paid child'], ['adult', 'Extra adult only']];
 export const PAYMENT_METHOD_OPTIONS = [
   ['CASH', 'Cash'], ['CREDIT_CARD', 'Credit card'], ['DEBIT_CARD', 'Debit card'],
   ['UPI', 'UPI'], ['NET_BANKING', 'Net banking'], ['BANK_TRANSFER', 'Bank transfer'],

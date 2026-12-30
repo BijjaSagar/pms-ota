@@ -3,7 +3,8 @@ import {
   ArrowRight, BedDouble, Check, ChevronRight, Minus, Pencil, Plus, Tag, Trash2, X,
 } from 'lucide-react';
 import {
-  BED_TYPE_OPTIONS, MEAL_OPTIONS, ROOM_AMENITY_ITEMS, ROOM_SIZE_UNITS, ROOM_TYPE_OPTIONS, ROOM_VIEW_OPTIONS, masterLabel,
+  BED_TYPE_OPTIONS, MEAL_OPTIONS, ROOM_AMENITY_ITEMS, ROOM_SIZE_UNITS, ROOM_TYPE_OPTIONS, ROOM_VIEW_OPTIONS,
+  masterLabel, propertyHasPool, visibleRoomAmenityItems, visibleRoomViewOptions,
 } from '../../lib/data/partner.js';
 import {
   createRatePlan, deleteRatePlan, deleteRoom, getProperty, loadMasters, saveRoomAmenities, saveRoomFull, setRoomStatus, updateRatePlan,
@@ -151,7 +152,7 @@ function validateRoom(form) {
   return errors;
 }
 
-function roomBody(form) {
+function roomBody(form, amenityItems = ROOM_AMENITY_ITEMS) {
   return {
     roomName: form.roomName.trim(),
     description: form.description.trim() || undefined,
@@ -177,7 +178,7 @@ function roomBody(form) {
     pricePerGuest: Number(form.pricePerGuest),
     extraAdultRate: Number(form.extraAdultRate || 0),
     childRate: Number(form.childRate || 0),
-    amenities: ROOM_AMENITY_ITEMS.filter((item) => form.amenities?.[item.id] === 'yes').map((item) => item.id),
+    amenities: amenityItems.filter((item) => form.amenities?.[item.id] === 'yes').map((item) => item.id),
   };
 }
 
@@ -348,6 +349,10 @@ export default function RoomsRateplansWorkspace({ property, onPropertyChange }) 
     setErrors((current) => ({ ...current, [list]: undefined }));
   };
 
+  const hasPropertyPool = useMemo(() => propertyHasPool(property?.amenities), [property]);
+  const roomViewOptions = useMemo(() => visibleRoomViewOptions(hasPropertyPool), [hasPropertyPool]);
+  const roomAmenityItems = useMemo(() => visibleRoomAmenityItems(hasPropertyPool), [hasPropertyPool]);
+
   const saveRoomForm = async () => {
     const problems = validateRoom(form);
     setErrors(problems);
@@ -358,7 +363,7 @@ export default function RoomsRateplansWorkspace({ property, onPropertyChange }) 
       return;
     }
     try {
-      await run('room', () => saveRoomFull(propertyId, modal.roomId, roomBody(form)), `${form.roomName.trim()} saved.`);
+      await run('room', () => saveRoomFull(propertyId, modal.roomId, roomBody(form, roomAmenityItems)), `${form.roomName.trim()} saved.`);
       trackRoomForm(formName, true, { recordId: modal.roomId ?? propertyId, recordType: modal.roomId ? 'ROOM_TYPE' : 'PROPERTY' });
       close();
     } catch (problem) {
@@ -379,7 +384,7 @@ export default function RoomsRateplansWorkspace({ property, onPropertyChange }) 
     // Only the answers that changed, through the amenities endpoint: re-sending the whole room from this
     // (possibly stale) snapshot could undo edits made elsewhere.
     const saved = roomForm(room).amenities;
-    const answers = ROOM_AMENITY_ITEMS
+    const answers = roomAmenityItems
       .filter((item) => (amenitiesForm[item.id] ?? 'no') !== (saved[item.id] ?? 'no'))
       .map((item) => ({ code: item.id, available: amenitiesForm[item.id] === 'yes' }));
     if (!answers.length) {
@@ -592,7 +597,7 @@ export default function RoomsRateplansWorkspace({ property, onPropertyChange }) 
             </Field>
             <Field label="Room view" required error={errors.roomView}>
               <select value={form.roomView} onChange={(event) => setField('roomView', event.target.value)}>
-                {ROOM_VIEW_OPTIONS.map(([value, label]) => <option key={value} value={value} disabled={!value}>{label}</option>)}
+                {roomViewOptions.map(([value, label]) => <option key={value} value={value} disabled={!value}>{label}</option>)}
               </select>
             </Field>
             <Field label="Room size" required error={errors.roomSize}>
@@ -709,7 +714,7 @@ export default function RoomsRateplansWorkspace({ property, onPropertyChange }) 
           <div className="rrw-amenity-editor">
             <h4>Room amenities</h4>
             <div className="rrw-amenity-grid">
-              {ROOM_AMENITY_ITEMS.map((item) => (
+              {roomAmenityItems.map((item) => (
                 <div className="rrw-amenity-row" key={item.id}>
                   <span>{item.label}</span>
                   <YesNo value={form.amenities?.[item.id]} onChange={(value) => setForm((current) => ({ ...current, amenities: { ...current.amenities, [item.id]: value } }))} />
@@ -729,7 +734,7 @@ export default function RoomsRateplansWorkspace({ property, onPropertyChange }) 
         <ModalShell title="Edit Amenities" subtitle={detailRoom.roomName} onClose={close}>
           {modalNotice}
           <div className="rrw-amenity-grid is-solo">
-            {ROOM_AMENITY_ITEMS.map((item) => (
+            {roomAmenityItems.map((item) => (
               <div className="rrw-amenity-row" key={item.id}>
                 <span>{item.label}</span>
                 <YesNo value={amenitiesForm[item.id]} onChange={(value) => setAmenitiesForm((current) => ({ ...current, [item.id]: value }))} />

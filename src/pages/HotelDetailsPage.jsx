@@ -22,6 +22,7 @@ import { isRoomUnavailable, StayUnavailableNotice } from '../components/booking/
 import { recordHotelVisit } from '../lib/api/analytics.js';
 import { getHotelReviews } from '../lib/api/reviews.js';
 import { formatDate, formatPolicyTime, nightsBetween, sanitizeSearch } from '../lib/utils/date.js';
+import { evaluateOccupancy, getRoomOccupancyLimits } from '../lib/utils/occupancy.js';
 import { buildHotelDetailsParams, hotelListingUrl, hotelReviewUrl, readSearchFromUrlParams, toMmtQuery } from '../lib/utils/hotelUrls.js';
 import { isValidCurrency, useLocale } from '../lib/utils/locale.js';
 import { calculatePrice, formatCurrency, TAX_RATE } from '../lib/utils/pricing.js';
@@ -212,7 +213,9 @@ export default function HotelDetailsPage() {
   const activeRoom = isCurrentHotel && selectedRoom ? selectedRoom : defaultRoom;
   const nights = nightsBetween(search.checkIn, search.checkOut);
   const nightsText = `${nights} ${nights === 1 ? 'night' : 'nights'}`;
-  const guestsOverCapacity = search.guests > activeRoom.maxGuests;
+  const roomOccupancyLimits = getRoomOccupancyLimits(activeRoom);
+  const occupancy = evaluateOccupancy(search, roomOccupancyLimits);
+  const guestsOverCapacity = occupancy.overCapacity;
   // The hotel's margin offer for these nights (same rule as the server price).
   const offer = stayOfferDiscount(hotel, activeRoom, search.checkIn, search.checkOut, search.rooms);
   const estimate = calculatePrice(activeRoom, search.checkIn, search.checkOut, {
@@ -249,7 +252,7 @@ export default function HotelDetailsPage() {
   const closedForBookings = hotel.acceptingBookings === false;
 
   const handleReserve = () => {
-    if (closedForBookings || unavailable) return;
+    if (closedForBookings || unavailable || guestsOverCapacity) return;
     if (!isCurrentHotel || !selectedRoom) selectRoom(hotel, activeRoom);
     if (!isAuthenticated) {
       // Sign-in is asked for only here, on the Reserve click.
@@ -302,6 +305,7 @@ export default function HotelDetailsPage() {
         activeRoom={activeRoom} price={price}
         nights={nights} nightsText={nightsText} saved={saved} onToggleSave={() => toggleWishlist(hotel.id)}
         onShare={handleShare} shared={shared} closedForBookings={closedForBookings} guestsOverCapacity={guestsOverCapacity}
+        occupancyReason={occupancy.reason} occupancyLimits={roomOccupancyLimits}
         unavailable={unavailable}
         onChooseRoom={(room) => selectRoom(hotel, room)} onReserve={handleReserve} designSwitch={designSwitch} similar={similar}
       />
@@ -313,13 +317,14 @@ export default function HotelDetailsPage() {
       <div className="design-switch-row hd-design-switch">{designSwitch}</div>
       <div className="mb-20">
         <SearchBar
-          key={`${hotel.slug}-${search.checkIn}-${search.checkOut}-${search.adults}-${search.kids}-${search.rooms}`}
+          key={`${hotel.slug}-${activeRoom?.id ?? ''}-${search.checkIn}-${search.checkOut}-${search.adults}-${search.kids}-${search.rooms}`}
           initial={staySearchInitial}
           onSearch={handleStaySearch}
           variant="compact"
           destinationLabel="City, area or property"
           destinationPlaceholder="City, area or property"
           submitLabel="Search"
+          occupancyLimits={roomOccupancyLimits}
         />
       </div>
       <div className="section-head">
@@ -460,7 +465,7 @@ export default function HotelDetailsPage() {
             <p className="book-bar-price">{formatCurrency(price.total)}</p>
             <p className="muted-xs">{activeRoom.name} · {nightsText}, all-in</p>
           </div>
-          <button type="button" className="btn btn-primary" data-track-action="RESERVE_ROOM" data-track-module="BOOKING" data-track-label="Reserve" data-track-record-type="PROPERTY" data-track-record-id={hotel.id} onClick={unavailable ? () => document.getElementById('rooms')?.scrollIntoView({ behavior: 'smooth' }) : handleReserve} disabled={closedForBookings}>{closedForBookings ? 'Not bookable' : unavailable ? 'Fully booked · change' : 'Reserve'}</button>
+          <button type="button" className="btn btn-primary" data-track-action="RESERVE_ROOM" data-track-module="BOOKING" data-track-label="Reserve" data-track-record-type="PROPERTY" data-track-record-id={hotel.id} onClick={unavailable ? () => document.getElementById('rooms')?.scrollIntoView({ behavior: 'smooth' }) : handleReserve} disabled={closedForBookings || guestsOverCapacity}>{closedForBookings ? 'Not bookable' : guestsOverCapacity ? 'Exceeds capacity' : unavailable ? 'Fully booked · change' : 'Reserve'}</button>
         </div>
 
         <aside aria-label="Your booking" className="booking-col">
@@ -479,7 +484,7 @@ export default function HotelDetailsPage() {
               <div className="span-2"><p className="mini-label">GUESTS</p><p className="date-v">{search.guests} {search.guests === 1 ? 'guest' : 'guests'} · {search.rooms} {search.rooms === 1 ? 'room' : 'rooms'}</p></div>
             </div>
             {guestsOverCapacity && (
-              <p className="hd-warn">{activeRoom.name} sleeps up to {activeRoom.maxGuests} guests. Select a larger room for {search.guests}.</p>
+              <p className="hd-warn" role="alert">{occupancy.reason || `${activeRoom.name} sleeps up to ${activeRoom.maxGuests} guests per room. Reduce guests or add a room.`}</p>
             )}
             <p className="hd-avail"><span>{activeRoom.bed} · up to {activeRoom.maxGuests} guests</span></p>
             <div className="breakdown">
@@ -501,7 +506,7 @@ export default function HotelDetailsPage() {
                 onOtherRooms={hotel.rooms.length > 1 ? () => document.getElementById('rooms')?.scrollIntoView({ behavior: 'smooth' }) : undefined}
               />
             ) : null}
-            <button type="button" className="btn btn-primary btn-block btn-lg" data-track-action="RESERVE_ROOM" data-track-module="BOOKING" data-track-label="Reserve now" data-track-record-type="PROPERTY" data-track-record-id={hotel.id} onClick={handleReserve} disabled={closedForBookings || Boolean(unavailable)}>{closedForBookings ? 'Not taking bookings' : unavailable ? 'Choose other dates' : 'Reserve now'}</button>
+            <button type="button" className="btn btn-primary btn-block btn-lg" data-track-action="RESERVE_ROOM" data-track-module="BOOKING" data-track-label="Reserve now" data-track-record-type="PROPERTY" data-track-record-id={hotel.id} onClick={handleReserve} disabled={closedForBookings || Boolean(unavailable) || guestsOverCapacity}>{closedForBookings ? 'Not taking bookings' : guestsOverCapacity ? 'Adjust guests or rooms' : unavailable ? 'Choose other dates' : 'Reserve now'}</button>
             {closedForBookings || unavailable ? null : <p className="muted-sm center-text mt-12 mb-18">You won't be charged until the next step</p>}
             <div className="cancel-timeline">
               <p className="ct-title">{activeRoom.refundable ? 'Free cancellation available' : 'Non-refundable rate'}</p>

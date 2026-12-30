@@ -535,8 +535,8 @@ export default function RelationshipManagersPage() {
                   Cancel
                 </button>
                 <button type="submit" className="sa-primary-cta sa-inline-cta" disabled={saving}>
-                  <Check size={14} aria-hidden="true" />
-                  {saving ? 'Saving…' : modal.mode === 'create' ? 'Create RM' : 'Save changes'}
+                  {modal.mode === 'create' ? <Plus size={14} aria-hidden="true" /> : <Check size={14} aria-hidden="true" />}
+                  {saving ? 'Saving…' : modal.mode === 'create' ? 'Add Relationship Manager' : 'Save changes'}
                 </button>
               </div>
             </form>

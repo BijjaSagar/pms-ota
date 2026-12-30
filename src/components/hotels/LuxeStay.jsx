@@ -19,6 +19,7 @@ import { LuxeRooms } from './LuxeRooms.jsx';
 import { SearchBar } from './SearchBar.jsx';
 import { formatCurrency, TAX_RATE } from '../../lib/utils/pricing.js';
 import { formatPolicyTime, todayISO } from '../../lib/utils/date.js';
+import { clampGuestsToOccupancy, evaluateOccupancy, getRoomOccupancyLimits } from '../../lib/utils/occupancy.js';
 import { hotelDetailsUrl } from '../../lib/utils/hotelUrls.js';
 import { MEAL_LABELS, roomAtPlan } from '../../lib/utils/ratePlans.js';
 import '../../styles/stay-luxe.css';
@@ -99,11 +100,16 @@ function Counter({ label, value, min, max, onChange }) {
   );
 }
 
-function StayCard({ hotel, search, updateSearch, activeRoom, price, nightsText, guestsOverCapacity, closedForBookings, unavailable, onReserve }) {
+function StayCard({ hotel, search, updateSearch, activeRoom, price, nightsText, guestsOverCapacity, occupancyReason, closedForBookings, unavailable, onReserve }) {
   const [editingGuests, setEditingGuests] = useState(false);
   const checkInRef = useRef(null);
-  // Sold out / not on sale for a night: nothing to reserve until the dates or room change.
-  const blocked = closedForBookings || Boolean(unavailable);
+  const roomLimits = getRoomOccupancyLimits(activeRoom);
+  const occupancy = evaluateOccupancy(search, roomLimits);
+  const maxRooms = Math.max(1, activeRoom.remaining ?? 9);
+  const maxAdults = Math.min(20, occupancy.adultsMax);
+  const maxChildren = Math.min(10, occupancy.childrenMax);
+  // Sold out / not on sale / over room occupancy: cannot reserve until adjusted.
+  const blocked = closedForBookings || Boolean(unavailable) || Boolean(guestsOverCapacity);
   const today = todayISO();
   const setCheckIn = (value) => {
     if (!value) return;
@@ -111,8 +117,16 @@ function StayCard({ hotel, search, updateSearch, activeRoom, price, nightsText, 
   };
   const setCheckOut = (value) => { if (value && value > search.checkIn) updateSearch({ checkOut: value }); };
   const setPeople = (patch) => {
-    const next = { adults: search.adults, kids: search.kids, rooms: search.rooms, ...patch };
-    updateSearch({ ...next, guests: next.adults + next.kids });
+    const raw = { adults: search.adults, kids: search.kids, rooms: search.rooms, ...patch };
+    const next = patch.rooms !== undefined
+      ? clampGuestsToOccupancy(raw, roomLimits)
+      : {
+          ...raw,
+          adults: Math.max(1, Math.min(maxAdults, raw.adults)),
+          kids: Math.max(0, Math.min(maxChildren, raw.kids)),
+          guests: Math.max(1, Math.min(maxAdults, raw.adults)) + Math.max(0, Math.min(maxChildren, raw.kids)),
+        };
+    updateSearch(next);
   };
   const perNight = price.nights ? Math.round((price.roomTotal - price.propertyDiscount) / Math.max(1, price.nights * price.rooms)) : activeRoom.pricePerNight;
   return (
@@ -141,13 +155,20 @@ function StayCard({ hotel, search, updateSearch, activeRoom, price, nightsText, 
       </div>
       {editingGuests ? (
         <div className="ls-guests">
-          <Counter label="Adults" value={search.adults} min={1} max={20} onChange={(v) => setPeople({ adults: v })} />
-          <Counter label="Children" value={search.kids} min={0} max={10} onChange={(v) => setPeople({ kids: v })} />
-          <Counter label="Rooms" value={search.rooms} min={1} max={Math.max(1, activeRoom.remaining ?? 9)} onChange={(v) => setPeople({ rooms: v })} />
+          <Counter label="Adults" value={search.adults} min={1} max={maxAdults} onChange={(v) => setPeople({ adults: v })} />
+          <Counter label="Children" value={search.kids} min={0} max={maxChildren} onChange={(v) => setPeople({ kids: v })} />
+          <Counter label="Rooms" value={search.rooms} min={1} max={maxRooms} onChange={(v) => setPeople({ rooms: v })} />
+          {roomLimits ? (
+            <p className="ls-fine" role="status">
+              {occupancy.atMaxOccupancy
+                ? `Maximum occupancy reached (${occupancy.totalMaxGuests} ${occupancy.totalMaxGuests === 1 ? 'guest' : 'guests'} for ${search.rooms} ${search.rooms === 1 ? 'room' : 'rooms'}).`
+                : `Up to ${roomLimits.maxOccupancy} ${roomLimits.maxOccupancy === 1 ? 'guest' : 'guests'} per room (max ${roomLimits.maxAdults} ${roomLimits.maxAdults === 1 ? 'adult' : 'adults'}, ${roomLimits.maxChildren} ${roomLimits.maxChildren === 1 ? 'child' : 'children'}).`}
+            </p>
+          ) : null}
           <button type="button" className="ls-link" onClick={() => setEditingGuests(false)}>Done</button>
         </div>
       ) : null}
-      {guestsOverCapacity ? <p className="ls-warn">{activeRoom.name} sleeps up to {activeRoom.maxGuests} guests per room. Add a room or pick a larger one.</p> : null}
+      {guestsOverCapacity ? <p className="ls-warn" role="alert">{occupancyReason || `${activeRoom.name} sleeps up to ${activeRoom.maxGuests} guests per room. Add a room or pick a larger one.`}</p> : null}
 
       <dl className="ls-sum">
         <div><dt>{nightlyRatesLabel(price, nightsText)}</dt><dd>{formatCurrency(price.roomTotal)}</dd></div>
@@ -175,7 +196,7 @@ function StayCard({ hotel, search, updateSearch, activeRoom, price, nightsText, 
         data-track-record-type="PROPERTY"
         data-track-record-id={hotel.id}
       >
-        {closedForBookings ? 'Not taking bookings' : unavailable ? 'Choose other dates' : <>Reserve<ArrowRight size={17} aria-hidden="true" /></>}
+        {closedForBookings ? 'Not taking bookings' : guestsOverCapacity ? 'Adjust guests or rooms' : unavailable ? 'Choose other dates' : <>Reserve<ArrowRight size={17} aria-hidden="true" /></>}
       </button>
       {!blocked ? <p className="ls-fine">You won’t be charged yet</p> : null}
       <p className={`ls-refund ${activeRoom.refundable ? 'is-yes' : ''}`}>
@@ -188,7 +209,7 @@ function StayCard({ hotel, search, updateSearch, activeRoom, price, nightsText, 
 
 export function LuxeStay({
   hotel, search, updateSearch, staySearchInitial, onStaySearch, activeRoom, price, nights, nightsText, saved, onToggleSave, onShare, shared,
-  closedForBookings, guestsOverCapacity, unavailable, onChooseRoom, onReserve, designSwitch, similar,
+  closedForBookings, guestsOverCapacity, occupancyReason, occupancyLimits, unavailable, onChooseRoom, onReserve, designSwitch, similar,
 }) {
   const [allAmenities, setAllAmenities] = useState(false);
   const [aboutOpen, setAboutOpen] = useState(false);
@@ -270,13 +291,14 @@ export function LuxeStay({
         <div className="ls-dock" ref={dockRef}>
           <div className="ls-dock-inner">
             <SearchBar
-              key={`${hotel.slug}-${search.checkIn}-${search.checkOut}-${search.adults}-${search.kids}-${search.rooms}`}
+              key={`${hotel.slug}-${activeRoom?.id ?? ''}-${search.checkIn}-${search.checkOut}-${search.adults}-${search.kids}-${search.rooms}`}
               initial={staySearchInitial}
               onSearch={onStaySearch}
               variant="compact"
               destinationLabel="City, area or property"
               destinationPlaceholder="City, area or property"
               submitLabel="Search"
+              occupancyLimits={occupancyLimits}
             />
           </div>
         </div>
@@ -495,7 +517,7 @@ export function LuxeStay({
 
         <aside className="ls-side" aria-label="Your stay">
           <StayCard hotel={hotel} search={search} updateSearch={updateSearch} activeRoom={activeRoom} price={price} nightsText={nightsText}
-            guestsOverCapacity={guestsOverCapacity} closedForBookings={closedForBookings} unavailable={unavailable}
+            guestsOverCapacity={guestsOverCapacity} occupancyReason={occupancyReason} closedForBookings={closedForBookings} unavailable={unavailable}
             onReserve={onReserve} />
         </aside>
       </div>
@@ -507,13 +529,13 @@ export function LuxeStay({
         type="button"
         className="ls-reserve"
         onClick={unavailable ? () => scrollToRooms() : onReserve}
-        disabled={closedForBookings}
+        disabled={closedForBookings || guestsOverCapacity}
         data-track-action="RESERVE_ROOM"
         data-track-module="BOOKING"
         data-track-label="Reserve"
         data-track-record-type="PROPERTY"
         data-track-record-id={hotel.id}
-      >{closedForBookings ? 'Not bookable' : unavailable ? 'Fully booked · change' : 'Reserve'}</button>
+      >{closedForBookings ? 'Not bookable' : guestsOverCapacity ? 'Exceeds capacity' : unavailable ? 'Fully booked · change' : 'Reserve'}</button>
       </div>
 
       <PhotoGallery open={gallery} onClose={() => setGallery(null)} photos={galleryPhotos} hotelName={hotel.name}
