@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { PageHeadSlotContext } from './PageHeadAside.jsx';
-import { useSearchParams } from 'react-router-dom';
-import { Clock3, Info, RefreshCw } from 'lucide-react';
+import { Link, useSearchParams } from 'react-router-dom';
+import { ArrowLeft, Clock3, Info, RefreshCw } from 'lucide-react';
+import { PARTNER_PATHS } from './paths.js';
 import { getInformation, getProperty } from '../../lib/api/properties.js';
 import { AuthLoading } from '../auth/RequireAuth.jsx';
 import { showFromTop } from '../../lib/utils/showFromTop.js';
@@ -73,6 +74,10 @@ export function PropertyInformation({ property: summary }) {
 
   return (
     <div className="pii-page">
+      <Link to={PARTNER_PATHS.properties} className="pp-back">
+        <ArrowLeft size={16} aria-hidden="true" />
+        Back to properties
+      </Link>
       <header className="pii-head">
         <div>
           {/* The section you are on is the page heading, as in Rates & Inventory. */}

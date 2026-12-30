@@ -5,7 +5,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Link, useSearchParams } from 'react-router-dom';
-import { ArrowRight, CalendarDays, CheckCircle2, ClipboardCheck, Clock3, Info, MapPin, Plus, Rocket, Send, Trash2, X } from 'lucide-react';
+import { ArrowRight, CalendarDays, CheckCircle2, ClipboardCheck, Clock3, Info, MapPin, Pencil, Plus, Rocket, Send, Trash2, X } from 'lucide-react';
 import { BookingSummary } from '../components/partner/BookingSummary.jsx';
 import { PartnerShell } from '../components/partner/PartnerShell.jsx';
 import { PrivateImage } from '../components/partner/PrivateImage.jsx';
@@ -93,7 +93,11 @@ function PropertyCard({ property: p, deleting, onDelete }) {
         : p.reviewNote && <p className="pv-card-note"><Info size={14} aria-hidden="true" />{p.reviewNote}</p>}
       {p.editable && (
         <div className="pv-card-actions">
-          <Link to={propertyPath(p.id)} className="btn btn-primary" data-track-action="OPEN_PROPERTY" data-track-module="PARTNER_HUB" data-track-record-type="PROPERTY" data-track-record-id={p.id}>Continue<ArrowRight size={15} aria-hidden="true" /></Link>
+          <Link to={propertyPath(p.id)} className="btn btn-primary" data-track-action="OPEN_PROPERTY" data-track-module="PARTNER_HUB" data-track-record-type="PROPERTY" data-track-record-id={p.id}>
+            {p.status === 'UNDER_REVIEW' || p.completedSections.length >= PROPERTY_INFO_SECTIONS.length
+              ? <><Pencil size={15} aria-hidden="true" />Edit</>
+              : <>Continue<ArrowRight size={15} aria-hidden="true" /></>}
+          </Link>
           {p.status === 'DRAFT' && (
             <button type="button" className="btn btn-light" data-track-action="DELETE_PROPERTY_DRAFT_CLICKED" data-track-module="PARTNER_HUB" data-track-record-type="PROPERTY" data-track-record-id={p.id} onClick={() => onDelete(p)} disabled={deleting} aria-label={`Delete draft ${p.reference}`}>
               <Trash2 size={15} aria-hidden="true" />{deleting ? 'Deleting…' : 'Delete'}

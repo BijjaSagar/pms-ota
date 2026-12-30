@@ -84,17 +84,27 @@ function MaskedField({
   revealedSavedValue = '',
   onRequestRevealSaved,
   revealingSaved = false,
+  saveVersion = 0,
   error,
   hint,
   flag,
   full = false,
   required = false,
   placeholder,
+  maxLength,
   ...inputProps
 }) {
   const [revealed, setRevealed] = useState(false);
+  const [editingSaved, setEditingSaved] = useState(false);
+
+  // After a successful save, return to displaying the newly saved masked value.
+  useEffect(() => {
+    setEditingSaved(false);
+    setRevealed(false);
+  }, [saveVersion, savedLast4]);
+
   const hasTyped = Boolean(value);
-  const showingSaved = !hasTyped && Boolean(savedLast4);
+  const showingSaved = !hasTyped && !editingSaved && Boolean(savedLast4);
 
   let displayValue = '';
   if (hasTyped) {
@@ -110,20 +120,26 @@ function MaskedField({
   const handleChange = (event) => {
     const nextRaw = event.target.value;
     if (showingSaved) {
-      // Editing an already-saved masked value: extract only newly typed characters (or clear on backspace).
-      const prevMasked = revealed && revealedSavedValue ? revealedSavedValue : maskSavedLast4(savedLast4, savedLength);
-      if (nextRaw.length < prevMasked.length) {
-        onValueChange('');
+      setEditingSaved(true);
+      // If the user already revealed the real saved value, let them edit it directly in place.
+      if (revealed && revealedSavedValue) {
+        onValueChange(clean ? clean(nextRaw) : nextRaw);
         return;
       }
-      const nextClean = applyMaskedEdit('', nextRaw.replace(/\*/g, ''), clean);
-      // If user typed a character at the end of `******939F`, avoid keeping the old `939F` tail.
-      if (prevMasked.startsWith('*') && nextRaw.startsWith(prevMasked)) {
+      const prevMasked = maskSavedLast4(savedLast4, savedLength);
+      // Typing at the end of `******939F` starts a fresh replacement with only the newly typed chars.
+      if (nextRaw.startsWith(prevMasked)) {
         const added = nextRaw.slice(prevMasked.length);
         onValueChange(clean ? clean(added) : added);
         return;
       }
-      onValueChange(nextClean);
+      // Selecting all and pasting/typing a fresh value without `*` accepts it directly.
+      if (nextRaw && !nextRaw.includes('*') && nextRaw !== savedLast4) {
+        onValueChange(clean ? clean(nextRaw) : nextRaw);
+        return;
+      }
+      // Backspace / Delete / partial edit on a masked placeholder clears it so the user can enter a new value.
+      onValueChange('');
       return;
     }
     if (revealed) {
@@ -131,6 +147,13 @@ function MaskedField({
     } else {
       onValueChange(applyMaskedEdit(value, nextRaw, clean));
     }
+  };
+
+  const handleBlur = (event) => {
+    if (editingSaved && !value) {
+      setEditingSaved(false);
+    }
+    inputProps.onBlur?.(event);
   };
 
   const toggleReveal = () => {
@@ -150,6 +173,8 @@ function MaskedField({
           type="text"
           value={displayValue}
           onChange={handleChange}
+          onBlur={handleBlur}
+          maxLength={showingSaved && !revealed ? undefined : maxLength}
           placeholder={showingSaved ? undefined : placeholder}
           required={required || undefined}
           aria-invalid={Boolean(error)}
@@ -270,6 +295,7 @@ export function PropertyLegalForm({ property, review = null, SectionCard, allOth
   const [finance, setFinance] = useState(null);
   const [revealedSecrets, setRevealedSecrets] = useState(null);
   const [revealingSecrets, setRevealingSecrets] = useState(false);
+  const [saveVersion, setSaveVersion] = useState(0);
   const [compliance, setCompliance] = useState(EMPTY_COMPLIANCE);
   const [complianceErrors, setComplianceErrors] = useState({});
   const touchedRef = useRef(false);
@@ -379,6 +405,7 @@ export function PropertyLegalForm({ property, review = null, SectionCard, allOth
       trackFormSubmit({ formName: 'PROPERTY_LEGAL_DETAILS', moduleName: 'PARTNER_HUB', success: true, recordType: 'PROPERTY', recordId: property.id });
       setForm(formFrom(next.legal, view ?? finance));
       setRevealedSecrets(null);
+      setSaveVersion((v) => v + 1);
       setDirty(false);
       notify({
         kind: 'success',
@@ -465,6 +492,7 @@ export function PropertyLegalForm({ property, review = null, SectionCard, allOth
               clean={(v) => upperAlnum(v, 10)}
               savedLast4={saved?.panLast4}
               savedLength={10}
+              saveVersion={saveVersion}
               revealedSavedValue={revealedSecrets?.pan ?? ''}
               onRequestRevealSaved={loadRevealedSecrets}
               revealingSaved={revealingSecrets}
@@ -481,6 +509,7 @@ export function PropertyLegalForm({ property, review = null, SectionCard, allOth
               clean={(v) => upperAlnum(v, 10)}
               savedLast4={finance?.tax?.hotelPanLast4}
               savedLength={10}
+              saveVersion={saveVersion}
               revealedSavedValue={revealedSecrets?.hotelPan ?? ''}
               onRequestRevealSaved={loadRevealedSecrets}
               revealingSaved={revealingSecrets}
@@ -501,6 +530,7 @@ export function PropertyLegalForm({ property, review = null, SectionCard, allOth
                   clean={(v) => upperAlnum(v, 15)}
                   savedLast4={saved?.hasGst ? saved.gstinLast4 : ''}
                   savedLength={15}
+                  saveVersion={saveVersion}
                   revealedSavedValue={revealedSecrets?.gstin ?? ''}
                   onRequestRevealSaved={loadRevealedSecrets}
                   revealingSaved={revealingSecrets}
@@ -537,6 +567,7 @@ export function PropertyLegalForm({ property, review = null, SectionCard, allOth
               clean={(v) => digitsOnly(v, 18)}
               savedLast4={saved?.accountLast4}
               savedLength={12}
+              saveVersion={saveVersion}
               revealedSavedValue={revealedSecrets?.accountNumber ?? ''}
               onRequestRevealSaved={loadRevealedSecrets}
               revealingSaved={revealingSecrets}

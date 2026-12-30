@@ -11,6 +11,8 @@ export function PriceBreakdown({ price, addons, extraBeds, totalLabel = 'You pay
   const addonsTotal = price.addonsTotal ?? 0;
   const couponDiscount = price.couponDiscount ?? 0;
   const breakfastTotal = price.breakfastTotal ?? 0;
+  const lunchTotal = price.lunchTotal ?? 0;
+  const dinnerTotal = price.dinnerTotal ?? 0;
   const extraBedTotal = price.extraBedTotal ?? 0;
   const tripSecureTotal = price.tripSecureTotal ?? 0;
   const rewardsDiscount = price.rewardsDiscount ?? 0;
@@ -30,6 +32,8 @@ export function PriceBreakdown({ price, addons, extraBeds, totalLabel = 'You pay
       </div>
       {propertyDiscount > 0 && <div><span>{price.propertyDiscountLabel || 'Property discount'}</span><strong className="good">−{formatCurrency(propertyDiscount)}</strong></div>}
       {breakfastTotal > 0 && <div><span>Daily breakfast</span><strong>{formatCurrency(breakfastTotal)}</strong></div>}
+      {lunchTotal > 0 && <div><span>Daily lunch</span><strong>{formatCurrency(lunchTotal)}</strong></div>}
+      {dinnerTotal > 0 && <div><span>Daily dinner</span><strong>{formatCurrency(dinnerTotal)}</strong></div>}
       {extraBedTotal > 0 && <div><span>Extra bed{bedWho ? ` (${bedWho})` : ''}</span><strong>{formatCurrency(extraBedTotal)}</strong></div>}
       {addons
         ? addons.map((a) => <div key={a.id}><span>{a.name}</span><strong>{formatCurrency(a.price)}</strong></div>)
