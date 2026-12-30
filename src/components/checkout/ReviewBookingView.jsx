@@ -325,6 +325,12 @@ export function ReviewBookingView({
 
             if (mealRows.length === 0) return null;
 
+            const includedLabels = [
+              ...(meals.breakfast?.includedInRoom ? ['Breakfast'] : []),
+              ...(meals.lunch?.includedInRoom ? ['Lunch'] : []),
+              ...(meals.dinner?.includedInRoom ? ['Dinner'] : []),
+            ];
+
             return (
               <section className="rb-card" aria-labelledby="rb-meals-h">
                 <div className="rb-card-head">
@@ -334,8 +340,8 @@ export function ReviewBookingView({
                       Select Meal Plans
                     </h2>
                     <p className="rb-card-sub">
-                      {meals.breakfast?.includedInRoom
-                        ? 'Breakfast is already complimentary with this room. Add optional meals below.'
+                      {includedLabels.length > 0
+                        ? `${includedLabels.join(' & ')} ${includedLabels.length === 1 ? 'is' : 'are'} already complimentary with this room. Add optional meals below.`
                         : 'Choose any combination of meals, or leave unchecked for room only. Priced per room per night.'}
                     </p>
                   </div>
