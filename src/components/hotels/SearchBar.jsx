@@ -21,7 +21,7 @@ export const suggestionAsHotel = (item) => ({
   location: { city: item.city ?? '', country: item.country ?? '' },
 });
 
-function formatNumericDate(value) {
+export function formatNumericDate(value) {
   if (!value) return '';
   const [year, month, day] = value.split('-');
   return `${day}/${month}/${year}`;

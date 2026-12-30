@@ -211,12 +211,30 @@ export default function SuperAdminDashboardPage() {
                           navigate('/super-admin/property-approvals');
                         } else if (item.id === 'change-requests') {
                           navigate('/super-admin/change-requests');
+                        } else if (item.id === 'second-approvals') {
+                          navigate('/super-admin/second-approvals');
                         } else if (item.id === 'rms') {
                           navigate('/super-admin/rms');
                         } else if (item.id === 'partners') {
                           navigate('/super-admin/partners');
                         } else if (item.id === 'properties') {
                           navigate('/super-admin/properties');
+                        } else if (item.id === 'bookings') {
+                          navigate('/super-admin/bookings');
+                        } else if (item.id === 'commission') {
+                          navigate('/super-admin/commission');
+                        } else if (item.id === 'promotions') {
+                          navigate('/super-admin/promotions');
+                        } else if (item.id === 'loyalty') {
+                          navigate('/super-admin/loyalty');
+                        } else if (item.id === 'events') {
+                          navigate('/super-admin/events');
+                        } else if (item.id === 'reviews-moderation') {
+                          navigate('/super-admin/reviews');
+                        } else if (item.id === 'masters') {
+                          navigate('/super-admin/masters');
+                        } else if (item.id === 'content') {
+                          navigate('/super-admin/content');
                         } else if (item.id === 'settings') {
                           navigate('/super-admin/settings');
                         } else {

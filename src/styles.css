@@ -1213,6 +1213,43 @@ button {
   min-width: 0;
   flex: 1;
 }
+.home-date-body {
+  position: relative;
+}
+.home-date-text {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--ink);
+  pointer-events: none;
+  line-height: 24px;
+}
+.field input.home-date-input {
+  position: relative;
+  color: transparent;
+  caret-color: transparent;
+  cursor: pointer;
+  height: 24px;
+}
+.field input.home-date-input::-webkit-calendar-picker-indicator {
+  cursor: pointer;
+  opacity: 0.55;
+}
+.field input.home-date-input::-webkit-datetime-edit,
+.field input.home-date-input::-webkit-datetime-edit-fields-wrapper,
+.field input.home-date-input::-webkit-datetime-edit-text,
+.field input.home-date-input::-webkit-datetime-edit-day-field,
+.field input.home-date-input::-webkit-datetime-edit-month-field,
+.field input.home-date-input::-webkit-datetime-edit-year-field {
+  color: transparent;
+  background: transparent;
+}
+.field input.home-date-input::-webkit-datetime-edit {
+  opacity: 0;
+}
 
 .field-label {
   font-size: 12px;

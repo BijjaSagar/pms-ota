@@ -9,6 +9,7 @@ export const SUPER_ADMIN_NAV_GROUPS = [
     items: [
       { id: 'dashboard', label: 'Dashboard' },
       { id: 'partner-approvals', label: 'Partner Approvals' },
+      { id: 'second-approvals', label: 'Second-person Approvals' },
       { id: 'change-requests', label: 'Change Requests' },
       { id: 'rms', label: 'Relationship Managers' },
       { id: 'partners', label: 'Partners' },
@@ -20,10 +21,20 @@ export const SUPER_ADMIN_NAV_GROUPS = [
     label: 'OPERATIONS',
     items: [
       { id: 'bookings', label: 'Bookings' },
-      { id: 'payouts-finance', label: 'Payouts & Finance' },
+      { id: 'commission', label: 'Commission' },
+      { id: 'promotions', label: 'Coupons & Campaigns' },
+      { id: 'loyalty', label: 'Points & Gift Cards' },
+      { id: 'events', label: 'Regional Free Cancellation' },
       { id: 'reviews-moderation', label: 'Reviews Moderation' },
-      { id: 'support-tickets', label: 'Support Tickets' },
-      { id: 'settings', label: 'Settings' },
+    ],
+  },
+  {
+    id: 'platform',
+    label: 'PLATFORM & CONTENT',
+    items: [
+      { id: 'masters', label: 'Masters' },
+      { id: 'content', label: 'Site Content' },
+      { id: 'settings', label: 'Settings, Fees & Tax' },
     ],
   },
 ];

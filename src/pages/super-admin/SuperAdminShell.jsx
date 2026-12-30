@@ -1,7 +1,7 @@
 // Super Admin layout: sidebar (with live nav badges), top bar, toast. Used by Partner Approvals and Change Requests.
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Navigate, useLocation, useNavigate } from 'react-router-dom';
-import { LogOut, Menu, RotateCw, X } from 'lucide-react';
+import { Bell, Clock, KeyRound, LogOut, Menu, RotateCw, ShieldCheck, UserRound, X } from 'lucide-react';
 import { useSuperAdminAuth } from '../../lib/context/SuperAdminAuthContext.jsx';
 import { RouteLoading } from '../../components/AppStatus.jsx';
 import { listChangeRequests, listPropertyApprovals } from '../../lib/api/superAdminApprovals.js';
@@ -15,6 +15,7 @@ const NAV_GROUPS = [
     items: [
       { id: 'dashboard', label: 'Dashboard', path: '/super-admin/dashboard' },
       { id: 'partner-approvals', label: 'Partner Approvals', path: '/super-admin/property-approvals', badgeTone: 'warm' },
+      { id: 'second-approvals', label: 'Second-person Approvals', path: '/super-admin/second-approvals', badgeTone: 'warm' },
       { id: 'change-requests', label: 'Change Requests', path: '/super-admin/change-requests', badgeTone: 'dark' },
       { id: 'rms', label: 'Relationship Managers', path: '/super-admin/rms' },
       { id: 'partners', label: 'Partners', path: '/super-admin/partners' },
@@ -25,12 +26,49 @@ const NAV_GROUPS = [
     id: 'operations',
     label: 'OPERATIONS',
     items: [
-      { id: 'bookings', label: 'Bookings' },
-      { id: 'payouts-finance', label: 'Payouts & Finance' },
-      { id: 'reviews-moderation', label: 'Reviews Moderation' },
-      { id: 'support-tickets', label: 'Support Tickets' },
-      { id: 'settings', label: 'Settings', path: '/super-admin/settings' },
+      { id: 'bookings', label: 'Bookings', path: '/super-admin/bookings' },
+      { id: 'commission', label: 'Commission', path: '/super-admin/commission' },
+      { id: 'promotions', label: 'Coupons & Campaigns', path: '/super-admin/promotions' },
+      { id: 'loyalty', label: 'Points & Gift Cards', path: '/super-admin/loyalty' },
+      { id: 'events', label: 'Regional Free Cancellation', path: '/super-admin/events' },
+      { id: 'reviews-moderation', label: 'Reviews Moderation', path: '/super-admin/reviews' },
     ],
+  },
+  {
+    id: 'platform',
+    label: 'PLATFORM & CONTENT',
+    items: [
+      { id: 'masters', label: 'Masters', path: '/super-admin/masters' },
+      { id: 'content', label: 'Site Content', path: '/super-admin/content' },
+      { id: 'settings', label: 'Settings, Fees & Tax', path: '/super-admin/settings' },
+    ],
+  },
+];
+
+const INITIAL_NOTIFICATIONS = [
+  {
+    id: 'n-1',
+    title: 'Second-person approval waiting',
+    detail: 'Reject listing (Fake documents) · Budget Rooms Andheri requires a 2nd Super Admin.',
+    time: '12m ago',
+    path: '/super-admin/second-approvals',
+    unread: true,
+  },
+  {
+    id: 'n-2',
+    title: 'High-risk bank change request',
+    detail: 'Hotel Lotus Inn submitted a new payout bank account for review.',
+    time: '45m ago',
+    path: '/super-admin/change-requests',
+    unread: true,
+  },
+  {
+    id: 'n-3',
+    title: 'New partner property submitted',
+    detail: 'A new listing is waiting in Partner Approvals.',
+    time: '2h ago',
+    path: '/super-admin/property-approvals',
+    unread: false,
   },
 ];
 
@@ -86,12 +124,40 @@ export default function SuperAdminShell({
   const location = useLocation();
   const { admin, isAuthenticated, authReady, logout } = useSuperAdminAuth();
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [bellOpen, setBellOpen] = useState(false);
+  const [accountOpen, setAccountOpen] = useState(false);
+  const [notifications, setNotifications] = useState(INITIAL_NOTIFICATIONS);
+  const popoverRef = useRef(null);
   const badges = useNavCounts({
     enabled: authReady && isAuthenticated,
     approvalsPending,
     changesPending,
     countsVersion,
   });
+
+  useEffect(() => {
+    if (!bellOpen && !accountOpen) return undefined;
+    const onDown = (e) => {
+      if (popoverRef.current && !popoverRef.current.contains(e.target)) {
+        setBellOpen(false);
+        setAccountOpen(false);
+      }
+    };
+    const onKey = (e) => {
+      if (e.key === 'Escape') {
+        setBellOpen(false);
+        setAccountOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDown);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [bellOpen, accountOpen]);
+
+  const unreadCount = notifications.filter((n) => n.unread).length;
 
   if (!authReady) return <RouteLoading />;
   if (!isAuthenticated) return <Navigate to="/super-admin/login" state={{ from: location }} replace />;
@@ -165,13 +231,21 @@ export default function SuperAdminShell({
           ))}
         </nav>
 
-        <div className="sa-sidebar-admin">
+        <button
+          type="button"
+          className="sa-sidebar-admin sa-sidebar-admin-btn"
+          onClick={() => {
+            setSidebarOpen(false);
+            navigate('/super-admin/first-signin');
+          }}
+          title="Own account & security setup"
+        >
           <span className="sa-reviewer-avatar" aria-hidden="true">{initials(adminName)}</span>
           <div>
             <strong>{adminName}</strong>
             <small>{SA_ROLE_LABELS[admin?.role] ?? admin?.role ?? ''}</small>
           </div>
-        </div>
+        </button>
       </aside>
 
       <div className="sa-main">
@@ -201,7 +275,7 @@ export default function SuperAdminShell({
             </div>
           </div>
 
-          <div className="sa-topbar-right">
+          <div className="sa-topbar-right" ref={popoverRef}>
             {onSearch && (
               <input
                 type="search"
@@ -228,15 +302,99 @@ export default function SuperAdminShell({
                 <RotateCw size={15} aria-hidden="true" />
               </button>
             )}
-            <button
-              type="button"
-              className="sa-top-icon-btn"
-              aria-label="Sign out"
-              title="Sign out"
-              onClick={handleSignOut}
-            >
-              <LogOut size={15} aria-hidden="true" />
-            </button>
+            <div className="sa-popover-anchor">
+              <button
+                type="button"
+                className="sa-top-icon-btn"
+                aria-label="Notifications"
+                aria-expanded={bellOpen}
+                title="Notifications"
+                onClick={() => { setBellOpen((o) => !o); setAccountOpen(false); }}
+              >
+                <Bell size={15} aria-hidden="true" />
+                {unreadCount > 0 && <span className="sa-ping-dot" aria-hidden="true" />}
+              </button>
+              {bellOpen && (
+                <div className="sa-popover" role="dialog" aria-label="Notifications">
+                  <div className="sa-popover-head">
+                    <strong>Notifications</strong>
+                    {unreadCount > 0 && (
+                      <button
+                        type="button"
+                        className="sa-link-btn"
+                        onClick={() => setNotifications((list) => list.map((n) => ({ ...n, unread: false })))}
+                      >
+                        Mark all read
+                      </button>
+                    )}
+                  </div>
+                  <div className="sa-popover-list">
+                    {notifications.map((item) => (
+                      <button
+                        key={item.id}
+                        type="button"
+                        className={`sa-notif-item ${item.unread ? 'is-unread' : ''}`}
+                        onClick={() => {
+                          setNotifications((list) => list.map((n) => (n.id === item.id ? { ...n, unread: false } : n)));
+                          setBellOpen(false);
+                          if (item.path) navigate(item.path);
+                        }}
+                      >
+                        <div className="sa-notif-top">
+                          <strong>{item.title}</strong>
+                          <span>{item.time}</span>
+                        </div>
+                        <p>{item.detail}</p>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+            <div className="sa-popover-anchor">
+              <button
+                type="button"
+                className="sa-top-icon-btn"
+                aria-label="Own account"
+                aria-expanded={accountOpen}
+                title="Own account"
+                onClick={() => { setAccountOpen((o) => !o); setBellOpen(false); }}
+              >
+                <UserRound size={15} aria-hidden="true" />
+              </button>
+              {accountOpen && (
+                <div className="sa-popover sa-account-pop" role="dialog" aria-label="Own account">
+                  <div className="sa-account-head">
+                    <span className="sa-reviewer-avatar" aria-hidden="true">{initials(adminName)}</span>
+                    <div>
+                      <strong>{adminName}</strong>
+                      <small>{admin?.email || 'superadmin@triponx.local'}</small>
+                      <span className="sa-pill sa-pill-green">{SA_ROLE_LABELS[admin?.role] ?? admin?.role ?? 'Super Admin'}</span>
+                    </div>
+                  </div>
+                  <div className="sa-account-meta">
+                    <span><ShieldCheck size={13} aria-hidden="true" /> 2FA / Authenticator active</span>
+                    <span><Clock size={13} aria-hidden="true" /> Session: 15m idle · 12h max</span>
+                  </div>
+                  <div className="sa-account-actions">
+                    <button
+                      type="button"
+                      className="sa-outline-btn"
+                      onClick={() => { setAccountOpen(false); navigate('/super-admin/first-signin'); }}
+                    >
+                      <KeyRound size={14} aria-hidden="true" /> Password &amp; second factor
+                    </button>
+                    <button
+                      type="button"
+                      className="sa-danger-btn"
+                      onClick={handleSignOut}
+                    >
+                      <LogOut size={14} aria-hidden="true" /> Sign out
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
           </div>
         </header>
 

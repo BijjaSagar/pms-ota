@@ -41,7 +41,20 @@ const SuperAdminPropertyApprovalsPage = lazy(() => import('./pages/super-admin/P
 const SuperAdminChangeRequestsPage = lazy(() => import('./pages/super-admin/ChangeRequestsPage.jsx'));
 const SuperAdminRmsPage = lazy(() => import('./pages/super-admin/RelationshipManagersPage.jsx'));
 const SuperAdminPartnersPage = lazy(() => import('./pages/super-admin/SuperAdminPartnersPage.jsx'));
+const SuperAdminPartnerDetailsPage = lazy(() => import('./pages/super-admin/SuperAdminPartnerDetailsPage.jsx'));
 const SuperAdminPropertiesPage = lazy(() => import('./pages/super-admin/SuperAdminPropertiesPage.jsx'));
+const SuperAdminPropertyDetailsPage = lazy(() => import('./pages/super-admin/SuperAdminPropertyDetailsPage.jsx'));
+const SuperAdminSecondApprovalsPage = lazy(() => import('./pages/super-admin/SuperAdminSecondApprovalsPage.jsx'));
+const SuperAdminFirstSignInPage = lazy(() => import('./pages/super-admin/SuperAdminFirstSignInPage.jsx'));
+const SuperAdminBookingsPage = lazy(() => import('./pages/super-admin/SuperAdminBookingsPage.jsx'));
+const SuperAdminBookingDetailsPage = lazy(() => import('./pages/super-admin/SuperAdminBookingDetailsPage.jsx'));
+const SuperAdminCommissionPage = lazy(() => import('./pages/super-admin/SuperAdminCommissionPage.jsx'));
+const SuperAdminPromotionsPage = lazy(() => import('./pages/super-admin/SuperAdminPromotionsPage.jsx'));
+const SuperAdminLoyaltyPage = lazy(() => import('./pages/super-admin/SuperAdminLoyaltyPage.jsx'));
+const SuperAdminRegionalEventsPage = lazy(() => import('./pages/super-admin/SuperAdminRegionalEventsPage.jsx'));
+const SuperAdminReviewsModerationPage = lazy(() => import('./pages/super-admin/SuperAdminReviewsModerationPage.jsx'));
+const SuperAdminMastersPage = lazy(() => import('./pages/super-admin/SuperAdminMastersPage.jsx'));
+const SuperAdminSiteContentPage = lazy(() => import('./pages/super-admin/SuperAdminSiteContentPage.jsx'));
 const SuperAdminSettingsPage = lazy(() => import('./pages/super-admin/SuperAdminSettingsPage.jsx'));
 const NotFoundPage = lazy(() => import('./pages/NotFoundPage.jsx'));
 
@@ -204,12 +217,25 @@ export default function App() {
         <Route path="super-admin" element={<Suspense fallback={<RouteLoading />}><SuperAdminDomain /></Suspense>}>
           <Route index element={<Navigate replace to="/super-admin/dashboard" />} />
           <Route path="login" element={<SuperAdminLoginPage />} />
+          <Route path="first-signin" element={<SuperAdminFirstSignInPage />} />
           <Route path="dashboard" element={<SuperAdminDashboardPage />} />
           <Route path="property-approvals" element={<SuperAdminPropertyApprovalsPage />} />
+          <Route path="second-approvals" element={<SuperAdminSecondApprovalsPage />} />
           <Route path="change-requests" element={<SuperAdminChangeRequestsPage />} />
           <Route path="rms" element={<SuperAdminRmsPage />} />
           <Route path="partners" element={<SuperAdminPartnersPage />} />
+          <Route path="partners/:partnerId" element={<SuperAdminPartnerDetailsPage />} />
           <Route path="properties" element={<SuperAdminPropertiesPage />} />
+          <Route path="properties/:propertyId" element={<SuperAdminPropertyDetailsPage />} />
+          <Route path="bookings" element={<SuperAdminBookingsPage />} />
+          <Route path="bookings/:reference" element={<SuperAdminBookingDetailsPage />} />
+          <Route path="commission" element={<SuperAdminCommissionPage />} />
+          <Route path="promotions" element={<SuperAdminPromotionsPage />} />
+          <Route path="loyalty" element={<SuperAdminLoyaltyPage />} />
+          <Route path="events" element={<SuperAdminRegionalEventsPage />} />
+          <Route path="reviews" element={<SuperAdminReviewsModerationPage />} />
+          <Route path="masters" element={<SuperAdminMastersPage />} />
+          <Route path="content" element={<SuperAdminSiteContentPage />} />
           <Route path="settings" element={<SuperAdminSettingsPage />} />
         </Route>
         <Route path="search" element={<LegacySearch />} />
