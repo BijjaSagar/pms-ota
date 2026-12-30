@@ -31,8 +31,8 @@ function todayISO() {
   return toISODate(/* @__PURE__ */ new Date());
 }
 function defaultSearch() {
-  const start = addDays(/* @__PURE__ */ new Date(), 14);
-  const end = addDays(start, 3);
+  const start = /* @__PURE__ */ new Date();
+  const end = addDays(start, 1);
   return {
     destination: "",
     checkIn: toISODate(start),
@@ -99,7 +99,7 @@ function sanitizeSearch(raw = {}, fallback = {}) {
   let checkIn = pickDate(raw.checkIn, fallback.checkIn);
   if (!checkIn || checkIn < today) checkIn = defaults.checkIn;
   let checkOut = pickDate(raw.checkOut, fallback.checkOut);
-  if (!checkOut || checkOut <= checkIn) checkOut = toISODate(addDays(parseISODate(checkIn), checkIn === defaults.checkIn ? 3 : 1));
+  if (!checkOut || checkOut <= checkIn) checkOut = toISODate(addDays(parseISODate(checkIn), 1));
   const count = (key) => {
     const [min, max] = SEARCH_LIMITS[key];
     return clampInt(raw[key], min, max, clampInt(fallback[key], min, max, defaults[key]));

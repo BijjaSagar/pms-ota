@@ -11,7 +11,7 @@ import {
   Check as CheckLg, Copy, Heart, Quote, ShieldCheck, Sparkles, Star,
   ChevronDown, Users,
 } from 'lucide-react';
-import { Counter, suggestionAsHotel, trackDateChange, trackDestinationPick } from '../components/hotels/SearchBar.jsx';
+import { Counter, formatNumericDate, suggestionAsHotel, trackDateChange, trackDestinationPick } from '../components/hotels/SearchBar.jsx';
 import { DestinationCombobox } from '../components/hotels/DestinationCombobox.jsx';
 import { searchHotels } from '../lib/api/catalogue.js';
 import { getHotelReviews } from '../lib/api/reviews.js';
@@ -224,16 +224,18 @@ export default function Home() {
             </label>
             <label className="field">
               <CalendarIcon size={22} color="#3F6B5C" />
-              <span className="field-body">
+              <span className="field-body home-date-body">
                 <span className="field-label">Check-in</span>
-                <input type="date" value={checkIn} min={todayISO()} onChange={(e) => { onCheckIn(e.target.value); trackDateChange('HOME', 'checkIn', e.target.value); }} />
+                <span className="home-date-text" aria-hidden="true">{formatNumericDate(checkIn)}</span>
+                <input className="home-date-input" type="date" value={checkIn} min={todayISO()} onChange={(e) => { onCheckIn(e.target.value); trackDateChange('HOME', 'checkIn', e.target.value); }} />
               </span>
             </label>
             <label className="field">
               <CalendarIcon size={22} color="#3F6B5C" />
-              <span className="field-body">
+              <span className="field-body home-date-body">
                 <span className="field-label">Check-out</span>
-                <input type="date" value={checkOut} min={checkIn ? toISODate(addDays(parseISODate(checkIn), 1)) : todayISO()} onChange={(e) => { setCheckOut(e.target.value); trackDateChange('HOME', 'checkOut', e.target.value); }} />
+                <span className="home-date-text" aria-hidden="true">{formatNumericDate(checkOut)}</span>
+                <input className="home-date-input" type="date" value={checkOut} min={checkIn ? toISODate(addDays(parseISODate(checkIn), 1)) : todayISO()} onChange={(e) => { setCheckOut(e.target.value); trackDateChange('HOME', 'checkOut', e.target.value); }} />
               </span>
             </label>
             <div className="field guest-field" ref={guestRef}>

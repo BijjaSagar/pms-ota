@@ -205,6 +205,13 @@ export default function SuperAdminPropertiesPage() {
                 </div>
 
                 <div className="sa-mgmt-actions">
+                  <button
+                    type="button"
+                    className="sa-outline-btn"
+                    onClick={() => navigate(`/super-admin/properties/${prop.id}`)}
+                  >
+                    Details <ArrowRight size={13} aria-hidden="true" />
+                  </button>
                   <button type="button" className="sa-outline-btn" onClick={() => openManage(prop)}>
                     <Settings2 size={13} aria-hidden="true" /> Manage
                   </button>

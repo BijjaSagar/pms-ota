@@ -239,6 +239,13 @@ export default function SuperAdminPartnersPage() {
                     </label>
                     <button
                       type="button"
+                      className="sa-outline-btn"
+                      onClick={() => navigate(`/super-admin/partners/${partner.id}`)}
+                    >
+                      Details <ArrowRight size={13} aria-hidden="true" />
+                    </button>
+                    <button
+                      type="button"
                       className={`sa-outline-btn ${partner.status === 'ACTIVE' ? 'sa-danger-btn' : ''}`}
                       disabled={busyId === partner.id}
                       onClick={() => handleToggleStatus(partner)}
