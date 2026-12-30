@@ -62,6 +62,10 @@ export function ReviewBookingView({
   setPaymentMode,
   addBreakfast,
   setAddBreakfast,
+  addLunch = false,
+  setAddLunch,
+  addDinner = false,
+  setAddDinner,
   tripSecure,
   setTripSecure,
   extraBeds = { adults: 0, children: 0 },
@@ -108,6 +112,8 @@ export function ReviewBookingView({
         adults: search.adults,
         kids: search.kids ?? 0,
         addBreakfast,
+        addLunch,
+        addDinner,
         tripSecure,
         ...(extraBeds.adults > 0 ? { extraBedsAdults: extraBeds.adults } : {}),
         ...(extraBeds.children > 0 ? { extraBedsChildren: extraBeds.children } : {}),
@@ -141,6 +147,8 @@ export function ReviewBookingView({
     search.adults,
     search.kids,
     addBreakfast,
+    addLunch,
+    addDinner,
     tripSecure,
     extraBeds.adults,
     extraBeds.children,
@@ -295,70 +303,96 @@ export function ReviewBookingView({
             </div>
           </section>
 
-          {/* 2. Meal Selection / Add Breakfast */}
-          {review?.breakfast?.available && (
-            <section className="rb-card" aria-labelledby="rb-breakfast-h">
-              <div className="rb-card-head">
-                <div>
-                  <h2 id="rb-breakfast-h" className="rb-card-title" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                    <Coffee size={18} aria-hidden="true" />
-                    Add Breakfast to Your Stay
-                  </h2>
-                  <p className="rb-card-sub">One price per room, for everyone staying in it.</p>
+          {/* 2. Meal Plan Selection (Breakfast, Lunch & Dinner checkboxes) */}
+          {review && (review.meals || review.breakfast) && (() => {
+            const meals = review.meals ?? {
+              foodEnjoymentPct: review.breakfast?.foodEnjoymentPct ?? null,
+              breakfast: {
+                available: Boolean(review.breakfast?.available),
+                includedInRoom: Boolean(review.breakfast?.includedInRoom),
+                selected: Boolean(addBreakfast),
+                pricePerRoomNight: review.breakfast?.pricePerRoomNight ?? 0,
+                fullPrice: review.breakfast?.discountedPrice ?? 0,
+              },
+              lunch: { available: false, includedInRoom: false, selected: false, pricePerRoomNight: 0, fullPrice: 0 },
+              dinner: { available: false, includedInRoom: false, selected: false, pricePerRoomNight: 0, fullPrice: 0 },
+            };
+            const mealRows = [
+              { key: 'breakfast', label: 'Daily Breakfast', checked: Boolean(addBreakfast), setChecked: setAddBreakfast, info: meals.breakfast },
+              { key: 'lunch', label: 'Daily Lunch', checked: Boolean(addLunch), setChecked: setAddLunch, info: meals.lunch },
+              { key: 'dinner', label: 'Daily Dinner', checked: Boolean(addDinner), setChecked: setAddDinner, info: meals.dinner },
+            ].filter(({ info }) => !info?.includedInRoom);
+
+            if (mealRows.length === 0) return null;
+
+            return (
+              <section className="rb-card" aria-labelledby="rb-meals-h">
+                <div className="rb-card-head">
+                  <div>
+                    <h2 id="rb-meals-h" className="rb-card-title" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                      <Coffee size={18} aria-hidden="true" />
+                      Select Meal Plans
+                    </h2>
+                    <p className="rb-card-sub">
+                      {meals.breakfast?.includedInRoom
+                        ? 'Breakfast is already complimentary with this room. Add optional meals below.'
+                        : 'Choose any combination of meals, or leave unchecked for room only. Priced per room per night.'}
+                    </p>
+                  </div>
+                  {meals.foodEnjoymentPct !== null && meals.foodEnjoymentPct !== undefined && (
+                    <span className="rb-food-pill">
+                      {meals.foodEnjoymentPct}% of travellers enjoyed the property&apos;s food
+                    </span>
+                  )}
                 </div>
-                {review.breakfast.foodEnjoymentPct !== null && review.breakfast.foodEnjoymentPct !== undefined && (
-                  <span className="rb-food-pill">
-                    {review.breakfast.foodEnjoymentPct}% of travellers enjoyed the property&apos;s food
-                  </span>
-                )}
-              </div>
 
-              <div className="rb-radio-list" role="radiogroup" aria-label="Meal selection">
-                <label className={`rb-radio-card ${!addBreakfast ? 'is-selected' : ''}`}>
-                  <div className="rb-radio-left">
-                    <input
-                      type="radio"
-                      name="rb-breakfast"
-                      checked={!addBreakfast}
-                      onChange={() => setAddBreakfast(false)}
-                    />
-                    <div>
-                      <strong style={{ display: 'block', fontSize: 14 }}>Keep Room Only</strong>
-                      <span className="rb-hint">No meals included with this room</span>
-                    </div>
-                  </div>
-                  <span className="rb-price-strong">₹0</span>
-                </label>
-
-                <label className={`rb-radio-card ${addBreakfast ? 'is-selected' : ''}`}>
-                  <div className="rb-radio-left">
-                    <input
-                      type="radio"
-                      name="rb-breakfast"
-                      checked={addBreakfast}
-                      onChange={() => setAddBreakfast(true)}
-                    />
-                    <div>
-                      <strong style={{ display: 'block', fontSize: 14 }}>Add Daily Breakfast</strong>
-                      {review.breakfast.pricePerRoomNight > 0 && (
-                        <span className="rb-hint">
-                          {formatCurrency(review.breakfast.pricePerRoomNight)} per room per night
-                          {' · '}
-                          {search.rooms} {search.rooms === 1 ? 'room' : 'rooms'} × {stayNights} {stayNights === 1 ? 'night' : 'nights'}
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                  <div style={{ textAlign: 'right' }}>
-                    {review.breakfast.originalPrice > review.breakfast.discountedPrice && (
-                      <span className="rb-price-strike">{formatCurrency(review.breakfast.originalPrice)}</span>
-                    )}
-                    <span className="rb-price-strong">+{formatCurrency(review.breakfast.discountedPrice)}</span>
-                  </div>
-                </label>
-              </div>
-            </section>
-          )}
+                <div className="rb-radio-list" role="group" aria-label="Meal plan options">
+                  {mealRows.map(({ key, label, checked, setChecked, info }) => {
+                    const available = Boolean(info?.available);
+                    const disabled = !available;
+                    const isSelected = available && checked;
+                    return (
+                      <label
+                        key={key}
+                        className={`rb-radio-card ${isSelected ? 'is-selected' : ''}`}
+                        style={disabled ? { opacity: 0.6, cursor: 'not-allowed' } : undefined}
+                      >
+                        <div className="rb-radio-left">
+                          <input
+                            type="checkbox"
+                            checked={isSelected}
+                            disabled={disabled}
+                            onChange={(e) => {
+                              if (!disabled) setChecked?.(e.target.checked);
+                            }}
+                          />
+                          <div>
+                            <strong style={{ display: 'block', fontSize: 14 }}>{label}</strong>
+                            {available ? (
+                              <span className="rb-hint">
+                                {formatCurrency(info.pricePerRoomNight)} per room per night
+                                {' · '}
+                                {search.rooms} {search.rooms === 1 ? 'room' : 'rooms'} × {stayNights} {stayNights === 1 ? 'night' : 'nights'}
+                              </span>
+                            ) : (
+                              <span className="rb-hint">Not offered by this property</span>
+                            )}
+                          </div>
+                        </div>
+                        <div style={{ textAlign: 'right' }}>
+                          {available ? (
+                            <span className="rb-price-strong">+{formatCurrency(info.fullPrice)}</span>
+                          ) : (
+                            <span className="rb-hint">Unavailable</span>
+                          )}
+                        </div>
+                      </label>
+                    );
+                  })}
+                </div>
+              </section>
+            );
+          })()}
 
           {/* 3. Important Information */}
           <section className="rb-card" aria-labelledby="rb-info-h">
@@ -804,6 +838,18 @@ export function ReviewBookingView({
                   <strong>{formatCurrency(review.price.breakfastTotal)}</strong>
                 </div>
               )}
+              {(review?.price?.lunchTotal ?? 0) > 0 && (
+                <div className="rb-price-row">
+                  <span>Includes daily lunch</span>
+                  <strong>{formatCurrency(review.price.lunchTotal)}</strong>
+                </div>
+              )}
+              {(review?.price?.dinnerTotal ?? 0) > 0 && (
+                <div className="rb-price-row">
+                  <span>Includes daily dinner</span>
+                  <strong>{formatCurrency(review.price.dinnerTotal)}</strong>
+                </div>
+              )}
               {(review?.price?.extraBedTotal ?? 0) > 0 && (
                 <div className="rb-price-row">
                   <span>Includes extra bed</span>
@@ -998,6 +1044,18 @@ export function ReviewBookingView({
               <div className="rb-price-row">
                 <span>Daily Breakfast Upgrade</span>
                 <strong>+{formatCurrency(review.price.breakfastTotal)}</strong>
+              </div>
+            )}
+            {(review.price.lunchTotal ?? 0) > 0 && (
+              <div className="rb-price-row">
+                <span>Daily Lunch Upgrade</span>
+                <strong>+{formatCurrency(review.price.lunchTotal)}</strong>
+              </div>
+            )}
+            {(review.price.dinnerTotal ?? 0) > 0 && (
+              <div className="rb-price-row">
+                <span>Daily Dinner Upgrade</span>
+                <strong>+{formatCurrency(review.price.dinnerTotal)}</strong>
               </div>
             )}
             {(review.price.extraBedTotal ?? 0) > 0 && (

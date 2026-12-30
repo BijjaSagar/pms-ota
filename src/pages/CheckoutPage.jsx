@@ -40,6 +40,8 @@ export default function CheckoutPage() {
   const [wantsGst, setWantsGst] = useState(Boolean(guest.gstNumber || guest.gstBusinessName));
   const [paymentMode, setPaymentMode] = useState(() => parsePayMode(searchParams.get('payMode')) ?? (checkout.paymentMode || 'now'));
   const [addBreakfast, setAddBreakfast] = useState(Boolean(checkout.addBreakfast));
+  const [addLunch, setAddLunch] = useState(Boolean(checkout.addLunch));
+  const [addDinner, setAddDinner] = useState(Boolean(checkout.addDinner));
   // Trip Secure is no longer offered at checkout: always off, even for an older saved checkout.
   const [tripSecure, setTripSecure] = useState(false);
   // Extra beds asked on the review page (the property's Extra Beds answers; one per room).
@@ -240,6 +242,8 @@ export default function CheckoutPage() {
       earlyCheckIn: Boolean(checkout.earlyCheckIn),
       lateCheckOut: Boolean(checkout.lateCheckOut),
       addBreakfast,
+      addLunch,
+      addDinner,
       tripSecure,
       extraBedsAdults: reviewData?.extraBeds?.adults?.selected ?? 0,
       extraBedsChildren: reviewData?.extraBeds?.children?.selected ?? 0,
@@ -268,6 +272,8 @@ export default function CheckoutPage() {
       earlyCheckIn: Boolean(checkout.earlyCheckIn),
       lateCheckOut: Boolean(checkout.lateCheckOut),
       addBreakfast,
+      addLunch,
+      addDinner,
       tripSecure,
       // What the server priced on the review page, so the totals match.
       extraBedsAdults: reviewData?.extraBeds?.adults?.selected ?? 0,
@@ -332,6 +338,10 @@ export default function CheckoutPage() {
       setPaymentMode={setPaymentMode}
       addBreakfast={addBreakfast}
       setAddBreakfast={setAddBreakfast}
+      addLunch={addLunch}
+      setAddLunch={setAddLunch}
+      addDinner={addDinner}
+      setAddDinner={setAddDinner}
       tripSecure={tripSecure}
       setTripSecure={setTripSecure}
       extraBeds={extraBeds}
