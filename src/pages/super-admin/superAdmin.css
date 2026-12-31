@@ -6865,3 +6865,13 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* PL08 Second-person approvals: the list has six columns, so it gets the wider side. */
+.sa-split-layout.sa-split-layout--list-wide {
+  grid-template-columns: minmax(0, 1.55fr) minmax(320px, 1fr);
+}
+@media (max-width: 1200px) {
+  .sa-split-layout.sa-split-layout--list-wide {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
