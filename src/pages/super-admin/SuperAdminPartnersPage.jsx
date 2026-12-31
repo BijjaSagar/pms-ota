@@ -267,8 +267,8 @@ export default function SuperAdminPartnersPage() {
                   >
                     {expanded ? <ChevronUp size={14} aria-hidden="true" /> : <ChevronDown size={14} aria-hidden="true" />}
                     {partner.propertyCount > 0
-                      ? `${expanded ? 'Hide' : 'View'} ${partner.propertyCount} ${partner.propertyCount === 1 ? 'property' : 'properties'} under this partner`
-                      : 'No properties added by this partner yet'}
+                      ? `${expanded ? 'Hide' : 'View'} ${partner.propertyCount} active ${partner.propertyCount === 1 ? 'property' : 'properties'} under this partner`
+                      : 'No active properties under this partner yet'}
                   </button>
                 </div>
 
@@ -292,9 +292,9 @@ export default function SuperAdminPartnersPage() {
                         <button
                           type="button"
                           className="sa-outline-btn"
-                          onClick={() => navigate(`/super-admin/property-approvals?property=${prop.id}`)}
+                          onClick={() => navigate(`/super-admin/properties/${prop.id}`)}
                         >
-                          Open Review <ArrowRight size={13} aria-hidden="true" />
+                          Manage <ArrowRight size={13} aria-hidden="true" />
                         </button>
                       </div>
                     ))}

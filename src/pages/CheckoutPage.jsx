@@ -49,7 +49,7 @@ export default function CheckoutPage() {
     adults: Number(checkout.extraBedsAdults) || 0,
     children: Number(checkout.extraBedsChildren) || 0,
   }));
-  const [redeemRewards, setRedeemRewards] = useState(false); // Rewards card is not shown on the review page, so never redeem here.
+  const [redeemRewards, setRedeemRewards] = useState(Boolean(checkout.redeemRewards));
   const [termsAccepted, setTermsAccepted] = useState(Boolean(checkout.termsAccepted));
   const [couponCode, setCouponCode] = useState(checkout.couponCode || '');
   const [skipAutoCoupon, setSkipAutoCoupon] = useState(false);

@@ -336,7 +336,13 @@ export default function RoomsRateplansWorkspace({ property, onPropertyChange }) 
 
   const openRoom = (room) => {
     setErrors({});
-    setForm(room ? roomForm(room) : emptyRoomForm());
+    if (room) {
+      setForm(roomForm(room));
+    } else {
+      const next = emptyRoomForm();
+      const firstView = visibleRoomViewOptions(hasPropertyPool).find(([v]) => v)?.[0] ?? '';
+      setForm({ ...next, roomView: firstView });
+    }
     setModal({ type: 'room', roomId: room?.id ?? null });
   };
 
@@ -350,8 +356,8 @@ export default function RoomsRateplansWorkspace({ property, onPropertyChange }) 
   };
 
   const hasPropertyPool = useMemo(() => propertyHasPool(property?.amenities), [property]);
-  const roomViewOptions = useMemo(() => visibleRoomViewOptions(hasPropertyPool), [hasPropertyPool]);
-  const roomAmenityItems = useMemo(() => visibleRoomAmenityItems(hasPropertyPool), [hasPropertyPool]);
+  const roomViewOptions = visibleRoomViewOptions(hasPropertyPool);
+  const roomAmenityItems = visibleRoomAmenityItems(hasPropertyPool);
 
   const saveRoomForm = async () => {
     const problems = validateRoom(form);

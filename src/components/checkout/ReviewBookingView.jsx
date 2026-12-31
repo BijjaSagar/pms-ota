@@ -5,6 +5,7 @@ import { Link } from 'react-router-dom';
 import {
   AlertCircle,
   ArrowLeft,
+  Award,
   BedDouble,
   Check,
   Coffee,
@@ -687,7 +688,7 @@ export function ReviewBookingView({
             </div>
           </section>
 
-          {/* 6. Extra beds — from the property's Extra Beds answers; at most one per room. */}
+          {/* 6. Extra beds — capped by both 1/room and remaining room occupancy capacity. */}
           {review?.extraBeds && (review.extraBeds.adults || review.extraBeds.children) ? (
             <section className="rb-card" aria-labelledby="rb-extrabed-h">
               <div className="rb-card-head">
@@ -697,19 +698,21 @@ export function ReviewBookingView({
                     Do you need an extra bed?
                   </h2>
                   <p className="rb-card-sub">
-                    {review.hotel.name} can add {review.extraBeds.maxBeds === 1 ? 'one extra bed' : `up to ${review.extraBeds.maxBeds} extra beds (one per room)`} to your stay.
+                    {review.extraBeds.maxBeds === 0
+                      ? `Room capacity (${review.extraBeds.totalCapacity ?? (review.room?.maxOccupancy ?? 1) * search.rooms} guests) is already reached with your selected guests.`
+                      : `${review.hotel.name} can add ${review.extraBeds.maxBeds === 1 ? 'up to 1 extra bed' : `up to ${review.extraBeds.maxBeds} extra beds`} within your room capacity (${review.extraBeds.totalCapacity ?? (review.room?.maxOccupancy ?? 1) * search.rooms} guests total including room members and extra adult/child).`}
                   </p>
                 </div>
               </div>
 
               <div className="rb-radio-list">
                 {[
-                  ['adults', 'Extra bed for an adult', review.extraBeds.adults],
-                  ['children', 'Extra bed for a child', review.extraBeds.children],
-                ].filter(([, , kind]) => kind).map(([key, title, kind]) => {
+                  ['adults', 'Extra bed for an adult', review.extraBeds.adults, review.extraBeds.maxAdultBeds ?? review.extraBeds.maxBeds],
+                  ['children', 'Extra bed for a child', review.extraBeds.children, review.extraBeds.maxChildBeds ?? review.extraBeds.maxBeds],
+                ].filter(([, , kind]) => kind).map(([key, title, kind, kindMax]) => {
                   const count = extraBeds[key] ?? 0;
                   const used = (extraBeds.adults ?? 0) + (extraBeds.children ?? 0);
-                  const canAdd = used < review.extraBeds.maxBeds;
+                  const canAdd = used < review.extraBeds.maxBeds && count < kindMax;
                   const change = (delta) => setExtraBeds?.((cur) => ({ ...cur, [key]: Math.max(0, (cur[key] ?? 0) + delta) }));
                   return (
                     <div key={key} className={`rb-radio-card rb-bed-row ${count > 0 ? 'is-selected' : ''}`}>
@@ -815,8 +818,40 @@ export function ReviewBookingView({
 
         {/* ================= RIGHT SIDEBAR ================= */}
         <aside className="rb-right" aria-label="Price summary and offers">
-          {/* 8. Price Summary (TriponX Rewards card removed from this page) */}
+          {/* 8. Price Summary & Rewards */}
           <section className="rb-card" aria-labelledby="rb-price-h">
+            {review?.rewards && (
+              <div className="rb-rewards-box">
+                <div className="rb-rewards-head">
+                  <span className="rb-rewards-title">
+                    <Award size={16} aria-hidden="true" />
+                    {review.rewards.programName}
+                  </span>
+                  <button type="button" className="rb-text-link" onClick={() => setActiveModal('rewards')}>
+                    Know More
+                  </button>
+                </div>
+                <div className="rb-rewards-stats">
+                  <span>Available Balance: <strong>{review.rewards.balancePoints.toLocaleString('en-IN')} points</strong></span>
+                  <span>Earn: <strong>+{review.rewards.earnPoints.toLocaleString('en-IN')} points</strong></span>
+                  <span>1 Point = ₹{review.rewards.pointValueInr}</span>
+                </div>
+                {review.rewards.maxRedeemPoints > 0 && (
+                  <label className="rb-checkbox" style={{ fontSize: 12.5 }}>
+                    <input
+                      type="checkbox"
+                      checked={redeemRewards}
+                      onChange={(e) => setRedeemRewards(e.target.checked)}
+                    />
+                    <span>
+                      Redeem <strong>{review.rewards.maxRedeemPoints.toLocaleString('en-IN')} points</strong>{' '}
+                      (save {formatCurrency(review.rewards.maxRedeemPoints)})
+                    </span>
+                  </label>
+                )}
+              </div>
+            )}
+
             <div className="rb-card-head" style={{ marginBottom: 12 }}>
               <h2 id="rb-price-h" className="rb-card-title">Price Summary</h2>
               {review?.price ? (
@@ -1034,6 +1069,17 @@ export function ReviewBookingView({
       {activeModal === 'welcome' && review?.welcomeOffer && (
         <PortalModal title={`Welcome Offer · ${review.welcomeOffer.code}`} onClose={() => setActiveModal(null)}>
           <p style={{ margin: 0, fontSize: 13.5, lineHeight: 1.55 }}>{review.welcomeOffer.terms}</p>
+        </PortalModal>
+      )}
+
+      {activeModal === 'rewards' && review?.rewards && (
+        <PortalModal title={review.rewards.programName} onClose={() => setActiveModal(null)}>
+          <ul className="rb-modal-list">
+            <li>Current balance: <strong>{review.rewards.balancePoints.toLocaleString('en-IN')} points</strong></li>
+            <li>Conversion rate: <strong>1 Point = ₹{review.rewards.pointValueInr}</strong></li>
+            <li>You earn <strong>+{review.rewards.earnPoints.toLocaleString('en-IN')} points</strong> on this booking.</li>
+            <li>Points are automatically updated in your TriponX Rewards wallet when you confirm your booking.</li>
+          </ul>
         </PortalModal>
       )}
 

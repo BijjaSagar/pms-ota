@@ -37,12 +37,32 @@ export function listPartners(params, opts) {
   return superAdminApi.get(`${BASE}/partners${query(params)}`, opts);
 }
 
+export function getPartnerDetails(partnerId, opts) {
+  return superAdminApi.get(`${BASE}/partners/${enc(partnerId)}`, opts);
+}
+
 export function assignPartnerRm(partnerId, rmId, opts) {
   return superAdminApi.patch(`${BASE}/partners/${enc(partnerId)}/rm`, { rmId: rmId || null }, opts);
 }
 
 export function updatePartnerStatus(partnerId, status, opts) {
   return superAdminApi.patch(`${BASE}/partners/${enc(partnerId)}/status`, { status }, opts);
+}
+
+export function addPartnerTeamMember(partnerId, body, opts) {
+  return superAdminApi.post(`${BASE}/partners/${enc(partnerId)}/team`, body, opts);
+}
+
+export function removePartnerTeamMember(partnerId, memberId, opts) {
+  return superAdminApi.delete(`${BASE}/partners/${enc(partnerId)}/team/${enc(memberId)}`, opts);
+}
+
+export function createPartnerTicket(partnerId, body, opts) {
+  return superAdminApi.post(`${BASE}/partners/${enc(partnerId)}/tickets`, body, opts);
+}
+
+export function updatePartnerTicket(partnerId, ticketId, body, opts) {
+  return superAdminApi.patch(`${BASE}/partners/${enc(partnerId)}/tickets/${enc(ticketId)}`, body, opts);
 }
 
 // ---------- Properties ----------
