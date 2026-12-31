@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Building2,
   Check,
@@ -62,6 +63,8 @@ export default function RelationshipManagersPage() {
 
   // Delete confirmation
   const [confirmDelete, setConfirmDelete] = useState(null);
+  // Shown inside the confirmation popup (a toast would sit behind its dark backdrop).
+  const [deleteError, setDeleteError] = useState('');
   const [busyId, setBusyId] = useState('');
 
   useEffect(() => {
@@ -183,16 +186,22 @@ export default function RelationshipManagersPage() {
     }
   };
 
+  const openDelete = (rm) => {
+    setDeleteError('');
+    setConfirmDelete(rm);
+  };
+
   const handleDelete = async () => {
     if (!confirmDelete) return;
     setBusyId(confirmDelete.id);
+    setDeleteError('');
     try {
       await deleteRm(confirmDelete.id);
       setToast(`${confirmDelete.fullName} removed. Any assigned partners are now unassigned.`);
       setConfirmDelete(null);
       reload();
     } catch (error) {
-      setToast(errorText(error, 'Could not remove RM.'), 'error');
+      setDeleteError(errorText(error, 'Could not remove the RM. Please try again.'));
     } finally {
       setBusyId('');
     }
@@ -314,7 +323,7 @@ export default function RelationshipManagersPage() {
                     <button
                       type="button"
                       className="sa-outline-btn sa-danger-btn"
-                      onClick={() => setConfirmDelete(rm)}
+                      onClick={() => openDelete(rm)}
                     >
                       <Trash2 size={13} aria-hidden="true" /> Remove
                     </button>
@@ -404,8 +413,8 @@ export default function RelationshipManagersPage() {
         </div>
       )}
 
-      {/* Create / Edit RM Modal */}
-      {modal && (
+      {/* Create / Edit RM Modal (drawn on document.body so nothing on the page can cover it) */}
+      {modal && createPortal(
         <div className="sa-modal-backdrop" role="presentation" onMouseDown={() => !saving && setModal(null)}>
           <div className="sa-modal" role="dialog" aria-modal="true" onMouseDown={(e) => e.stopPropagation()}>
             <div className="sa-modal-head">
@@ -541,11 +550,12 @@ export default function RelationshipManagersPage() {
               </div>
             </form>
           </div>
-        </div>
+        </div>,
+        document.body,
       )}
 
-      {/* Delete RM Confirmation Modal */}
-      {confirmDelete && (
+      {/* Delete RM Confirmation Modal (on document.body, like the one above) */}
+      {confirmDelete && createPortal(
         <div className="sa-modal-backdrop" role="presentation" onMouseDown={() => !busyId && setConfirmDelete(null)}>
           <div className="sa-modal" role="dialog" aria-modal="true" onMouseDown={(e) => e.stopPropagation()}>
             <div className="sa-modal-head">
@@ -553,10 +563,11 @@ export default function RelationshipManagersPage() {
                 <h2>Remove {confirmDelete.fullName}?</h2>
                 <p>This permanently deletes the RM account. Any assigned partners will become unassigned.</p>
               </div>
-              <button type="button" className="sa-modal-close" aria-label="Close" onClick={() => setConfirmDelete(null)}>
+              <button type="button" className="sa-modal-close" aria-label="Close" disabled={Boolean(busyId)} onClick={() => setConfirmDelete(null)}>
                 <X size={16} aria-hidden="true" />
               </button>
             </div>
+            {deleteError && <div className="sa-inline-error" role="alert" style={{ margin: '0 20px' }}>{deleteError}</div>}
             <div className="sa-modal-foot">
               <button type="button" className="sa-outline-btn" disabled={Boolean(busyId)} onClick={() => setConfirmDelete(null)}>
                 Cancel
@@ -566,7 +577,8 @@ export default function RelationshipManagersPage() {
               </button>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body,
       )}
     </SuperAdminShell>
   );

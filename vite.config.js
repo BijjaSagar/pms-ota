@@ -30,14 +30,17 @@ export default defineConfig(({ mode }) => {
       timeout: 0, // allow long-lived SSE streams (/partner/live, /super-admin/live) without proxy timeout
       proxyTimeout: 0,
       configure(proxy) {
-        proxy.on('proxyReq', (proxyReq, req) => {
+        proxy.on('proxyReq', (proxyReq, req, res) => {
           const isSse =
             typeof req.url === 'string' &&
             (req.url.includes('/live') || String(req.headers.accept ?? '').includes('text/event-stream'));
           if (isSse) {
             req.socket?.setTimeout(0);
             proxyReq.socket?.setTimeout(0);
-            req.on('close', () => {
+            // End the backend stream when the BROWSER goes away. Not on req 'close': in current Node that
+            // fires as soon as the (empty GET) request has been read, which cancelled every live feed at once
+            // and answered 503.
+            res?.on('close', () => {
               if (!proxyReq.destroyed) proxyReq.destroy();
             });
           }

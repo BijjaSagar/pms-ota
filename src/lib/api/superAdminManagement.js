@@ -29,7 +29,7 @@ export function updateRm(rmId, body, opts) {
 }
 
 export function deleteRm(rmId, opts) {
-  return superAdminApi.delete(`${BASE}/rms/${enc(rmId)}`, opts);
+  return superAdminApi.del(`${BASE}/rms/${enc(rmId)}`, opts);
 }
 
 // ---------- Partners ----------
@@ -54,7 +54,7 @@ export function addPartnerTeamMember(partnerId, body, opts) {
 }
 
 export function removePartnerTeamMember(partnerId, memberId, opts) {
-  return superAdminApi.delete(`${BASE}/partners/${enc(partnerId)}/team/${enc(memberId)}`, opts);
+  return superAdminApi.del(`${BASE}/partners/${enc(partnerId)}/team/${enc(memberId)}`, opts);
 }
 
 export function createPartnerTicket(partnerId, body, opts) {
