@@ -36,6 +36,10 @@ const PartnerModuleSoonPage = lazy(() => import('./pages/PartnerModuleSoonPage.j
 const AdminLoginPage = lazy(() => import('./pages/admin/AdminLoginPage.jsx'));
 const AdminMonitoringPage = lazy(() => import('./pages/admin/AdminMonitoringPage.jsx'));
 const SuperAdminLoginPage = lazy(() => import('./pages/super-admin/SuperAdminLoginPage.jsx'));
+const RmDomain = lazy(() => import('./pages/rm/RmDomain.jsx'));
+const RmLoginPage = lazy(() => import('./pages/rm/RmLoginPage.jsx'));
+const RmHomePage = lazy(() => import('./pages/rm/RmHomePage.jsx'));
+const RmPasswordPage = lazy(() => import('./pages/rm/RmPasswordPage.jsx'));
 const SuperAdminDashboardPage = lazy(() => import('./pages/super-admin/SuperAdminDashboardPage.jsx'));
 const SuperAdminPropertyApprovalsPage = lazy(() => import('./pages/super-admin/PropertyApprovalsPage.jsx'));
 const SuperAdminChangeRequestsPage = lazy(() => import('./pages/super-admin/ChangeRequestsPage.jsx'));
@@ -62,6 +66,9 @@ const ADMIN_PATH = '/admin';
 const SUPER_ADMIN_PATH = '/super-admin';
 const isAdminPath = (pathname = '') => pathname === ADMIN_PATH || pathname.startsWith(`${ADMIN_PATH}/`);
 const isSuperAdminPath = (pathname = '') => pathname === SUPER_ADMIN_PATH || pathname.startsWith(`${SUPER_ADMIN_PATH}/`);
+// Relationship Manager console: its own sign-in system and pages (separate from the Super Admin portal).
+const RM_PATH = '/rm';
+const isRmPath = (pathname = '') => pathname === RM_PATH || pathname.startsWith(`${RM_PATH}/`);
 
 // The admin auth provider + client load only when an /admin page is opened (own chunk).
 const AdminDomain = lazy(() => import('./pages/admin/AdminDomain.jsx'));
@@ -118,7 +125,8 @@ function AppLayout() {
   const isPartner = pathname.startsWith(PARTNER_PATH);
   const isAdmin = isAdminPath(pathname);
   const isSuperAdmin = isSuperAdminPath(pathname);
-  const siteChrome = !isHome && !isPartner && !isAdmin && !isSuperAdmin;
+  const isRm = isRmPath(pathname);
+  const siteChrome = !isHome && !isPartner && !isAdmin && !isSuperAdmin && !isRm;
   // Live refresh on every signed-in Partner Hub / Super Admin page (not their sign-in pages).
   const liveArea = isPartner && pathname !== PARTNER_PATH ? 'partner'
     : isSuperAdmin && !pathname.startsWith(`${SUPER_ADMIN_PATH}/login`) ? 'super-admin' : null;
@@ -143,7 +151,7 @@ function AppLayout() {
         </ErrorBoundary>
       </main>
       {siteChrome && <Footer />}
-      {!isPartner && !isAdmin && !isSuperAdmin && <MobileNav />}
+      {!isPartner && !isAdmin && !isSuperAdmin && !isRm && <MobileNav />}
     </div>
   );
 }
@@ -237,6 +245,13 @@ export default function App() {
           <Route path="masters" element={<SuperAdminMastersPage />} />
           <Route path="content" element={<SuperAdminSiteContentPage />} />
           <Route path="settings" element={<SuperAdminSettingsPage />} />
+        </Route>
+        {/* Relationship Manager console: its own sign-in system (not the Super Admin one), first sign-in password change, then /rm */}
+        <Route path="rm" element={<Suspense fallback={<RouteLoading />}><RmDomain /></Suspense>}>
+          <Route index element={<RmHomePage />} />
+          <Route path="login" element={<RmLoginPage />} />
+          <Route path="first-sign-in" element={<RmPasswordPage />} />
+          <Route path="change-password" element={<RmPasswordPage />} />
         </Route>
         <Route path="search" element={<LegacySearch />} />
         <Route path="stay/:id" element={<LegacyStay />} />
