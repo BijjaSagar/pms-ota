@@ -55,7 +55,8 @@ export default function CheckoutPage() {
     adults: Number(checkout.extraBedsAdults) || 0,
     children: Number(checkout.extraBedsChildren) || 0,
   }));
-  const [redeemRewards, setRedeemRewards] = useState(Boolean(checkout.redeemRewards));
+  // TriponX Rewards is not offered at checkout: never redeem points (also not from an older saved choice).
+  const redeemRewards = false;
   const [termsAccepted, setTermsAccepted] = useState(Boolean(checkout.termsAccepted));
   const [couponCode, setCouponCode] = useState(checkout.couponCode || '');
   const [skipAutoCoupon, setSkipAutoCoupon] = useState(false);
@@ -358,7 +359,6 @@ export default function CheckoutPage() {
       extraBeds={extraBeds}
       setExtraBeds={setExtraBeds}
       redeemRewards={redeemRewards}
-      setRedeemRewards={setRedeemRewards}
       termsAccepted={termsAccepted}
       setTermsAccepted={(checked) => {
         setTermsAccepted(checked);
