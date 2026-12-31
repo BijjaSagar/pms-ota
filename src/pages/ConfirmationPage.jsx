@@ -20,6 +20,7 @@ import { downloadCalendarFile } from '../lib/utils/calendar.js';
 import { formatPolicyTime, guestsLabel, nightsLabel } from '../lib/utils/date.js';
 import { formatCurrency } from '../lib/utils/pricing.js';
 import { displayName as niceName } from '../lib/utils/displayName.js';
+import { addedMeals, mealLabel } from '../lib/utils/guestVoucher.js';
 import '../styles/checkout.css';
 import '../styles/confirmation.css';
 
@@ -191,7 +192,7 @@ export default function ConfirmationPage() {
   const extras = [
     ...(booking.extraBeds?.adults ? [`Extra bed for ${booking.extraBeds.adults === 1 ? 'an adult' : `${booking.extraBeds.adults} adults`}`] : []),
     ...(booking.extraBeds?.children ? [`Extra bed for ${booking.extraBeds.children === 1 ? 'a child' : `${booking.extraBeds.children} children`}`] : []),
-    ...((price?.breakfastTotal ?? 0) > 0 ? ['Daily breakfast'] : []),
+    ...addedMeals(price ?? {}).map((meal) => meal.label),
     ...addons.map((a) => a.name).filter(Boolean),
     ...(booking.earlyCheckIn ? ['Early check-in'] : []),
     ...(booking.lateCheckOut ? ['Late check-out'] : []),
@@ -213,7 +214,7 @@ export default function ConfirmationPage() {
   const roomFacts = [
     room.bed, room.size ? `${room.size} m²` : '', room.view,
     room.bathrooms ? `${room.bathrooms} ${room.bathrooms === 1 ? 'bathroom' : 'bathrooms'}` : '',
-    (price?.breakfastTotal ?? 0) > 0 || room.breakfast ? 'Breakfast included' : 'Room only',
+    mealLabel(price ?? {}, room),
   ].filter(Boolean);
 
   const policyRows = [
