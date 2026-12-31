@@ -42,6 +42,12 @@ export default function CheckoutPage() {
   const [addBreakfast, setAddBreakfast] = useState(Boolean(checkout.addBreakfast));
   const [addLunch, setAddLunch] = useState(Boolean(checkout.addLunch));
   const [addDinner, setAddDinner] = useState(Boolean(checkout.addDinner));
+  const [freeMealChoice, setFreeMealChoice] = useState(checkout.freeMealChoice || 'dinner');
+  const handleFreeMealChoice = (choice) => {
+    setFreeMealChoice(choice);
+    if (choice === 'lunch') setAddLunch(false);
+    if (choice === 'dinner') setAddDinner(false);
+  };
   // Trip Secure is no longer offered at checkout: always off, even for an older saved checkout.
   const [tripSecure, setTripSecure] = useState(false);
   // Extra beds asked on the review page (the property's Extra Beds answers; one per room).
@@ -244,6 +250,7 @@ export default function CheckoutPage() {
       addBreakfast,
       addLunch,
       addDinner,
+      freeMealChoice: reviewData?.meals?.choicePlan?.enabled ? freeMealChoice : undefined,
       tripSecure,
       extraBedsAdults: reviewData?.extraBeds?.adults?.selected ?? 0,
       extraBedsChildren: reviewData?.extraBeds?.children?.selected ?? 0,
@@ -274,6 +281,7 @@ export default function CheckoutPage() {
       addBreakfast,
       addLunch,
       addDinner,
+      freeMealChoice: reviewData?.meals?.choicePlan?.enabled ? freeMealChoice : undefined,
       tripSecure,
       // What the server priced on the review page, so the totals match.
       extraBedsAdults: reviewData?.extraBeds?.adults?.selected ?? 0,
@@ -343,6 +351,8 @@ export default function CheckoutPage() {
       setAddLunch={setAddLunch}
       addDinner={addDinner}
       setAddDinner={setAddDinner}
+      freeMealChoice={freeMealChoice}
+      setFreeMealChoice={handleFreeMealChoice}
       tripSecure={tripSecure}
       setTripSecure={setTripSecure}
       extraBeds={extraBeds}

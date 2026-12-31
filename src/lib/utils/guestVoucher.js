@@ -80,7 +80,9 @@ export function buildGuestVoucher(booking) {
   const lines = [];
   if (price.roomTotal != null) lines.push({ label: `Room · ${nightlyRatesLabel(price, nightsText)}`, amount: Number(price.roomTotal) || 0, kind: 'charge' });
   if (price.propertyDiscount > 0) lines.push({ label: price.propertyDiscountLabel || 'Property discount', amount: price.propertyDiscount, kind: 'discount' });
-  if (price.breakfastTotal > 0) lines.push({ label: 'Daily breakfast', amount: price.breakfastTotal, kind: 'charge' });
+  if (price.breakfastTotal > 0) lines.push({ label: 'Daily breakfast (paid add-on)', amount: price.breakfastTotal, kind: 'charge' });
+  if (price.lunchTotal > 0) lines.push({ label: 'Daily lunch (paid add-on)', amount: price.lunchTotal, kind: 'charge' });
+  if (price.dinnerTotal > 0) lines.push({ label: 'Daily dinner (paid add-on)', amount: price.dinnerTotal, kind: 'charge' });
   if (price.extraBedTotal > 0) {
     const who = [extraBeds.adults ? `${extraBeds.adults} adult` : '', extraBeds.children ? `${extraBeds.children} child` : ''].filter(Boolean).join(' + ');
     lines.push({ label: `Extra bed${who ? ` (${who})` : ''}`, amount: price.extraBedTotal, kind: 'charge' });
@@ -116,10 +118,26 @@ export function buildGuestVoucher(booking) {
     confirmed: 'Confirmed', pending_payment: 'Payment pending', checked_in: 'Checked in', completed: 'Completed', cancelled: 'Cancelled', no_show: 'No-show',
   }[status] ?? 'Confirmed';
 
+  const includedMeals = Array.isArray(price.includedMeals) ? price.includedMeals : [];
+  const paidMeals = [
+    ...(price.breakfastTotal > 0 ? ['Breakfast'] : []),
+    ...(price.lunchTotal > 0 ? ['Lunch'] : []),
+    ...(price.dinnerTotal > 0 ? ['Dinner'] : []),
+  ];
+  const mealSummary = (() => {
+    const parts = [];
+    if (includedMeals.length > 0) parts.push(`Free ${includedMeals.join(' & ')}`);
+    if (paidMeals.length > 0) parts.push(`Paid ${paidMeals.join(' & ')}`);
+    if (parts.length > 0) return parts.join(' + ');
+    return price.breakfastTotal > 0 || room.breakfast ? 'Breakfast included' : 'Room only';
+  })();
+
   const extras = [
     ...(extraBeds.adults ? [`Extra bed for ${extraBeds.adults === 1 ? 'an adult' : `${extraBeds.adults} adults`}`] : []),
     ...(extraBeds.children ? [`Extra bed for ${extraBeds.children === 1 ? 'a child' : `${extraBeds.children} children`}`] : []),
-    ...(price.breakfastTotal > 0 ? ['Daily breakfast'] : []),
+    ...(price.breakfastTotal > 0 ? ['Daily breakfast (paid)'] : []),
+    ...(price.lunchTotal > 0 ? ['Daily lunch (paid)'] : []),
+    ...(price.dinnerTotal > 0 ? ['Daily dinner (paid)'] : []),
     ...addons.map((a) => a.name).filter(Boolean),
     ...(booking?.earlyCheckIn ? ['Early check-in'] : []),
     ...(booking?.lateCheckOut ? ['Late check-out'] : []),
@@ -168,7 +186,7 @@ export function buildGuestVoucher(booking) {
       bed: room.bed || '',
       view: room.view || '',
       size: room.size ? `${room.size} m²` : '',
-      meal: price.breakfastTotal > 0 || room.breakfast ? 'Breakfast included' : 'Room only',
+      meal: mealSummary,
       extras,
     },
     lines, savings, total, payment,

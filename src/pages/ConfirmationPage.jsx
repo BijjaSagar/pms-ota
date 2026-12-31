@@ -188,10 +188,26 @@ export default function ConfirmationPage() {
 
   const additional = guest.additionalGuests ?? [];
   const addons = booking.addons ?? [];
+  const includedMeals = Array.isArray(price?.includedMeals) ? price.includedMeals : [];
+  const paidMeals = [
+    ...((price?.breakfastTotal ?? 0) > 0 ? ['Breakfast'] : []),
+    ...((price?.lunchTotal ?? 0) > 0 ? ['Lunch'] : []),
+    ...((price?.dinnerTotal ?? 0) > 0 ? ['Dinner'] : []),
+  ];
+  const mealSummary = (() => {
+    const parts = [];
+    if (includedMeals.length > 0) parts.push(`Free ${includedMeals.join(' & ')}`);
+    if (paidMeals.length > 0) parts.push(`Paid ${paidMeals.join(' & ')}`);
+    if (parts.length > 0) return parts.join(' + ');
+    return (price?.breakfastTotal ?? 0) > 0 || room.breakfast ? 'Breakfast included' : 'Room only';
+  })();
+
   const extras = [
     ...(booking.extraBeds?.adults ? [`Extra bed for ${booking.extraBeds.adults === 1 ? 'an adult' : `${booking.extraBeds.adults} adults`}`] : []),
     ...(booking.extraBeds?.children ? [`Extra bed for ${booking.extraBeds.children === 1 ? 'a child' : `${booking.extraBeds.children} children`}`] : []),
-    ...((price?.breakfastTotal ?? 0) > 0 ? ['Daily breakfast'] : []),
+    ...((price?.breakfastTotal ?? 0) > 0 ? ['Daily breakfast (paid)'] : []),
+    ...((price?.lunchTotal ?? 0) > 0 ? ['Daily lunch (paid)'] : []),
+    ...((price?.dinnerTotal ?? 0) > 0 ? ['Daily dinner (paid)'] : []),
     ...addons.map((a) => a.name).filter(Boolean),
     ...(booking.earlyCheckIn ? ['Early check-in'] : []),
     ...(booking.lateCheckOut ? ['Late check-out'] : []),
@@ -204,6 +220,7 @@ export default function ConfirmationPage() {
     ['Arriving', guest.arrivalTime],
     ['Also staying', additional.map(fullName).filter(Boolean).join(', ')],
     ['GST invoice', guest.gstNumber ? `${guest.gstNumber}${guest.gstBusinessName ? ` · ${guest.gstBusinessName}` : ''}` : ''],
+    ['Meals', mealSummary],
     ['Extras', extras.join(', ') || 'None'],
     ['Offer', booking.couponCode || ''],
     ['Special requests', guest.specialRequests || 'None'],
@@ -213,7 +230,7 @@ export default function ConfirmationPage() {
   const roomFacts = [
     room.bed, room.size ? `${room.size} m²` : '', room.view,
     room.bathrooms ? `${room.bathrooms} ${room.bathrooms === 1 ? 'bathroom' : 'bathrooms'}` : '',
-    (price?.breakfastTotal ?? 0) > 0 || room.breakfast ? 'Breakfast included' : 'Room only',
+    mealSummary,
   ].filter(Boolean);
 
   const policyRows = [
