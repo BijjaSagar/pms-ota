@@ -1,8 +1,10 @@
 // "This room can't be booked for your dates" — shown when the server answers
-// 409 ROOM_UNAVAILABLE (sold out, too few rooms left, or not on sale for a night).
-// Uses the error's `details` ({ reason, date, roomName, roomsLeft }) to mark the
-// night on a strip of the stay, and offers the two ways forward: other dates or
-// another room. `compact` is the smaller version used inside the hotel page.
+// 409 ROOM_UNAVAILABLE (sold out, too few rooms left, not on sale for a night,
+// or shorter than the room's minimum stay).
+// Uses the error's `details` ({ reason, date, roomName, roomsLeft, minNights }) to
+// mark the night on a strip of the stay, and offers the ways forward: other dates
+// or another room, and for a minimum stay a one-tap "Stay N nights"
+// (`onStayNights(checkOut)`). `compact` is the smaller version used inside the hotel page.
 import { ArrowRight, BedDouble, CalendarDays, CalendarX2 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { parseISODate } from '../../lib/utils/date.js';
@@ -15,6 +17,18 @@ const longFmt = new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: 'numer
 
 /** True for the server's "room can't be booked for these nights" answer. */
 export const isRoomUnavailable = (error) => error?.status === 409 && error?.code === 'ROOM_UNAVAILABLE';
+
+/** The error's details (ApiError keeps them on body.details). */
+const detailsOf = (error) => error?.body?.details ?? error?.details ?? {};
+
+/** The minimum stay when the dates are too short for the room, else 0. */
+export const minStayOf = (error) => {
+  const details = detailsOf(error);
+  return isRoomUnavailable(error) && details.reason === 'min-nights' ? Number(details.minNights) || 0 : 0;
+};
+
+/** Short button label for a blocked reserve button. */
+export const unavailableLabel = (error, fallback) => (minStayOf(error) ? `Min. stay ${minStayOf(error)} nights` : fallback);
 
 function utc(iso) {
   const d = parseISODate(iso);
@@ -34,6 +48,14 @@ function copyFor(details, fallbackName) {
   const name = details?.roomName || fallbackName || 'This room';
   const when = details?.date ? longFmt.format(new Date(`${details.date}T00:00:00Z`)) : null;
   const left = Number(details?.roomsLeft ?? 0);
+  if (details?.reason === 'min-nights') {
+    const min = Number(details?.minNights) || 2;
+    return {
+      eyebrow: 'Minimum stay',
+      title: `${name} needs at least ${min} nights${when ? ` from ${when}` : ''}`,
+      tag: `Min ${min}`,
+    };
+  }
   if (details?.reason === 'stop-sell') {
     return {
       eyebrow: 'Not on sale',
@@ -64,11 +86,18 @@ export function StayUnavailableNotice({
   otherRoomsTo,
   onChangeDates,
   onOtherRooms,
+  onStayNights,
   compact = false,
   slim = false,
 }) {
-  const details = error?.body?.details ?? error?.details ?? {};
+  const details = detailsOf(error);
   const { eyebrow, title, tag } = copyFor(details, roomName);
+  // Minimum stay: the check-out that makes the stay long enough.
+  const minStay = details.reason === 'min-nights' ? Number(details.minNights) || 0 : 0;
+  const longerCheckOut = minStay && checkIn
+    ? isoOf(new Date(utc(checkIn).getTime() + minStay * 86400000))
+    : null;
+  const stayLonger = onStayNights && longerCheckOut ? () => onStayNights(longerCheckOut) : null;
   const nights = stayNights(checkIn, checkOut);
   const blocked = details.date;
   // Keep the sold-out night in view when the stay is long.
@@ -88,7 +117,9 @@ export function StayUnavailableNotice({
         <span className="su-icon" aria-hidden="true"><CalendarX2 size={17} strokeWidth={1.8} /></span>
         <span className="su-slim-text">
           <strong>{title}</strong>
-          {action(changeDatesTo, onChangeDates, 'su-slim-link', 'Change dates', { focus: 'dates' })}
+          {stayLonger
+            ? <button type="button" className="su-slim-link" onClick={stayLonger}>{`Stay ${minStay} nights`}</button>
+            : action(changeDatesTo, onChangeDates, 'su-slim-link', 'Change dates', { focus: 'dates' })}
         </span>
       </div>
     );
@@ -126,7 +157,12 @@ export function StayUnavailableNotice({
       ) : null}
 
       <div className="su-actions">
-        {action(changeDatesTo, onChangeDates, 'su-btn su-btn--primary', <><CalendarDays size={16} aria-hidden="true" />Change dates<ArrowRight size={15} aria-hidden="true" className="su-btn-arrow" /></>, { focus: 'dates' })}
+        {stayLonger ? (
+          <button type="button" className="su-btn su-btn--primary" onClick={stayLonger}>
+            <CalendarDays size={16} aria-hidden="true" />{`Stay ${minStay} nights`}<ArrowRight size={15} aria-hidden="true" className="su-btn-arrow" />
+          </button>
+        ) : null}
+        {action(changeDatesTo, onChangeDates, stayLonger ? 'su-btn su-btn--ghost' : 'su-btn su-btn--primary', <><CalendarDays size={16} aria-hidden="true" />Change dates<ArrowRight size={15} aria-hidden="true" className="su-btn-arrow" /></>, { focus: 'dates' })}
         {(otherRoomsTo || onOtherRooms) ? action(otherRoomsTo, onOtherRooms, 'su-btn su-btn--ghost', <><BedDouble size={16} aria-hidden="true" />See other rooms</>, { focus: 'rooms' }) : null}
       </div>
     </section>

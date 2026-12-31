@@ -18,7 +18,7 @@ import { useCatalogue } from '../lib/context/useCatalogue.js';
 import { useHotel } from '../lib/context/useHotel.js';
 import { fetchStayQuote, searchHotels } from '../lib/api/catalogue.js';
 import { nightlyRatesLabel } from '../lib/utils/nightlyRates.js';
-import { isRoomUnavailable, StayUnavailableNotice } from '../components/booking/StayUnavailableNotice.jsx';
+import { isRoomUnavailable, StayUnavailableNotice, unavailableLabel } from '../components/booking/StayUnavailableNotice.jsx';
 import { recordHotelVisit } from '../lib/api/analytics.js';
 import { getHotelReviews } from '../lib/api/reviews.js';
 import { formatDate, formatPolicyTime, nightsBetween, sanitizeSearch } from '../lib/utils/date.js';
@@ -462,22 +462,32 @@ export default function HotelDetailsPage() {
         {/* Tablets & phones: price + Reserve always within reach */}
         <div className="book-bar" role="region" aria-label="Quick booking">
           <div className="book-bar-info">
-            <p className="book-bar-price">{formatCurrency(price.total)}</p>
-            <p className="muted-xs">{activeRoom.name} · {nightsText}, all-in</p>
+            <p className="book-bar-price">{formatCurrency(unavailable ? activeRoom.pricePerNight : price.total)}</p>
+            <p className="muted-xs">{activeRoom.name} · {unavailable ? 'per night, no total for these dates' : `${nightsText}, all-in`}</p>
           </div>
-          <button type="button" className="btn btn-primary" data-track-action="RESERVE_ROOM" data-track-module="BOOKING" data-track-label="Reserve" data-track-record-type="PROPERTY" data-track-record-id={hotel.id} onClick={unavailable ? () => document.getElementById('rooms')?.scrollIntoView({ behavior: 'smooth' }) : handleReserve} disabled={closedForBookings || guestsOverCapacity}>{closedForBookings ? 'Not bookable' : guestsOverCapacity ? 'Exceeds capacity' : unavailable ? 'Fully booked · change' : 'Reserve'}</button>
+          <button type="button" className="btn btn-primary" data-track-action="RESERVE_ROOM" data-track-module="BOOKING" data-track-label="Reserve" data-track-record-type="PROPERTY" data-track-record-id={hotel.id} onClick={unavailable ? () => document.getElementById('rooms')?.scrollIntoView({ behavior: 'smooth' }) : handleReserve} disabled={closedForBookings || guestsOverCapacity}>{closedForBookings ? 'Not bookable' : guestsOverCapacity ? 'Exceeds capacity' : unavailable ? unavailableLabel(unavailable, 'Fully booked · change') : 'Reserve'}</button>
         </div>
 
         <aside aria-label="Your booking" className="booking-col">
           <div className="booking-card">
             <p className="label-muted">{activeRoom.name}</p>
-            <p className="price-xl">{formatCurrency(price.total)}</p>
-            <p className="muted-sm mb-18">
-              Total for {nightsText} ·{' '}
-              {/* Struck-through only for a real discount from the API. */}
-              {price.propertyDiscount > 0 ? <><s>{formatCurrency(activeRoom.pricePerNight)}</s>{' '}</> : null}
-              {formatCurrency(perNightAfterOffer)} / night
-            </p>
+            {unavailable ? (
+              <>
+                {/* No stay price while the room can't be booked for these dates: the room's own rate only. */}
+                <p className="price-xl">{formatCurrency(activeRoom.pricePerNight)}</p>
+                <p className="muted-sm mb-18">Per night · no total for these dates</p>
+              </>
+            ) : (
+              <>
+                <p className="price-xl">{formatCurrency(price.total)}</p>
+                <p className="muted-sm mb-18">
+                  Total for {nightsText} ·{' '}
+                  {/* Struck-through only for a real discount from the API. */}
+                  {price.propertyDiscount > 0 ? <><s>{formatCurrency(activeRoom.pricePerNight)}</s>{' '}</> : null}
+                  {formatCurrency(perNightAfterOffer)} / night
+                </p>
+              </>
+            )}
             <div className="date-box">
               <div><p className="mini-label">CHECK-IN</p><p className="date-v">{formatDate(search.checkIn, 'short')}</p></div>
               <div><p className="mini-label">CHECK-OUT</p><p className="date-v">{formatDate(search.checkOut, 'short')}</p></div>
@@ -487,12 +497,14 @@ export default function HotelDetailsPage() {
               <p className="hd-warn" role="alert">{occupancy.reason || `${activeRoom.name} sleeps up to ${activeRoom.maxGuests} guests per room. Reduce guests or add a room.`}</p>
             )}
             <p className="hd-avail"><span>{activeRoom.bed} · up to {activeRoom.maxGuests} guests</span></p>
+            {unavailable ? null : (
             <div className="breakdown">
               <div><span>{nightlyRatesLabel(price, nightsText)}</span><strong>{formatCurrency(price.roomTotal)}</strong></div>
               {price.propertyDiscount > 0 && <div><span>{price.propertyDiscountLabel ?? `Property discount (${price.propertyDiscountPercent}%)`}</span><strong className="good">−{formatCurrency(price.propertyDiscount)}</strong></div>}
               <div><span>Taxes (GST {pct(TAX_RATE)})</span><strong>{formatCurrency(price.taxes)}</strong></div>
               <div className="breakdown-total"><span>You pay</span><span>{formatCurrency(price.total)}</span></div>
             </div>
+            )}
             {closedForBookings ? (
               <p className="hd-warn" role="status">This property is not taking online bookings right now. Please check back later.</p>
             ) : unavailable ? (
@@ -504,6 +516,7 @@ export default function HotelDetailsPage() {
                 checkOut={search.checkOut}
                 onChangeDates={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
                 onOtherRooms={hotel.rooms.length > 1 ? () => document.getElementById('rooms')?.scrollIntoView({ behavior: 'smooth' }) : undefined}
+                onStayNights={(checkOut) => updateSearch({ checkOut })}
               />
             ) : null}
             <button type="button" className="btn btn-primary btn-block btn-lg" data-track-action="RESERVE_ROOM" data-track-module="BOOKING" data-track-label="Reserve now" data-track-record-type="PROPERTY" data-track-record-id={hotel.id} onClick={handleReserve} disabled={closedForBookings || Boolean(unavailable) || guestsOverCapacity}>{closedForBookings ? 'Not taking bookings' : guestsOverCapacity ? 'Adjust guests or rooms' : unavailable ? 'Choose other dates' : 'Reserve now'}</button>
