@@ -57,25 +57,6 @@ const fullName = (p) => [p?.title, p?.firstName, p?.lastName].filter(Boolean).jo
  * Everything the voucher shows, from a booking (My trips / confirmation shape).
  * `lines` are the receipt rows: { label, amount, kind: 'charge' | 'discount' }; they add up to `total`.
  */
-/** Meals the guest bought on Review your Booking (each has its own total in the price). */
-export function addedMeals(price = {}) {
-  return [
-    ['breakfast', 'Daily breakfast', Number(price.breakfastTotal) || 0],
-    ['lunch', 'Daily lunch', Number(price.lunchTotal) || 0],
-    ['dinner', 'Daily dinner', Number(price.dinnerTotal) || 0],
-  ].filter(([, , amount]) => amount > 0).map(([id, label, amount]) => ({ id, label, amount }));
-}
-
-/** "Breakfast included", "Breakfast, lunch & dinner included", or "Room only". */
-export function mealLabel(price = {}, room = {}) {
-  const meals = addedMeals(price).map((m) => m.id);
-  if (room.breakfast && !meals.includes('breakfast')) meals.unshift('breakfast');
-  if (!meals.length) return 'Room only';
-  const names = meals.map((m, i) => (i === 0 ? m[0].toUpperCase() + m.slice(1) : m));
-  const list = names.length > 1 ? `${names.slice(0, -1).join(', ')} & ${names[names.length - 1]}` : names[0];
-  return `${list} included`;
-}
-
 export function buildGuestVoucher(booking) {
   const hotel = booking?.hotel ?? {};
   const room = booking?.room ?? {};
@@ -99,7 +80,9 @@ export function buildGuestVoucher(booking) {
   const lines = [];
   if (price.roomTotal != null) lines.push({ label: `Room · ${nightlyRatesLabel(price, nightsText)}`, amount: Number(price.roomTotal) || 0, kind: 'charge' });
   if (price.propertyDiscount > 0) lines.push({ label: price.propertyDiscountLabel || 'Property discount', amount: price.propertyDiscount, kind: 'discount' });
-  addedMeals(price).forEach((meal) => lines.push({ label: meal.label, amount: meal.amount, kind: 'charge' }));
+  if (price.breakfastTotal > 0) lines.push({ label: 'Daily breakfast (paid add-on)', amount: price.breakfastTotal, kind: 'charge' });
+  if (price.lunchTotal > 0) lines.push({ label: 'Daily lunch (paid add-on)', amount: price.lunchTotal, kind: 'charge' });
+  if (price.dinnerTotal > 0) lines.push({ label: 'Daily dinner (paid add-on)', amount: price.dinnerTotal, kind: 'charge' });
   if (price.extraBedTotal > 0) {
     const who = [extraBeds.adults ? `${extraBeds.adults} adult` : '', extraBeds.children ? `${extraBeds.children} child` : ''].filter(Boolean).join(' + ');
     lines.push({ label: `Extra bed${who ? ` (${who})` : ''}`, amount: price.extraBedTotal, kind: 'charge' });
@@ -135,10 +118,26 @@ export function buildGuestVoucher(booking) {
     confirmed: 'Confirmed', pending_payment: 'Payment pending', checked_in: 'Checked in', completed: 'Completed', cancelled: 'Cancelled', no_show: 'No-show',
   }[status] ?? 'Confirmed';
 
+  const includedMeals = Array.isArray(price.includedMeals) ? price.includedMeals : [];
+  const paidMeals = [
+    ...(price.breakfastTotal > 0 ? ['Breakfast'] : []),
+    ...(price.lunchTotal > 0 ? ['Lunch'] : []),
+    ...(price.dinnerTotal > 0 ? ['Dinner'] : []),
+  ];
+  const mealSummary = (() => {
+    const parts = [];
+    if (includedMeals.length > 0) parts.push(`Free ${includedMeals.join(' & ')}`);
+    if (paidMeals.length > 0) parts.push(`Paid ${paidMeals.join(' & ')}`);
+    if (parts.length > 0) return parts.join(' + ');
+    return price.breakfastTotal > 0 || room.breakfast ? 'Breakfast included' : 'Room only';
+  })();
+
   const extras = [
     ...(extraBeds.adults ? [`Extra bed for ${extraBeds.adults === 1 ? 'an adult' : `${extraBeds.adults} adults`}`] : []),
     ...(extraBeds.children ? [`Extra bed for ${extraBeds.children === 1 ? 'a child' : `${extraBeds.children} children`}`] : []),
-    ...addedMeals(price).map((meal) => meal.label),
+    ...(price.breakfastTotal > 0 ? ['Daily breakfast (paid)'] : []),
+    ...(price.lunchTotal > 0 ? ['Daily lunch (paid)'] : []),
+    ...(price.dinnerTotal > 0 ? ['Daily dinner (paid)'] : []),
     ...addons.map((a) => a.name).filter(Boolean),
     ...(booking?.earlyCheckIn ? ['Early check-in'] : []),
     ...(booking?.lateCheckOut ? ['Late check-out'] : []),
@@ -187,7 +186,7 @@ export function buildGuestVoucher(booking) {
       bed: room.bed || '',
       view: room.view || '',
       size: room.size ? `${room.size} m²` : '',
-      meal: mealLabel(price, room),
+      meal: mealSummary,
       extras,
     },
     lines, savings, total, payment,

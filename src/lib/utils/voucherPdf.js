@@ -167,7 +167,7 @@ export async function downloadVoucherPdf(booking, property) {
 
   section('Final calculation');
   moneyLine('Room charges', voucher.roomCharges);
-  moneyLine('Extras (extra beds, breakfast, add-ons)', voucher.extraAdultChildCharges);
+  moneyLine('Extras (extra beds, meals, add-ons)', voucher.extraAdultChildCharges);
   moneyLine('Property taxes', voucher.propertyTaxes);
   if (voucher.serviceCharges > 0) moneyLine('Service charges', voucher.serviceCharges);
   // Helvetica has no Unicode minus: keep the PDF labels ASCII.

@@ -66,6 +66,8 @@ export function ReviewBookingView({
   setAddLunch,
   addDinner = false,
   setAddDinner,
+  freeMealChoice = 'dinner',
+  setFreeMealChoice,
   tripSecure,
   setTripSecure,
   extraBeds = { adults: 0, children: 0 },
@@ -114,6 +116,7 @@ export function ReviewBookingView({
         addBreakfast,
         addLunch,
         addDinner,
+        ...(freeMealChoice ? { freeMealChoice } : {}),
         tripSecure,
         ...(extraBeds.adults > 0 ? { extraBedsAdults: extraBeds.adults } : {}),
         ...(extraBeds.children > 0 ? { extraBedsChildren: extraBeds.children } : {}),
@@ -149,6 +152,7 @@ export function ReviewBookingView({
     addBreakfast,
     addLunch,
     addDinner,
+    freeMealChoice,
     tripSecure,
     extraBeds.adults,
     extraBeds.children,
@@ -318,13 +322,15 @@ export function ReviewBookingView({
               lunch: { available: false, includedInRoom: false, selected: false, pricePerRoomNight: 0, fullPrice: 0 },
               dinner: { available: false, includedInRoom: false, selected: false, pricePerRoomNight: 0, fullPrice: 0 },
             };
+            const choicePlan = meals.choicePlan?.enabled ? meals.choicePlan : null;
+            const selectedChoice = choicePlan?.selectedFreeMeal || freeMealChoice || 'dinner';
             const mealRows = [
               { key: 'breakfast', label: 'Daily Breakfast', checked: Boolean(addBreakfast), setChecked: setAddBreakfast, info: meals.breakfast },
               { key: 'lunch', label: 'Daily Lunch', checked: Boolean(addLunch), setChecked: setAddLunch, info: meals.lunch },
               { key: 'dinner', label: 'Daily Dinner', checked: Boolean(addDinner), setChecked: setAddDinner, info: meals.dinner },
             ].filter(({ info }) => !info?.includedInRoom);
 
-            if (mealRows.length === 0) return null;
+            if (!choicePlan && mealRows.length === 0) return null;
 
             const includedLabels = [
               ...(meals.breakfast?.includedInRoom ? ['Breakfast'] : []),
@@ -341,9 +347,11 @@ export function ReviewBookingView({
                       Select Meal Plans
                     </h2>
                     <p className="rb-card-sub">
-                      {includedLabels.length > 0
-                        ? `${includedLabels.join(' & ')} ${includedLabels.length === 1 ? 'is' : 'are'} already complimentary with this room. Add optional meals below.`
-                        : 'Choose any combination of meals, or leave unchecked for room only. Priced per room per night.'}
+                      {choicePlan
+                        ? 'Your room includes Free Breakfast plus your choice of Free Lunch or Free Dinner. Choose one complimentary meal below — if you want both, the second meal is added as a paid add-on.'
+                        : includedLabels.length > 0
+                          ? `${includedLabels.join(' & ')} ${includedLabels.length === 1 ? 'is' : 'are'} already complimentary with this room. Add optional meals below.`
+                          : 'Choose any combination of meals, or leave unchecked for room only. Priced per room per night.'}
                     </p>
                   </div>
                   {meals.foodEnjoymentPct !== null && meals.foodEnjoymentPct !== undefined && (
@@ -353,50 +361,87 @@ export function ReviewBookingView({
                   )}
                 </div>
 
-                <div className="rb-radio-list" role="group" aria-label="Meal plan options">
-                  {mealRows.map(({ key, label, checked, setChecked, info }) => {
-                    const available = Boolean(info?.available);
-                    const disabled = !available;
-                    const isSelected = available && checked;
-                    return (
-                      <label
-                        key={key}
-                        className={`rb-radio-card ${isSelected ? 'is-selected' : ''}`}
-                        style={disabled ? { opacity: 0.6, cursor: 'not-allowed' } : undefined}
-                      >
-                        <div className="rb-radio-left">
-                          <input
-                            type="checkbox"
-                            checked={isSelected}
-                            disabled={disabled}
-                            onChange={(e) => {
-                              if (!disabled) setChecked?.(e.target.checked);
-                            }}
-                          />
-                          <div>
-                            <strong style={{ display: 'block', fontSize: 14 }}>{label}</strong>
-                            {available ? (
-                              <span className="rb-hint">
-                                {formatCurrency(info.pricePerRoomNight)} per room per night
-                                {' · '}
-                                {search.rooms} {search.rooms === 1 ? 'room' : 'rooms'} × {stayNights} {stayNights === 1 ? 'night' : 'nights'}
-                              </span>
-                            ) : (
-                              <span className="rb-hint">Not offered by this property</span>
-                            )}
+                {choicePlan && (
+                  <div className="rb-radio-list" role="radiogroup" aria-label="Choose complimentary meal" style={{ marginBottom: mealRows.length > 0 ? 14 : 0 }}>
+                    {[
+                      { value: 'lunch', title: 'Free Breakfast + Free Lunch', desc: 'Complimentary breakfast and lunch included with your room.' },
+                      { value: 'dinner', title: 'Free Breakfast + Free Dinner', desc: 'Complimentary breakfast and dinner included with your room.' },
+                    ].map((opt) => {
+                      const isSelected = selectedChoice === opt.value;
+                      return (
+                        <label key={opt.value} className={`rb-radio-card ${isSelected ? 'is-selected' : ''}`}>
+                          <div className="rb-radio-left">
+                            <input
+                              type="radio"
+                              name="freeMealChoice"
+                              value={opt.value}
+                              checked={isSelected}
+                              onChange={() => setFreeMealChoice?.(opt.value)}
+                            />
+                            <div>
+                              <strong style={{ display: 'block', fontSize: 14 }}>{opt.title}</strong>
+                              <span className="rb-hint">{opt.desc}</span>
+                            </div>
                           </div>
-                        </div>
-                        <div style={{ textAlign: 'right' }}>
-                          {available ? (
-                            <span className="rb-price-strong">+{formatCurrency(info.fullPrice)}</span>
-                          ) : (
-                            <span className="rb-hint">Unavailable</span>
-                          )}
-                        </div>
-                      </label>
-                    );
-                  })}
-                </div>
+                        </label>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {mealRows.length > 0 && (
+                  <>
+                    {choicePlan && (
+                      <p className="rb-hint" style={{ margin: '0 0 8px', fontWeight: 600 }}>
+                        Want both Lunch and Dinner? Add the second meal below (paid):
+                      </p>
+                    )}
+                    <div className="rb-radio-list" role="group" aria-label="Meal plan options">
+                      {mealRows.map(({ key, label, checked, setChecked, info }) => {
+                        const available = Boolean(info?.available);
+                        const disabled = !available;
+                        const isSelected = available && checked;
+                        return (
+                          <label
+                            key={key}
+                            className={`rb-radio-card ${isSelected ? 'is-selected' : ''}`}
+                            style={disabled ? { opacity: 0.6, cursor: 'not-allowed' } : undefined}
+                          >
+                            <div className="rb-radio-left">
+                              <input
+                                type="checkbox"
+                                checked={isSelected}
+                                disabled={disabled}
+                                onChange={(e) => {
+                                  if (!disabled) setChecked?.(e.target.checked);
+                                }}
+                              />
+                              <div>
+                                <strong style={{ display: 'block', fontSize: 14 }}>{label}</strong>
+                                {available ? (
+                                  <span className="rb-hint">
+                                    {formatCurrency(info.pricePerRoomNight)} per room per night
+                                    {' · '}
+                                    {search.rooms} {search.rooms === 1 ? 'room' : 'rooms'} × {stayNights} {stayNights === 1 ? 'night' : 'nights'}
+                                  </span>
+                                ) : (
+                                  <span className="rb-hint">Not offered by this property</span>
+                                )}
+                              </div>
+                            </div>
+                            <div style={{ textAlign: 'right' }}>
+                              {available ? (
+                                <span className="rb-price-strong">+{formatCurrency(info.fullPrice)}</span>
+                              ) : (
+                                <span className="rb-hint">Unavailable</span>
+                              )}
+                            </div>
+                          </label>
+                        );
+                      })}
+                    </div>
+                  </>
+                )}
               </section>
             );
           })()}
