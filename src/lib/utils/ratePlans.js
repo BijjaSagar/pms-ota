@@ -11,7 +11,8 @@ export function roomAtPlan(room, plan) {
     pricePerNight: plan.pricePerNight,
     ratePlan: plan.code,
     ratePlanName: MEAL_LABELS[plan.code] ?? plan.meals ?? plan.name,
-    breakfast: ['CP', 'MAP', 'AP'].includes(plan.code) || room.breakfast,
+    // The plan decides: EP "Room only" has no breakfast.
+    breakfast: ['CP', 'MAP', 'AP'].includes(plan.code),
   };
 }
 

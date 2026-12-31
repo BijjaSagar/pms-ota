@@ -15,7 +15,7 @@ function getHighlights(hotel) {
   const items = [];
   if (hotel.reviewCount >= TOP_RATED_MIN_REVIEWS && hotel.rating >= 4.5) items.push({ label: 'Top rated by guests', Icon: Star });
   if (hotel.freeCancellation || rooms.some((room) => room.refundable)) items.push({ label: 'Free cancellation on some rooms', Icon: CheckCircle2 });
-  if (rooms.some((room) => room.breakfast)) items.push({ label: 'Breakfast available', Icon: Coffee });
+  if (rooms.some((room) => room.breakfast || room.ratePlans?.some((plan) => plan.code !== 'EP'))) items.push({ label: 'Breakfast available', Icon: Coffee });
   return items;
 }
 

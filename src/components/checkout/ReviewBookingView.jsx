@@ -5,7 +5,6 @@ import { Link } from 'react-router-dom';
 import {
   AlertCircle,
   ArrowLeft,
-  Award,
   BedDouble,
   Check,
   Coffee,
@@ -72,7 +71,6 @@ export function ReviewBookingView({
   extraBeds = { adults: 0, children: 0 },
   setExtraBeds,
   redeemRewards,
-  setRedeemRewards,
   termsAccepted,
   setTermsAccepted,
   couponCode,
@@ -823,47 +821,10 @@ export function ReviewBookingView({
 
         {/* ================= RIGHT SIDEBAR ================= */}
         <aside className="rb-right" aria-label="Price summary and offers">
-          {/* 8. Price Summary & Rewards */}
+          {/* 8. Price Summary (the TriponX Rewards card was removed) */}
           <section className="rb-card" aria-labelledby="rb-price-h">
-            {review?.rewards && (
-              <div className="rb-rewards-box">
-                <div className="rb-rewards-head">
-                  <span className="rb-rewards-title">
-                    <Award size={16} aria-hidden="true" />
-                    {review.rewards.programName}
-                  </span>
-                  <button type="button" className="rb-text-link" onClick={() => setActiveModal('rewards')}>
-                    Know More
-                  </button>
-                </div>
-                <div className="rb-rewards-stats">
-                  <span>Available Balance: <strong>{review.rewards.balancePoints.toLocaleString('en-IN')} points</strong></span>
-                  <span>Earn: <strong>+{review.rewards.earnPoints.toLocaleString('en-IN')} points</strong></span>
-                  <span>1 Point = ₹{review.rewards.pointValueInr}</span>
-                </div>
-                {review.rewards.maxRedeemPoints > 0 && (
-                  <label className="rb-checkbox" style={{ fontSize: 12.5 }}>
-                    <input
-                      type="checkbox"
-                      checked={redeemRewards}
-                      onChange={(e) => setRedeemRewards(e.target.checked)}
-                    />
-                    <span>
-                      Redeem <strong>{review.rewards.maxRedeemPoints.toLocaleString('en-IN')} points</strong>{' '}
-                      (save {formatCurrency(review.rewards.maxRedeemPoints)})
-                    </span>
-                  </label>
-                )}
-              </div>
-            )}
-
             <div className="rb-card-head" style={{ marginBottom: 12 }}>
               <h2 id="rb-price-h" className="rb-card-title">Price Summary</h2>
-              {review?.price ? (
-                <button type="button" className="rb-text-link" onClick={() => setActiveModal('breakup')}>
-                  View Price Breakup
-                </button>
-              ) : null}
             </div>
 
             {isRoomUnavailable(reviewProblem) ? (
@@ -873,56 +834,80 @@ export function ReviewBookingView({
                   : 'No price for these dates: the room isn’t available. Change your dates or pick another room to see the total.'}
               </p>
             ) : (<>
+            {/* The full breakup, every part of the total on its own row (no separate popup). */}
+            {review?.price ? (
             <div className="rb-price-rows">
               <div className="rb-price-row">
-                <span>Price + Taxes &amp; Service Fees</span>
-                <strong>
-                  {formatCurrency(review?.price?.baseAndExtras ?? 0)} + {formatCurrency(review?.price?.taxesAndFees ?? 0)}
-                </strong>
+                <span>
+                  Room tariff ({formatDate(search.checkIn, 'short')} – {formatDate(search.checkOut, 'short')} · {review.stay.nights}N × {search.rooms}R)
+                </span>
+                <strong>{formatCurrency(review.price.roomTotal)}</strong>
               </div>
-              {(review?.price?.breakfastTotal ?? 0) > 0 && (
-                <div className="rb-price-row">
-                  <span>Includes daily breakfast</span>
-                  <strong>{formatCurrency(review.price.breakfastTotal)}</strong>
+              {(review.price.propertyDiscount ?? 0) > 0 && (
+                <div className="rb-price-row is-saving">
+                  <span>{review.price.propertyDiscountLabel || 'Hotel offer'}</span>
+                  <strong>−{formatCurrency(review.price.propertyDiscount)}</strong>
                 </div>
               )}
-              {(review?.price?.lunchTotal ?? 0) > 0 && (
+              {(review.price.breakfastTotal ?? 0) > 0 && (
                 <div className="rb-price-row">
-                  <span>Includes daily lunch</span>
-                  <strong>{formatCurrency(review.price.lunchTotal)}</strong>
+                  <span>Daily breakfast (add-on)</span>
+                  <strong>+{formatCurrency(review.price.breakfastTotal)}</strong>
                 </div>
               )}
-              {(review?.price?.dinnerTotal ?? 0) > 0 && (
+              {(review.price.lunchTotal ?? 0) > 0 && (
                 <div className="rb-price-row">
-                  <span>Includes daily dinner</span>
-                  <strong>{formatCurrency(review.price.dinnerTotal)}</strong>
+                  <span>Daily lunch (add-on)</span>
+                  <strong>+{formatCurrency(review.price.lunchTotal)}</strong>
                 </div>
               )}
-              {(review?.price?.extraBedTotal ?? 0) > 0 && (
+              {(review.price.dinnerTotal ?? 0) > 0 && (
                 <div className="rb-price-row">
-                  <span>Includes extra bed</span>
-                  <strong>{formatCurrency(review.price.extraBedTotal)}</strong>
+                  <span>Daily dinner (add-on)</span>
+                  <strong>+{formatCurrency(review.price.dinnerTotal)}</strong>
                 </div>
               )}
-              {(review?.price?.tripSecureTotal ?? 0) > 0 && (
+              {(review.price.extraBedTotal ?? 0) > 0 && (
                 <div className="rb-price-row">
-                  <span>Trip Secure Protection</span>
+                  <span>
+                    Extra bed ({[
+                      review.extraBeds?.adults?.selected ? `${review.extraBeds.adults.selected} adult` : '',
+                      review.extraBeds?.children?.selected ? `${review.extraBeds.children.selected} child` : '',
+                    ].filter(Boolean).join(' + ')} · {review.stay.nights}N)
+                  </span>
+                  <strong>+{formatCurrency(review.price.extraBedTotal)}</strong>
+                </div>
+              )}
+              {(review.price.addonsTotal ?? 0) > 0 && (
+                <div className="rb-price-row">
+                  <span>Extras</span>
+                  <strong>+{formatCurrency(review.price.addonsTotal)}</strong>
+                </div>
+              )}
+              <div className="rb-price-row">
+                <span>Taxes &amp; GST (12%)</span>
+                <strong>+{formatCurrency(review.price.taxesAndFees ?? 0)}</strong>
+              </div>
+              {(review.price.tripSecureTotal ?? 0) > 0 && (
+                <div className="rb-price-row">
+                  <span>Trip Secure (18% GST included)</span>
                   <strong>+{formatCurrency(review.price.tripSecureTotal)}</strong>
                 </div>
               )}
-              {(review?.price?.couponDiscount ?? 0) > 0 && (
+              {(review.price.couponDiscount ?? 0) > 0 && (
                 <div className="rb-price-row is-saving">
                   <span>Coupon ({review.price.couponCode})</span>
                   <strong>−{formatCurrency(review.price.couponDiscount)}</strong>
                 </div>
               )}
-              {(review?.price?.rewardsDiscount ?? 0) > 0 && (
+              {(review.price.rewardsDiscount ?? 0) > 0 && (
                 <div className="rb-price-row is-saving">
                   <span>TriponX Rewards Redeemed</span>
                   <strong>−{formatCurrency(review.price.rewardsDiscount)}</strong>
                 </div>
               )}
             </div>
+            ) : null}
 
             <div className="rb-price-total">
               <span>Total Amount to be Paid</span>
@@ -1079,84 +1064,6 @@ export function ReviewBookingView({
         </PortalModal>
       )}
 
-      {activeModal === 'rewards' && review?.rewards && (
-        <PortalModal title={review.rewards.programName} onClose={() => setActiveModal(null)}>
-          <ul className="rb-modal-list">
-            <li>Current balance: <strong>{review.rewards.balancePoints.toLocaleString('en-IN')} points</strong></li>
-            <li>Conversion rate: <strong>1 Point = ₹{review.rewards.pointValueInr}</strong></li>
-            <li>You earn <strong>+{review.rewards.earnPoints.toLocaleString('en-IN')} points</strong> on this booking.</li>
-            <li>Points are automatically updated in your TriponX Rewards wallet when you confirm your booking.</li>
-          </ul>
-        </PortalModal>
-      )}
-
-      {activeModal === 'breakup' && review?.price && (
-        <PortalModal title="Detailed Price Breakup" onClose={() => setActiveModal(null)}>
-          <div className="rb-price-rows">
-            <div className="rb-price-row">
-              <span>
-                Room tariff ({formatDate(search.checkIn, 'short')} – {formatDate(search.checkOut, 'short')} · {review.stay.nights}N × {search.rooms}R)
-              </span>
-              <strong>{formatCurrency(review.price.roomTotal)}</strong>
-            </div>
-            {(review.price.breakfastTotal ?? 0) > 0 && (
-              <div className="rb-price-row">
-                <span>Daily Breakfast Upgrade</span>
-                <strong>+{formatCurrency(review.price.breakfastTotal)}</strong>
-              </div>
-            )}
-            {(review.price.lunchTotal ?? 0) > 0 && (
-              <div className="rb-price-row">
-                <span>Daily Lunch Upgrade</span>
-                <strong>+{formatCurrency(review.price.lunchTotal)}</strong>
-              </div>
-            )}
-            {(review.price.dinnerTotal ?? 0) > 0 && (
-              <div className="rb-price-row">
-                <span>Daily Dinner Upgrade</span>
-                <strong>+{formatCurrency(review.price.dinnerTotal)}</strong>
-              </div>
-            )}
-            {(review.price.extraBedTotal ?? 0) > 0 && (
-              <div className="rb-price-row">
-                <span>
-                  Extra bed ({[
-                    review.extraBeds?.adults?.selected ? `${review.extraBeds.adults.selected} adult` : '',
-                    review.extraBeds?.children?.selected ? `${review.extraBeds.children.selected} child` : '',
-                  ].filter(Boolean).join(' + ')} · {review.stay.nights}N)
-                </span>
-                <strong>+{formatCurrency(review.price.extraBedTotal)}</strong>
-              </div>
-            )}
-            <div className="rb-price-row">
-              <span>Taxes &amp; GST (12%)</span>
-              <strong>+{formatCurrency(review.price.taxesAndFees)}</strong>
-            </div>
-            {(review.price.tripSecureTotal ?? 0) > 0 && (
-              <div className="rb-price-row">
-                <span>Trip Secure (18% GST included)</span>
-                <strong>+{formatCurrency(review.price.tripSecureTotal)}</strong>
-              </div>
-            )}
-            {(review.price.couponDiscount ?? 0) > 0 && (
-              <div className="rb-price-row is-saving">
-                <span>Coupon Discount ({review.price.couponCode})</span>
-                <strong>−{formatCurrency(review.price.couponDiscount)}</strong>
-              </div>
-            )}
-            {(review.price.rewardsDiscount ?? 0) > 0 && (
-              <div className="rb-price-row is-saving">
-                <span>TriponX Rewards Redeemed</span>
-                <strong>−{formatCurrency(review.price.rewardsDiscount)}</strong>
-              </div>
-            )}
-          </div>
-          <div className="rb-price-total">
-            <span>Total Payable</span>
-            <span>{formatCurrency(review.price.total)}</span>
-          </div>
-        </PortalModal>
-      )}
     </form>
   );
 }
