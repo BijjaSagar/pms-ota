@@ -6756,6 +6756,95 @@
   cursor: pointer;
 }
 
+/* Partner Approvals flat column-row table (no outer card box) */
+.sa-approvals-sheet {
+  width: 100%;
+  background: transparent;
+}
+.sa-approvals-table {
+  width: 100%;
+  border-collapse: collapse;
+  background: var(--surface);
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+}
+.sa-approvals-table thead th {
+  background: var(--bg);
+  border-bottom: 1.5px solid var(--line);
+  padding: 11px 14px;
+  vertical-align: middle;
+}
+.sa-approvals-table tbody td {
+  padding: 12px 14px;
+  vertical-align: middle;
+  border-bottom: 1px solid var(--line);
+}
+.sa-approvals-table th:last-child,
+.sa-approvals-table td:last-child {
+  text-align: right;
+  white-space: nowrap;
+}
+.sa-approvals-row {
+  cursor: pointer;
+  transition: background 0.14s var(--ease);
+}
+.sa-approvals-row:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.sa-approvals-prop-cell {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 190px;
+}
+.sa-approvals-thumb {
+  width: 40px !important;
+  height: 40px !important;
+  border-radius: 10px !important;
+  flex-shrink: 0;
+}
+.sa-approvals-prop-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.sa-approvals-name {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 200px;
+}
+.sa-approvals-col,
+.sa-approvals-status {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  white-space: nowrap;
+}
+.sa-approvals-partner {
+  font-weight: 600;
+  color: var(--ink);
+  white-space: nowrap;
+}
+.sa-approvals-progress {
+  min-width: 145px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.sa-approvals-reviewer {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+}
+
 @media (max-width: 1024px) {
   .sa-two-col-grid,
   .sa-split-layout {

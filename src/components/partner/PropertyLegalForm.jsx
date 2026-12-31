@@ -716,10 +716,12 @@ export function PropertyLegalForm({ property, review = null, SectionCard, allOth
 
       <div className="pi-actions pi-amenity-actions">
         <button type="button" className="btn btn-light" onClick={onBack}>Back to Policies</button>
-        <button type="button" className="btn btn-primary" disabled={Boolean(busy) || !complete || !allOtherComplete} onClick={submit}>
-          {busy === 'submit' ? 'Submitting…' : 'Submit property'}
-          {complete ? <Send size={16} aria-hidden="true" /> : <ArrowRight size={16} aria-hidden="true" />}
-        </button>
+        {complete && allOtherComplete && (
+          <button type="button" className="btn btn-primary" disabled={Boolean(busy)} onClick={submit}>
+            {busy === 'submit' ? 'Submitting…' : 'Submit property'}
+            <Send size={16} aria-hidden="true" />
+          </button>
+        )}
       </div>
     </>
   );

@@ -518,7 +518,7 @@ export default function PropertySettingsWorkspace({ property, onReload }) {
             <div className="pset-modal-icon"><TriangleAlert size={20} aria-hidden="true" /></div>
             {confirmAction === 'delete' ? (
               <>
-                <p>This removes the draft and its photos and documents from your account. This can not be undone.</p>
+                <p>This permanently removes this property along with its rooms, photos, and documents from your account. This can not be undone.</p>
                 <label className="pset-confirm-check">
                   <input type="checkbox" checked={deleteConfirmed} onChange={(event) => setDeleteConfirmed(event.target.checked)} />
                   <span>I understand this property will be permanently deleted.</span>

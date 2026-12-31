@@ -605,8 +605,8 @@ export function PropertyInfoPage({ property, onPropertyChange }) {
     }
   };
   const hasPropertyPool = useMemo(() => propertyHasPool(amenitiesInfo), [amenitiesInfo]);
-  const roomViewOptions = useMemo(() => visibleRoomViewOptions(hasPropertyPool), [hasPropertyPool]);
-  const roomAmenityItems = useMemo(() => visibleRoomAmenityItems(hasPropertyPool), [hasPropertyPool]);
+  const roomViewOptions = visibleRoomViewOptions(hasPropertyPool);
+  const roomAmenityItems = visibleRoomAmenityItems(hasPropertyPool);
   const initialNewRoomInfo = useMemo(() => {
     const base = { ...EMPTY_ROOMS_INFO, beds: [{ bedType: '', count: '1' }], alternateBeds: [], amenities: {} };
     if (rooms.length) return base;

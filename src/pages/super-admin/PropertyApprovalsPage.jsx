@@ -510,10 +510,27 @@ function QueueView({ list, filters, setFilters, onOpen, onRetry, onReset }) {
                 )}
               </div>
             ) : (
-              <div className={`sa-queue-rows ${loading ? 'sa-is-refreshing' : ''}`}>
-                {items.map((prop) => (
-                  <QueueRow key={prop.propertyId} prop={prop} onOpen={onOpen} />
-                ))}
+              <div className={`sa-approvals-sheet ${loading ? 'sa-is-refreshing' : ''}`}>
+                <div className="sa-table-wrap">
+                  <table className="sa-table sa-approvals-table">
+                    <thead>
+                      <tr>
+                        <th>Property</th>
+                        <th>Type &amp; Location</th>
+                        <th>Partner</th>
+                        <th>Status</th>
+                        <th>Completeness</th>
+                        <th>Reviewer</th>
+                        <th>Action</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {items.map((prop) => (
+                        <QueueRow key={prop.propertyId} prop={prop} onOpen={onOpen} />
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
               </div>
             )}
             <SaPager
@@ -536,8 +553,8 @@ function QueueRow({ prop, onOpen }) {
   const completeness = Math.max(0, Math.min(100, Math.round(Number(prop.completeness) || 0)));
   const flags = Number(prop.flagCount) || 0;
   return (
-    <article
-      className="sa-card sa-queue-row"
+    <tr
+      className="sa-approvals-row"
       onClick={open}
       onKeyDown={(e) => {
         if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
@@ -548,77 +565,77 @@ function QueueRow({ prop, onOpen }) {
       tabIndex={0}
       aria-label={`Review ${prop.name}`}
     >
-      <div className="sa-queue-row-main">
-        <CoverThumb url={prop.coverUrl} className="sa-hero-thumb sa-queue-thumb" />
-        <div className="sa-hero-info">
-          <div className="sa-hero-pills">
-            <span className={`sa-pill ${statusPillClass(prop.status)}`}>{STATUS_LABELS[prop.status] ?? prop.status}</span>
-            <span className="sa-pill sa-pill-blue">{roundLabel(prop.round)}</span>
-            <span className="sa-prop-id">{prop.reference || prop.hotelCode}</span>
-          </div>
-
-          <h2 className="sa-queue-title">{prop.name || 'Untitled property'}</h2>
-
-          <div className="sa-hero-meta">
-            <span>
-              {prop.typeLabel || 'Property'}
-              {stars && <> · <strong>{stars}</strong></>}
-            </span>
-            {place && (
-              <span className="sa-inline-meta">
-                <MapPin size={12} aria-hidden="true" />
-                {place}
-              </span>
-            )}
-            {prop.partner?.name && <span>Partner <strong>{prop.partner.name}</strong></span>}
-            {prop.submittedAt && (
-              <span className={`sa-inline-meta ${prop.slaAtRisk ? 'is-sla-warn' : ''}`}>
-                <Clock size={12} aria-hidden="true" />
-                Waiting <strong>{formatWaiting(prop.waitingMinutes)}</strong>
-                {prop.status === 'UNDER_REVIEW' && <> ({prop.slaAtRisk ? 'SLA at risk' : `${prop.slaHours ?? 48} h SLA`})</>}
-              </span>
-            )}
+      <td>
+        <div className="sa-approvals-prop-cell">
+          <CoverThumb url={prop.coverUrl} className="sa-hero-thumb sa-approvals-thumb" />
+          <div className="sa-approvals-prop-text">
+            <strong className="sa-approvals-name">{prop.name || 'Untitled property'}</strong>
+            <span className="sa-prop-id sa-mono">{prop.reference || prop.hotelCode || '—'}</span>
           </div>
         </div>
-      </div>
-
-      <div className="sa-queue-row-side">
-        <div className="sa-queue-metric">
+      </td>
+      <td>
+        <div className="sa-approvals-col">
+          <span>
+            {prop.typeLabel || 'Property'}
+            {stars && <> · <strong>{stars}</strong></>}
+          </span>
+          {place && (
+            <span className="sa-cell-sub sa-inline-meta">
+              <MapPin size={12} aria-hidden="true" />
+              {place}
+            </span>
+          )}
+        </div>
+      </td>
+      <td>
+        <span className="sa-approvals-partner">{prop.partner?.name || '—'}</span>
+      </td>
+      <td>
+        <div className="sa-approvals-status">
+          <span className={`sa-pill ${statusPillClass(prop.status)}`}>{STATUS_LABELS[prop.status] ?? prop.status}</span>
+          <span className="sa-cell-sub">{roundLabel(prop.round)}</span>
+        </div>
+      </td>
+      <td>
+        <div className="sa-approvals-progress">
           <div className="sa-queue-metric-top">
-            <span>Completeness</span>
-            <strong>{completeness}%</strong>
+            <strong className="sa-mono">{completeness}%</strong>
+            <small className="sa-mono">
+              {prop.reviewedFields ?? 0}/{prop.totalFields ?? 0} ·{' '}
+              <span className={flags > 0 ? 'sa-flag-txt' : ''}>{plural(flags, 'flag')}</span>
+            </small>
           </div>
           <div className="sa-progress-track" aria-hidden="true">
             <div className="sa-progress-fill" style={{ width: `${completeness}%` }} />
           </div>
-          <small>
-            {prop.reviewedFields ?? 0}/{prop.totalFields ?? 0} reviewed ·{' '}
-            <span className={flags > 0 ? 'sa-flag-txt' : ''}>{plural(flags, 'flag')}</span>
-          </small>
         </div>
-
-        <div className="sa-queue-reviewer">
+      </td>
+      <td>
+        <div className="sa-approvals-reviewer">
           <span
             className={`sa-reviewer-avatar ${prop.assignee ? '' : 'is-empty'}`}
             title={prop.assignee ? `Assigned to ${prop.assignee.name}` : 'Unassigned'}
-            aria-label={prop.assignee ? `Assigned to ${prop.assignee.name}` : 'Unassigned'}
           >
             {prop.assignee ? initials(prop.assignee.name) : '–'}
           </span>
-          <button
-            type="button"
-            className="sa-review-open-btn"
-            onClick={(e) => {
-              e.stopPropagation();
-              open();
-            }}
-          >
-            Review
-            <ArrowRight size={14} aria-hidden="true" />
-          </button>
+          <span className="sa-cell-sub">{prop.assignee?.name || 'Unassigned'}</span>
         </div>
-      </div>
-    </article>
+      </td>
+      <td>
+        <button
+          type="button"
+          className="sa-review-open-btn"
+          onClick={(e) => {
+            e.stopPropagation();
+            open();
+          }}
+        >
+          Review
+          <ArrowRight size={14} aria-hidden="true" />
+        </button>
+      </td>
+    </tr>
   );
 }
 
