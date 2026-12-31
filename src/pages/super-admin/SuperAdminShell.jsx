@@ -5,6 +5,7 @@ import { Bell, Clock, KeyRound, LogOut, Menu, RotateCw, ShieldCheck, UserRound, 
 import { useSuperAdminAuth } from '../../lib/context/SuperAdminAuthContext.jsx';
 import { RouteLoading } from '../../components/AppStatus.jsx';
 import { listChangeRequests, listPropertyApprovals } from '../../lib/api/superAdminApprovals.js';
+import { listApprovals } from '../../lib/api/superAdminSecondApprovals.js';
 import { SA_ROLE_LABELS, initials, isAbort } from './superAdminCommon.jsx';
 import './superAdmin.css';
 
@@ -77,10 +78,11 @@ const INITIAL_NOTIFICATIONS = [
  * A page that already has one of the numbers passes it in (`approvalsPending` / `changesPending`), so only the
  * missing one is fetched. `countsVersion` changes after a decision to fetch again.
  */
-function useNavCounts({ enabled, approvalsPending, changesPending, countsVersion }) {
-  const [fetched, setFetched] = useState({ approvals: null, changes: null });
+function useNavCounts({ enabled, approvalsPending, changesPending, secondPending, countsVersion }) {
+  const [fetched, setFetched] = useState({ approvals: null, changes: null, second: null });
   const needApprovals = approvalsPending == null;
   const needChanges = changesPending == null;
+  const needSecond = secondPending == null;
 
   useEffect(() => {
     if (!enabled) return undefined;
@@ -96,12 +98,18 @@ function useNavCounts({ enabled, approvalsPending, changesPending, countsVersion
         .then((d) => setFetched((s) => ({ ...s, changes: d?.counts?.waiting ?? d?.counts?.pending ?? null })))
         .catch((e) => { if (!isAbort(e)) setFetched((s) => ({ ...s, changes: null })); });
     }
+    if (needSecond) {
+      listApprovals({ tab: 'PENDING', page: 1 }, opts)
+        .then((d) => setFetched((s) => ({ ...s, second: d?.counts?.pending ?? null })))
+        .catch((e) => { if (!isAbort(e)) setFetched((s) => ({ ...s, second: null })); });
+    }
     return () => controller.abort();
-  }, [enabled, needApprovals, needChanges, countsVersion]);
+  }, [enabled, needApprovals, needChanges, needSecond, countsVersion]);
 
   return {
     'partner-approvals': approvalsPending ?? fetched.approvals,
     'change-requests': changesPending ?? fetched.changes,
+    'second-approvals': secondPending ?? fetched.second,
   };
 }
 
@@ -117,6 +125,7 @@ export default function SuperAdminShell({
   onToast,
   approvalsPending,
   changesPending,
+  secondApprovalsPending,
   countsVersion = 0,
   children,
 }) {
@@ -132,6 +141,7 @@ export default function SuperAdminShell({
     enabled: authReady && isAuthenticated,
     approvalsPending,
     changesPending,
+    secondPending: secondApprovalsPending,
     countsVersion,
   });
 
