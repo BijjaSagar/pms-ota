@@ -322,6 +322,7 @@ export default function CheckoutPage() {
   return (
     <ReviewBookingView
       design={design}
+      onChangeCheckOut={(checkOut) => updateSearch({ checkOut })}
       designSwitch={designSwitch}
       hotel={selectedHotel}
       room={selectedRoom}

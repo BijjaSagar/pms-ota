@@ -19,7 +19,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { PortalModal } from '../profile/PortalModal.jsx';
-import { isRoomUnavailable, StayUnavailableNotice } from '../booking/StayUnavailableNotice.jsx';
+import { isRoomUnavailable, minStayOf, StayUnavailableNotice } from '../booking/StayUnavailableNotice.jsx';
 import { fetchCheckoutReview } from '../../lib/api/checkoutReview.js';
 import { hotelDetailsUrl } from '../../lib/utils/hotelUrls.js';
 import { formatDate, formatPolicyTime, nightsBetween } from '../../lib/utils/date.js';
@@ -83,6 +83,7 @@ export function ReviewBookingView({
   submitError,
   submitProblem,
   onSubmit,
+  onChangeCheckOut,
 }) {
   const [review, setReview] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -211,6 +212,7 @@ export function ReviewBookingView({
           checkOut={search.checkOut}
           changeDatesTo={hotelDetailsUrl(hotel, search)}
           otherRoomsTo={hotelDetailsUrl(hotel, search)}
+          onStayNights={onChangeCheckOut}
         />
       ) : reviewError && (
         <div className="rb-card" role="alert" style={{ marginBottom: 16, borderColor: '#fca5a5', background: '#fef2f2', color: '#991b1b' }}>
@@ -783,6 +785,7 @@ export function ReviewBookingView({
                 checkOut={search.checkOut}
                 changeDatesTo={hotelDetailsUrl(hotel, search)}
                 otherRoomsTo={hotelDetailsUrl(hotel, search)}
+                onStayNights={onChangeCheckOut}
               />
             ) : submitError && <span className="rb-err" role="alert">{submitError}</span>}
 
@@ -799,7 +802,9 @@ export function ReviewBookingView({
               {saving
                 ? 'Processing…'
                 : isRoomUnavailable(reviewProblem) || isRoomUnavailable(submitProblem)
-                  ? 'NOT AVAILABLE FOR THESE DATES'
+                  ? (minStayOf(reviewProblem) || minStayOf(submitProblem)
+                    ? `MINIMUM STAY ${minStayOf(reviewProblem) || minStayOf(submitProblem)} NIGHTS`
+                    : 'NOT AVAILABLE FOR THESE DATES')
                   : paymentMode === 'now'
                   ? `PAY NOW · ${formatCurrency(totalPayable)}`
                   : 'CONFIRM BOOKING · PAY AT HOTEL'}
@@ -822,7 +827,9 @@ export function ReviewBookingView({
 
             {isRoomUnavailable(reviewProblem) ? (
               <p className="rb-price-unavailable">
-                No price for these dates: the room isn’t available. Change your dates or pick another room to see the total.
+                {minStayOf(reviewProblem)
+                  ? `No price yet: this room needs a minimum stay of ${minStayOf(reviewProblem)} nights. Lengthen your stay or pick another room to see the total.`
+                  : 'No price for these dates: the room isn’t available. Change your dates or pick another room to see the total.'}
               </p>
             ) : (<>
             <div className="rb-price-rows">

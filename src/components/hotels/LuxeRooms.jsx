@@ -210,7 +210,7 @@ function Compare({ rooms, chosenId, onPick }) {
 }
 
 /* ---------- 2. composer ---------- */
-function Composer({ room, code, nights, stayPrice, activeRoom, unavailable, checkIn, checkOut, roomCount, cancellation, closedForBookings, onPlan, onReserve, onExplore, onOpenPhoto }) {
+function Composer({ room, code, nights, stayPrice, activeRoom, unavailable, onStayNights, checkIn, checkOut, roomCount, cancellation, closedForBookings, onPlan, onReserve, onExplore, onOpenPhoto }) {
   const plans = plansOf(room);
   const base = baseOf(room);
   const plan = plans.find((p) => p.code === code) ?? base;
@@ -291,6 +291,7 @@ function Composer({ room, code, nights, stayPrice, activeRoom, unavailable, chec
             checkOut={checkOut}
             onChangeDates={focusDates}
             onOtherRooms={roomCount > 1 ? showRooms : undefined}
+            onStayNights={onStayNights}
           />
         ) : null}
       </div>
@@ -348,7 +349,7 @@ function RoomDrawer({ room, onClose, onOpenPhoto }) {
   );
 }
 
-export function LuxeRooms({ rooms, nights, guests, activeRoom, stayPrice, unavailable, checkIn, checkOut, onChoose, onReserve, closedForBookings, cancellation, onOpenPhoto }) {
+export function LuxeRooms({ rooms, nights, guests, activeRoom, stayPrice, unavailable, onStayNights, checkIn, checkOut, onChoose, onReserve, closedForBookings, cancellation, onOpenPhoto }) {
   const [view, setView] = useState('shelf');
   const [drawer, setDrawer] = useState(null);
   const chosen = useMemo(() => rooms.find((r) => r.id === activeRoom?.id) ?? rooms[0], [rooms, activeRoom?.id]);
@@ -387,7 +388,7 @@ export function LuxeRooms({ rooms, nights, guests, activeRoom, stayPrice, unavai
 
       <div ref={composerRef}>
         <Composer room={chosen} code={code} nights={nights} stayPrice={stayPrice} activeRoom={activeRoom}
-          unavailable={unavailable} checkIn={checkIn} checkOut={checkOut} roomCount={rooms.length} cancellation={cancellation} closedForBookings={closedForBookings}
+          unavailable={unavailable} onStayNights={onStayNights} checkIn={checkIn} checkOut={checkOut} roomCount={rooms.length} cancellation={cancellation} closedForBookings={closedForBookings}
           onPlan={(p) => onChoose(chosen, p)} onReserve={onReserve} onExplore={() => setDrawer(chosen)}
           onOpenPhoto={(src) => onOpenPhoto(chosen, src)} />
       </div>
