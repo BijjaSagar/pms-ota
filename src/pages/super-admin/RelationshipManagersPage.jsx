@@ -24,6 +24,7 @@ import {
   updateRm,
 } from '../../lib/api/superAdminManagement.js';
 import SuperAdminShell, { useSaToast } from './SuperAdminShell.jsx';
+import { CitiesOverview, RmCitiesDialog } from './RmCities.jsx';
 import {
   SaErrorBlock,
   SaLoadingBlock,
@@ -66,6 +67,7 @@ export default function RelationshipManagersPage() {
   // Shown inside the confirmation popup (a toast would sit behind its dark backdrop).
   const [deleteError, setDeleteError] = useState('');
   const [busyId, setBusyId] = useState('');
+  const [citiesFor, setCitiesFor] = useState(null);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -255,6 +257,8 @@ export default function RelationshipManagersPage() {
         </div>
       </section>
 
+      <CitiesOverview reloadKey={reloadKey} onToast={setToast} onChanged={reload} />
+
       {/* Filters */}
       <section className="sa-card sa-filter-bar" aria-label="Filter RMs">
         <div className="sa-filter-pills" role="tablist">
@@ -317,6 +321,9 @@ export default function RelationshipManagersPage() {
                   </div>
 
                   <div className="sa-mgmt-actions">
+                    <button type="button" className="sa-outline-btn" onClick={() => setCitiesFor(rm)}>
+                      <MapPin size={13} aria-hidden="true" /> Cities
+                    </button>
                     <button type="button" className="sa-outline-btn" onClick={() => openEdit(rm)}>
                       <Edit3 size={13} aria-hidden="true" /> Edit &amp; Cap
                     </button>
@@ -328,6 +335,21 @@ export default function RelationshipManagersPage() {
                       <Trash2 size={13} aria-hidden="true" /> Remove
                     </button>
                   </div>
+                </div>
+
+                <div className="sa-rm-cities-row">
+                  <MapPin size={13} aria-hidden="true" />
+                  {rm.cities?.length ? (
+                    rm.cities.map((c) => <span key={c.city} className="sa-city-chip is-static">{c.label}</span>)
+                  ) : (
+                    <span className="sa-muted-txt">No city yet. Hotels reach this RM only when you add cities.</span>
+                  )}
+                  {rm.hotels && (
+                    <span className="sa-mgmt-stat-chip">
+                      <Building2 size={12} aria-hidden="true" />
+                      <strong>{rm.hotels.total}</strong> hotels by city ({rm.hotels.live} live, {rm.hotels.toReview} to review)
+                    </span>
+                  )}
                 </div>
 
                 <div className="sa-mgmt-metrics-row">
@@ -349,11 +371,11 @@ export default function RelationshipManagersPage() {
                   <div className="sa-mgmt-stat-pills">
                     <span className="sa-mgmt-stat-chip">
                       <Building2 size={12} aria-hidden="true" />
-                      <strong>{rm.totalProperties}</strong> properties ({rm.liveProperties} live)
+                      <strong>{rm.totalProperties}</strong> properties of assigned partners ({rm.liveProperties} live)
                     </span>
                     <span className="sa-mgmt-stat-chip">
                       <UserCheck size={12} aria-hidden="true" />
-                      <strong>{rm.pendingReviews}</strong> pending reviews
+                      <strong>{rm.pendingReviews}</strong> of them to review
                     </span>
                   </div>
 
@@ -554,6 +576,20 @@ export default function RelationshipManagersPage() {
         document.body,
       )}
 
+      {citiesFor && (
+        <RmCitiesDialog
+          rm={citiesFor}
+          onClose={() => setCitiesFor(null)}
+          onSaved={(res) => {
+            setCitiesFor(null);
+            setToast(
+              `Cities of ${citiesFor.fullName} saved${res?.moved ? `; ${res.moved} hotel${res.moved === 1 ? '' : 's'} moved` : ''}.`,
+            );
+            reload();
+          }}
+        />
+      )}
+
       {/* Delete RM Confirmation Modal (on document.body, like the one above) */}
       {confirmDelete && createPortal(
         <div className="sa-modal-backdrop" role="presentation" onMouseDown={() => !busyId && setConfirmDelete(null)}>
@@ -561,7 +597,7 @@ export default function RelationshipManagersPage() {
             <div className="sa-modal-head">
               <div>
                 <h2>Remove {confirmDelete.fullName}?</h2>
-                <p>This permanently deletes the RM account. Any assigned partners will become unassigned.</p>
+                <p>This permanently deletes the RM account. Assigned partners become unassigned and their hotels go to another RM of the same city (or back to you).</p>
               </div>
               <button type="button" className="sa-modal-close" aria-label="Close" disabled={Boolean(busyId)} onClick={() => setConfirmDelete(null)}>
                 <X size={16} aria-hidden="true" />

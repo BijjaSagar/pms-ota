@@ -3,10 +3,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import {
+  BadgeCheck,
   Bell,
   BarChart3,
   Building2,
   ClipboardList,
+  FilePenLine,
   KeyRound,
   LayoutDashboard,
   LogOut,
@@ -24,6 +26,8 @@ import './rm.css';
 // The RM screens of the PDF (pages 32-37).
 export const RM_MENU = [
   { id: 'portfolio', label: 'Portfolio', path: '/rm', Icon: LayoutDashboard, ready: true },
+  { id: 'approvals', label: 'Partner approvals', path: '/rm/approvals', Icon: BadgeCheck, ready: true },
+  { id: 'changes', label: 'Change requests', path: '/rm/change-requests', Icon: FilePenLine, ready: true },
   { id: 'partners', label: 'My partners', path: '/rm/partners', Icon: Users, ready: true },
   { id: 'alerts', label: 'Alerts', path: '/rm/alerts', Icon: Bell, ready: true },
   { id: 'tasks', label: 'Tasks for partners', path: '/rm/tasks', Icon: ClipboardList, ready: true },
@@ -91,7 +95,7 @@ export default function RmShell({ title, children }) {
           ))}
         </nav>
         <div className="rm-sidebar-foot">
-          <Building2 size={14} aria-hidden="true" /> Only the partners assigned to you
+          <Building2 size={14} aria-hidden="true" /> Only the hotels of your cities
         </div>
       </aside>
       {menuOpen && <button type="button" className="rm-scrim" aria-label="Close menu" onClick={() => setMenuOpen(false)} />}

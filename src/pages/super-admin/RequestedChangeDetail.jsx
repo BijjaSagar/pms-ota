@@ -5,7 +5,7 @@
 // /super-admin/change-requests/properties/:id(/decision). Updates live (lib/live/useLiveRefresh.js).
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { AlertCircle, ArrowLeft, Check, Flag, Info, X } from 'lucide-react';
-import { decideRequestedChange, getRequestedChange } from '../../lib/api/superAdminApprovals.js';
+import { useApprovalsApi } from '../../lib/context/ApprovalsApiContext.jsx';
 import {
   SaErrorBlock,
   SaHistory,
@@ -38,6 +38,7 @@ export function stageText(item) {
 }
 
 export default function RequestedChangeDetail({ propertyId, round = null, canEdit: canDecideNow, onBack, onToast, onChanged, onName, refreshKey }) {
+  const api = useApprovalsApi();
   const [state, setState] = useState({ data: null, loading: true, error: null });
   const [reload, setReload] = useState(0);
   const [marks, setMarks] = useState({}); // fieldKey -> 'ok' | 'flag' (admin's choice; every raised field starts flagged)
@@ -49,7 +50,7 @@ export default function RequestedChangeDetail({ propertyId, round = null, canEdi
   useEffect(() => {
     const controller = new AbortController();
     setState((s) => ({ ...s, loading: true, error: null }));
-    getRequestedChange(propertyId, { signal: controller.signal }, round)
+    api.getRequestedChange(propertyId, { signal: controller.signal }, round)
       .then((data) => {
         if (controller.signal.aborted) return;
         setState({ data, loading: false, error: null });
@@ -86,7 +87,7 @@ export default function RequestedChangeDetail({ propertyId, round = null, canEdi
     setBusy(true);
     setErrors([]);
     try {
-      await decideRequestedChange(propertyId, mode === 'approve'
+      await api.decideRequestedChange(propertyId, mode === 'approve'
         ? { action: 'approve', round: data.round, note, accepted: acceptedUnchanged }
         : { action: 'reject', round: data.round, note, flagged: flaggedKeys });
       onToast(mode === 'approve'

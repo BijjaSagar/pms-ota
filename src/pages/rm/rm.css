@@ -435,3 +435,9 @@
   .rm-spin, .rm-img.is-loading { animation: none; }
   .rm-bars-track span { transition: none; }
 }
+
+/* Review screens shared with the Super Admin Portal (Partner approvals, Change requests) */
+.rm-review { display: grid; gap: 14px; min-width: 0; }
+.rm-review .sa-embed { display: grid; gap: 16px; min-width: 0; }
+.rm-review .sa-queue-head { display: none; }
+.rm-review .sa-hero-title { font-size: 22px; }

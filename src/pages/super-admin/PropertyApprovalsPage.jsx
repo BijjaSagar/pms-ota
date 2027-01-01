@@ -20,16 +20,8 @@ import {
   X,
 } from 'lucide-react';
 import { useSuperAdminAuth } from '../../lib/context/SuperAdminAuthContext.jsx';
-import {
-  approvalDocumentPath,
-  approvalMediaPath,
-  assignPropertyReview,
-  decidePropertyApproval,
-  getPropertyApproval,
-  listPropertyApprovals,
-  revealPropertyField,
-  savePropertyReviewMarks,
-} from '../../lib/api/superAdminApprovals.js';
+import { useApprovalsApi } from '../../lib/context/ApprovalsApiContext.jsx';
+import { assignPropertyRm as assignHotelRm, listRms } from '../../lib/api/superAdminManagement.js';
 import SuperAdminShell, { useSaToast } from './SuperAdminShell.jsx';
 import {
   SA_ROLE_LABELS,
@@ -260,6 +252,7 @@ function AdminDocument({ url, label }) {
 }
 
 function MaskedValue({ field, propertyId, canReveal, onToast }) {
+  const api = useApprovalsApi();
   const [revealed, setRevealed] = useState(null);
   const [busy, setBusy] = useState(false);
   const formKey = String(field.key).split('.').pop();
@@ -268,7 +261,7 @@ function MaskedValue({ field, propertyId, canReveal, onToast }) {
   const reveal = async () => {
     setBusy(true);
     try {
-      const res = await revealPropertyField(propertyId, revealField);
+      const res = await api.reveal(propertyId, revealField);
       setRevealed(typeof res?.value === 'string' ? res.value : '');
     } catch (error) {
       onToast(errorText(error, 'Could not reveal this value.'), 'error');
@@ -317,9 +310,10 @@ function SubItems({ items }) {
 }
 
 function FieldValue({ field, propertyId, canReveal, onToast }) {
+  const api = useApprovalsApi();
   const { kind, value } = field;
   if (kind === 'image') {
-    const url = field.url || (field.mediaId ? approvalMediaPath(propertyId, field.mediaId) : null);
+    const url = field.url || (field.mediaId ? api.mediaPath(propertyId, field.mediaId) : null);
     return (
       <>
         <AdminImage url={url} alt={field.label} />
@@ -328,7 +322,7 @@ function FieldValue({ field, propertyId, canReveal, onToast }) {
     );
   }
   if (kind === 'video') {
-    const url = field.url || (field.mediaId ? approvalMediaPath(propertyId, field.mediaId) : null);
+    const url = field.url || (field.mediaId ? api.mediaPath(propertyId, field.mediaId) : null);
     return (
       <>
         {url ? <AdminVideo url={url} /> : null}
@@ -337,7 +331,7 @@ function FieldValue({ field, propertyId, canReveal, onToast }) {
     );
   }
   if (kind === 'document') {
-    const url = field.url || (field.docType ? approvalDocumentPath(propertyId, field.docType) : null);
+    const url = field.url || (field.docType ? api.documentPath(propertyId, field.docType) : null);
     return (
       <>
         <p className="sa-field-value">{displayText(value)}</p>
@@ -403,6 +397,8 @@ function FieldValue({ field, propertyId, canReveal, onToast }) {
 // ======================================================================================
 
 function QueueView({ list, filters, setFilters, onOpen, onRetry, onReset }) {
+  const api = useApprovalsApi();
+  const isRm = api.console === 'rm';
   const { data, loading, error } = list;
   const counts = data?.counts ?? {};
   const stats = data?.stats ?? {};
@@ -415,7 +411,9 @@ function QueueView({ list, filters, setFilters, onOpen, onRetry, onReset }) {
         <div>
           <h1 className="sa-hero-title">Partner Approvals</h1>
           <p className="sa-queue-sub">
-            Review submitted and resubmitted partner properties before publishing them live on TriponX.
+            {isRm
+              ? 'Hotels of your cities that partners submitted or resubmitted. Check every field before they go live.'
+              : 'Review submitted and resubmitted partner properties before publishing them live on TriponX. Hotels go to the Relationship Manager of their city; those without one stay here.'}
           </p>
         </div>
       </section>
@@ -472,6 +470,19 @@ function QueueView({ list, filters, setFilters, onOpen, onRetry, onReset }) {
               <option key={t.code} value={t.code}>{t.label}</option>
             ))}
           </select>
+          {!isRm && (
+            <select
+              className="sa-filter-select"
+              aria-label="Filter by Relationship Manager"
+              value={filters.rm ?? ''}
+              onChange={(e) => setFilters({ rm: e.target.value })}
+            >
+              <option value="">All hotels</option>
+              <option value="with">With an RM</option>
+              <option value="none">No RM for the city</option>
+              <option value="suspicious">Reported suspicious</option>
+            </select>
+          )}
           <select
             className="sa-filter-select"
             aria-label="Sort"
@@ -520,13 +531,13 @@ function QueueView({ list, filters, setFilters, onOpen, onRetry, onReset }) {
                         <th>Partner</th>
                         <th>Status</th>
                         <th>Completeness</th>
-                        <th>Reviewer</th>
+                        <th>{isRm ? 'Reviewer' : 'RM / Reviewer'}</th>
                         <th>Action</th>
                       </tr>
                     </thead>
                     <tbody>
                       {items.map((prop) => (
-                        <QueueRow key={prop.propertyId} prop={prop} onOpen={onOpen} />
+                        <QueueRow isRm={isRm} key={prop.propertyId} prop={prop} onOpen={onOpen} />
                       ))}
                     </tbody>
                   </table>
@@ -546,7 +557,7 @@ function QueueView({ list, filters, setFilters, onOpen, onRetry, onReset }) {
   );
 }
 
-function QueueRow({ prop, onOpen }) {
+function QueueRow({ prop, onOpen, isRm }) {
   const open = () => onOpen(prop.propertyId);
   const place = [prop.city, prop.state].filter(Boolean).join(', ');
   const stars = starsLabel(prop.starRating);
@@ -570,7 +581,10 @@ function QueueRow({ prop, onOpen }) {
           <CoverThumb url={prop.coverUrl} className="sa-hero-thumb sa-approvals-thumb" />
           <div className="sa-approvals-prop-text">
             <strong className="sa-approvals-name">{prop.name || 'Untitled property'}</strong>
-            <span className="sa-prop-id sa-mono">{prop.reference || prop.hotelCode || '—'}</span>
+            <span className="sa-prop-id sa-mono">
+              {prop.reference || prop.hotelCode || '—'}
+              {prop.suspicious && <span className="sa-pill sa-pill-red sa-suspicious-tag">Suspicious</span>}
+            </span>
           </div>
         </div>
       </td>
@@ -613,13 +627,25 @@ function QueueRow({ prop, onOpen }) {
       </td>
       <td>
         <div className="sa-approvals-reviewer">
-          <span
-            className={`sa-reviewer-avatar ${prop.assignee ? '' : 'is-empty'}`}
-            title={prop.assignee ? `Assigned to ${prop.assignee.name}` : 'Unassigned'}
-          >
-            {prop.assignee ? initials(prop.assignee.name) : '–'}
-          </span>
-          <span className="sa-cell-sub">{prop.assignee?.name || 'Unassigned'}</span>
+          {isRm ? (
+            <>
+              <span className="sa-reviewer-avatar" title="Your hotel">You</span>
+              <span className="sa-cell-sub">Your city</span>
+            </>
+          ) : (
+            <>
+              <span
+                className={`sa-reviewer-avatar ${prop.rm || prop.assignee ? '' : 'is-empty'}`}
+                title={prop.rm ? `Relationship Manager ${prop.rm.name}` : prop.assignee ? `Assigned to ${prop.assignee.name}` : 'Unassigned'}
+              >
+                {prop.rm ? initials(prop.rm.name) : prop.assignee ? initials(prop.assignee.name) : '–'}
+              </span>
+              <span className="sa-cell-sub">
+                {prop.rm ? `RM · ${prop.rm.name}` : 'No RM for the city'}
+                {prop.assignee ? ` · ${prop.assignee.name}` : ''}
+              </span>
+            </>
+          )}
         </div>
       </td>
       <td>
@@ -660,6 +686,8 @@ function sectionStats(section, marks, prevFlags = {}) {
 }
 
 function ReviewDetail({ propertyId, canEdit, onBack, onToast, onChanged, onName, queueTotal, refreshKey }) {
+  const api = useApprovalsApi();
+  const isRm = api.console === 'rm';
   const [state, setState] = useState({ data: null, loading: true, error: null });
   const [reload, setReload] = useState(0);
   const [marks, setMarks] = useState({});
@@ -678,7 +706,7 @@ function ReviewDetail({ propertyId, canEdit, onBack, onToast, onChanged, onName,
   useEffect(() => {
     const controller = new AbortController();
     setState((s) => ({ ...s, loading: true, error: null }));
-    getPropertyApproval(propertyId, { signal: controller.signal })
+    api.get(propertyId, { signal: controller.signal })
       .then((data) => {
         if (controller.signal.aborted) return;
         setState({ data, loading: false, error: null });
@@ -695,7 +723,7 @@ function ReviewDetail({ propertyId, canEdit, onBack, onToast, onChanged, onName,
         setState((s) => ({ ...s, loading: false, error }));
       });
     return () => controller.abort();
-  }, [propertyId, reload, refreshKey, onName]);
+  }, [api, propertyId, reload, refreshKey, onName]);
 
   const doReload = useCallback(() => setReload((n) => n + 1), []);
   const onConflict = useCallback(() => {
@@ -759,7 +787,11 @@ function ReviewDetail({ propertyId, canEdit, onBack, onToast, onChanged, onName,
     return out;
   }, [previousRound]);
 
-  const effectiveDecision = decision ?? (flaggedItems.length > 0 ? 'request-changes' : 'approve');
+  // What this reviewer may decide (an RM follows the switches the Super Admin set).
+  const rights = data?.rights ?? { canApproveProperties: true, canRejectProperties: true };
+  const allowed = (id) =>
+    (id !== 'approve' || rights.canApproveProperties) && (id !== 'reject' || rights.canRejectProperties);
+  const effectiveDecision = decision ?? (flaggedItems.length > 0 || !rights.canApproveProperties ? 'request-changes' : 'approve');
   const trimmedMessage = message.trim();
 
   // ---------- marks (route 3) ----------
@@ -772,7 +804,7 @@ function ReviewDetail({ propertyId, canEdit, onBack, onToast, onChanged, onName,
       let latest = null;
       for (let i = 0; i < keys.length; i += MAX_KEYS_PER_CALL) {
         const chunk = Object.fromEntries(keys.slice(i, i + MAX_KEYS_PER_CALL).map((k) => [k, patch[k]]));
-        latest = await savePropertyReviewMarks(propertyId, { round: review.round, fields: chunk });
+        latest = await api.saveMarks(propertyId, { round: review.round, fields: chunk });
       }
       if (latest && latest.fields && typeof latest.fields === 'object') {
         setMarks(latest.fields);
@@ -882,7 +914,7 @@ function ReviewDetail({ propertyId, canEdit, onBack, onToast, onChanged, onName,
   const assign = async (adminId) => {
     setAssigning(true);
     try {
-      const updated = await assignPropertyReview(propertyId, adminId || null);
+      const updated = await api.assign(propertyId, adminId || null);
       setState((s) => (s.data ? { ...s, data: { ...s.data, review: { ...s.data.review, ...(updated ?? {}) } } } : s));
       const name = superAdmins.find((a) => a.id === adminId)?.name;
       onToast(adminId ? `Review assigned to ${name ?? 'the selected admin'}.` : 'Review unassigned.');
@@ -897,6 +929,7 @@ function ReviewDetail({ propertyId, canEdit, onBack, onToast, onChanged, onName,
 
   // ---------- decision (route 5) ----------
   const decisionBlocker = (() => {
+    if (!allowed(effectiveDecision)) return 'Your Super Admin has not allowed this decision for you.';
     if (effectiveDecision === 'approve') {
       if (flaggedItems.length > 0) return `Remove ${plural(flaggedItems.length, 'flag')} to approve.`;
       if (unmarkedCount > 0) return `${plural(unmarkedCount, 'field')} still need a mark before you can approve.`;
@@ -917,7 +950,7 @@ function ReviewDetail({ propertyId, canEdit, onBack, onToast, onChanged, onName,
     setDeciding(true);
     setDecisionErrors([]);
     try {
-      await decidePropertyApproval(propertyId, {
+      await api.decide(propertyId, {
         round: review.round,
         action: effectiveDecision,
         messageToPartner: message,
@@ -999,6 +1032,17 @@ function ReviewDetail({ propertyId, canEdit, onBack, onToast, onChanged, onName,
         <div className="sa-readonly-banner" role="note">
           <Info size={14} aria-hidden="true" />
           Read-only view. Only a Super Admin can mark fields, assign, reveal or decide.
+        </div>
+      )}
+
+      {property?.suspicious && (
+        <div className="sa-suspicious-banner" role="note">
+          <AlertCircle size={15} aria-hidden="true" />
+          <span>
+            <strong>Reported as suspicious</strong>
+            {property.suspicious.by ? ` by ${property.suspicious.by}` : ''} on {formatDateTime(property.suspicious.at)}
+            {property.suspicious.note ? `: ${property.suspicious.note}` : ''}
+          </span>
         </div>
       )}
 
@@ -1216,12 +1260,13 @@ function ReviewDetail({ propertyId, canEdit, onBack, onToast, onChanged, onName,
                           role="radio"
                           aria-checked={isSelected}
                           className={`sa-decision-opt ${isSelected ? 'is-selected' : ''}`}
+                          disabled={!allowed(opt.id)}
                           onClick={() => setDecision(opt.id)}
                         >
                           <span className="sa-radio" aria-hidden="true" />
                           <span>
                             <strong>{opt.title}</strong>
-                            <small>{opt.description}</small>
+                            <small>{allowed(opt.id) ? opt.description : 'Not allowed for you by your Super Admin.'}</small>
                           </span>
                         </button>
                       );
@@ -1313,6 +1358,16 @@ function ReviewDetail({ propertyId, canEdit, onBack, onToast, onChanged, onName,
               )}
             </section>
 
+            <RmCard
+              property={property}
+              isRm={isRm}
+              canEdit={canEdit}
+              propertyId={propertyId}
+              onToast={onToast}
+              onDone={() => { onChanged(); doReload(); }}
+            />
+
+            {!isRm && (
             <section className="sa-card sa-side-card">
               <h2 className="sa-side-title">Reviewer</h2>
               <div className="sa-reviewer-row">
@@ -1326,7 +1381,7 @@ function ReviewDetail({ propertyId, canEdit, onBack, onToast, onChanged, onName,
                   </div>
                 </div>
               </div>
-              {editable && (
+              {editable && !isRm && (
                 <label className="sa-assign-row">
                   <span className="sa-msg-label">Assign to</span>
                   <select
@@ -1345,6 +1400,7 @@ function ReviewDetail({ propertyId, canEdit, onBack, onToast, onChanged, onName,
                 </label>
               )}
             </section>
+            )}
 
             <section className="sa-card sa-side-card">
               <h2 className="sa-side-title">History</h2>
@@ -1446,6 +1502,128 @@ function ReviewDetail({ propertyId, canEdit, onBack, onToast, onChanged, onName,
         </div>
       )}
     </>
+  );
+}
+
+/** Relationship Manager of the hotel (Super Admin can move it) and "Report as suspicious". */
+function RmCard({ property, isRm, canEdit, propertyId, onToast, onDone }) {
+  const api = useApprovalsApi();
+  const [rms, setRms] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [reporting, setReporting] = useState(false);
+  const [note, setNote] = useState('');
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    if (isRm || !canEdit) return undefined;
+    const controller = new AbortController();
+    listRms({ status: 'ACTIVE' }, { signal: controller.signal })
+      .then((res) => setRms(Array.isArray(res?.items) ? res.items : []))
+      .catch(() => setRms([]));
+    return () => controller.abort();
+  }, [isRm, canEdit]);
+
+  const move = async (rmId) => {
+    setBusy(true);
+    try {
+      await assignHotelRm(propertyId, rmId || null);
+      onToast(rmId ? 'The hotel now belongs to the chosen Relationship Manager.' : 'The hotel is back with the Super Admin.');
+      onDone();
+    } catch (err) {
+      onToast(errorText(err, 'Could not change the Relationship Manager.'), 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const report = async () => {
+    setBusy(true);
+    setError('');
+    try {
+      await api.reportSuspicious(propertyId, note);
+      setReporting(false);
+      setNote('');
+      onToast('Reported. The hotel is on the Super Admin watch list.');
+      onDone();
+    } catch (err) {
+      setError(errorText(err, 'Could not report this hotel.'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const clear = async () => {
+    setBusy(true);
+    try {
+      await api.clearSuspicious(propertyId);
+      onToast('Taken off the watch list.');
+      onDone();
+    } catch (err) {
+      onToast(errorText(err, 'Could not clear the flag.'), 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const rm = property?.rm ?? null;
+  return (
+    <section className="sa-card sa-side-card">
+      <h2 className="sa-side-title">Relationship Manager</h2>
+      <div className="sa-reviewer-row">
+        <div className="sa-reviewer-left">
+          <span className={`sa-reviewer-avatar ${rm ? '' : 'is-empty'}`} aria-hidden="true">{rm ? initials(rm.name) : '–'}</span>
+          <div>
+            <strong>{isRm ? 'You' : rm?.name ?? 'No RM for this city'}</strong>
+            <small>{property?.city ? `City: ${property.city}` : 'No city yet'}</small>
+          </div>
+        </div>
+      </div>
+      {!isRm && canEdit && (
+        <label className="sa-assign-row">
+          <span className="sa-msg-label">Move to</span>
+          <select className="sa-filter-select" value={rm?.id ?? ''} disabled={busy || rms === null} onChange={(e) => move(e.target.value)}>
+            <option value="">Super Admin (no RM)</option>
+            {(rms ?? []).map((r) => (
+              <option key={r.id} value={r.id}>{r.fullName}{r.cities?.length ? ` · ${r.cities.map((c) => c.label).join(', ')}` : ''}</option>
+            ))}
+            {rm && !(rms ?? []).some((r) => r.id === rm.id) && <option value={rm.id}>{rm.name}</option>}
+          </select>
+        </label>
+      )}
+      {(isRm || canEdit) && (
+        property?.suspicious ? (
+          !isRm && (
+            <button type="button" className="sa-outline-btn sa-full-btn" onClick={clear} disabled={busy}>
+              Take off the watch list
+            </button>
+          )
+        ) : reporting ? (
+          <div className="sa-suspicious-form">
+            <label htmlFor="sa-suspicious-note" className="sa-msg-label">What looks wrong? (10 to 1000 characters)</label>
+            <textarea
+              id="sa-suspicious-note"
+              className="sa-msg-input is-short"
+              maxLength={1000}
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+              placeholder="e.g. The GST certificate name does not match the owner."
+            />
+            {error && <p className="sa-inline-error" role="alert"><AlertCircle size={13} aria-hidden="true" /> {error}</p>}
+            <div className="sa-suspicious-actions">
+              <button type="button" className="sa-outline-btn" onClick={() => { setReporting(false); setError(''); }} disabled={busy}>Cancel</button>
+              <button type="button" className="sa-primary-cta" onClick={report} disabled={busy || note.trim().length < 10}>
+                {busy ? 'Sending…' : 'Report'}
+              </button>
+            </div>
+            <small className="sa-muted-txt">To ask the partner for fixes, flag the fields and choose Request changes.</small>
+          </div>
+        ) : (
+          <button type="button" className="sa-outline-btn sa-full-btn" onClick={() => setReporting(true)}>
+            <Flag size={13} aria-hidden="true" /> Report as suspicious
+          </button>
+        )
+      )}
+    </section>
   );
 }
 
@@ -1630,10 +1808,30 @@ function FieldCard({
 // Page
 // ======================================================================================
 
-const DEFAULT_FILTERS = { tab: 'all-pending', type: '', sort: 'oldest', page: 1 };
+const DEFAULT_FILTERS = { tab: 'all-pending', type: '', rm: '', sort: 'oldest', page: 1 };
 
 export default function PropertyApprovalsPage() {
   const { admin, isAuthenticated } = useSuperAdminAuth();
+  return (
+    <ApprovalsWorkspace
+      ready={isAuthenticated}
+      canEdit={canDecide(admin)}
+      renderShell={(shell, children) => (
+        <SuperAdminShell active="partner-approvals" {...shell}>
+          {children}
+        </SuperAdminShell>
+      )}
+    />
+  );
+}
+
+/**
+ * Queue + review of Partner Approvals, rendered inside a console shell by `renderShell(shellProps, children)`.
+ * The Super Admin Portal uses SuperAdminShell; the RM console (RmApprovalsPage) its own shell, with the RM
+ * approvals API from ApprovalsApiContext, so both run the very same screens.
+ */
+export function ApprovalsWorkspace({ ready, canEdit, renderShell }) {
+  const api = useApprovalsApi();
   const [searchParams, setSearchParams] = useSearchParams();
   const selectedId = searchParams.get('property');
   const [toast, setToast] = useSaToast();
@@ -1645,7 +1843,6 @@ export default function PropertyApprovalsPage() {
   const [countsVersion, setCountsVersion] = useState(0);
   const [detailRefresh, setDetailRefresh] = useState(0);
   const [detailName, setDetailName] = useState('');
-  const canEdit = canDecide(admin);
 
   const setFilters = useCallback((patch, { keepPage = false } = {}) => {
     setFiltersState((f) => ({ ...f, ...patch, page: keepPage ? patch.page ?? f.page : 1 }));
@@ -1658,13 +1855,14 @@ export default function PropertyApprovalsPage() {
 
   // Also reloaded while a property is open, so the queue count stays right after a decision.
   useEffect(() => {
-    if (!isAuthenticated) return undefined;
+    if (!ready) return undefined;
     const controller = new AbortController();
     setList((s) => ({ ...s, loading: true, error: null }));
-    listPropertyApprovals(
-      { tab: filters.tab, type: filters.type, q, sort: filters.sort, page: filters.page, pageSize: PAGE_SIZE },
-      { signal: controller.signal },
-    )
+    api
+      .list(
+        { tab: filters.tab, type: filters.type, rm: filters.rm, q, sort: filters.sort, page: filters.page, pageSize: PAGE_SIZE },
+        { signal: controller.signal },
+      )
       .then((data) => {
         if (!controller.signal.aborted) setList({ data, loading: false, error: null });
       })
@@ -1673,7 +1871,7 @@ export default function PropertyApprovalsPage() {
         setList((s) => ({ ...s, loading: false, error }));
       });
     return () => controller.abort();
-  }, [isAuthenticated, filters, q, listReload]);
+  }, [api, ready, filters, q, listReload]);
 
   const openProperty = (id) => {
     setToast('');
@@ -1691,60 +1889,57 @@ export default function PropertyApprovalsPage() {
     setListReload((n) => n + 1);
   }, []);
 
-  return (
-    <SuperAdminShell
-      active="partner-approvals"
-      crumbs={
-        selectedId
-          ? [{ label: 'Partner Approvals', onClick: backToQueue }, { label: detailName || 'Property review' }]
-          : [{ label: 'Partner Approvals' }]
-      }
-      search={search}
-      onSearch={(value) => {
-        setSearch(value);
-        if (selectedId) backToQueue();
-      }}
-      searchPlaceholder="Search property, reference, hotel code, partner or city…"
-      onRefresh={() => {
-        setCountsVersion((n) => n + 1);
-        setListReload((n) => n + 1);
-        if (selectedId) setDetailRefresh((n) => n + 1);
-      }}
-      helpText={
-        selectedId
-          ? 'Mark every field correct or flag it with a note, then choose a decision and send it to the partner.'
-          : 'Open any submitted property from the queue to review it field by field.'
-      }
-      toast={toast}
-      onToast={setToast}
-      approvalsPending={!selectedId && list.data?.counts?.allPending != null ? list.data.counts.allPending : undefined}
-      countsVersion={countsVersion}
-    >
-      {selectedId ? (
-        <ReviewDetail
-          key={selectedId}
-          propertyId={selectedId}
-          canEdit={canEdit}
-          onBack={backToQueue}
-          onToast={setToast}
-          onChanged={onChanged}
-          onName={setDetailName}
-          refreshKey={detailRefresh}
-          queueTotal={list.data?.total}
-        />
-      ) : (
-        <QueueView
-          list={list}
-          filters={{ ...filters, q }}
-          setFilters={setFilters}
-          onOpen={openProperty}
-          onRetry={() => setListReload((n) => n + 1)}
-          onReset={() => {
-            setSearch('');
-            setFiltersState(DEFAULT_FILTERS);
-          }}
-        />
-      )}
-    </SuperAdminShell>
+  const shell = {
+    crumbs: selectedId
+      ? [{ label: 'Partner Approvals', onClick: backToQueue }, { label: detailName || 'Property review' }]
+      : [{ label: 'Partner Approvals' }],
+    search,
+    onSearch: (value) => {
+      setSearch(value);
+      if (selectedId) backToQueue();
+    },
+    searchPlaceholder: 'Search property, reference, hotel code, partner or city…',
+    onRefresh: () => {
+      setCountsVersion((n) => n + 1);
+      setListReload((n) => n + 1);
+      if (selectedId) setDetailRefresh((n) => n + 1);
+    },
+    helpText: selectedId
+      ? 'Mark every field correct or flag it with a note, then choose a decision and send it to the partner.'
+      : 'Open any submitted property from the queue to review it field by field.',
+    toast,
+    onToast: setToast,
+    approvalsPending: !selectedId && list.data?.counts?.allPending != null ? list.data.counts.allPending : undefined,
+    countsVersion,
+    selectedId,
+  };
+
+  return renderShell(
+    shell,
+    selectedId ? (
+      <ReviewDetail
+        key={selectedId}
+        propertyId={selectedId}
+        canEdit={canEdit}
+        onBack={backToQueue}
+        onToast={setToast}
+        onChanged={onChanged}
+        onName={setDetailName}
+        refreshKey={detailRefresh}
+        queueTotal={list.data?.total}
+      />
+    ) : (
+      <QueueView
+        list={list}
+        filters={{ ...filters, q }}
+        setFilters={setFilters}
+        onOpen={openProperty}
+        onRetry={() => setListReload((n) => n + 1)}
+        onReset={() => {
+          setSearch('');
+          setFiltersState(DEFAULT_FILTERS);
+        }}
+      />
+    ),
   );
 }

@@ -6034,7 +6034,8 @@
   place-items: center;
 }
 
-/* PL08 Second-person approvals */
+/* PL08 Second-person approvals (list rules scoped to .sa-list-pane: .sa-queue-row is also the
+   Change Requests row elsewhere) */
 .sa-split-layout {
   display: grid;
   grid-template-columns: minmax(290px, 0.95fr) minmax(0, 1.35fr);
@@ -6044,12 +6045,12 @@
 .sa-list-pane {
   padding: 14px;
 }
-.sa-queue-list {
+.sa-list-pane .sa-queue-list {
   display: flex;
   flex-direction: column;
   gap: 10px;
 }
-.sa-queue-row {
+.sa-list-pane .sa-queue-row {
   width: 100%;
   padding: 14px;
   border-radius: var(--r-sm);
@@ -6062,15 +6063,15 @@
   gap: 5px;
   transition: all 0.15s var(--ease);
 }
-.sa-queue-row:hover {
+.sa-list-pane .sa-queue-row:hover {
   border-color: var(--accent);
   background: var(--bg);
 }
-.sa-queue-row.is-selected {
+.sa-list-pane .sa-queue-row.is-selected {
   border-color: var(--accent);
   background: var(--sage);
 }
-.sa-queue-row-top {
+.sa-list-pane .sa-queue-row-top {
   display: flex;
   justify-content: space-between;
   align-items: flex-start;
@@ -6078,12 +6079,12 @@
   font-size: 13.5px;
   color: var(--ink);
 }
-.sa-queue-row-cat {
+.sa-list-pane .sa-queue-row-cat {
   margin: 0;
   font-size: 12.5px;
   color: var(--ink-2);
 }
-.sa-queue-row-meta {
+.sa-list-pane .sa-queue-row-meta {
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -6875,3 +6876,35 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* ---------- RM per hotel: suspicious report, RM card (Partner Approvals) ---------- */
+.sa-suspicious-banner {
+  display: flex; align-items: flex-start; gap: 8px; padding: 12px 14px; border-radius: 12px;
+  background: #fef3f2; border: 1px solid #fecdca; color: #912018; font-size: 13px; line-height: 1.5;
+}
+.sa-suspicious-tag { margin-left: 8px; vertical-align: middle; font-size: 10.5px; }
+.sa-full-btn { width: 100%; justify-content: center; margin-top: 10px; display: inline-flex; align-items: center; gap: 6px; }
+.sa-suspicious-form { display: grid; gap: 8px; margin-top: 10px; }
+.sa-suspicious-actions { display: flex; gap: 8px; justify-content: flex-end; }
+.sa-suspicious-actions > button { height: 38px; min-height: 38px; margin: 0; border-radius: 10px; }
+.sa-suspicious-actions .sa-primary-cta { width: auto; padding: 0 16px; }
+.sa-decision-opt:disabled { opacity: .5; cursor: not-allowed; }
+
+/* ---------- Super Admin > Relationship Managers: cities ---------- */
+.sa-cities-card { display: grid; gap: 12px; }
+.sa-cities-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
+.sa-cities-head .sa-side-title { margin: 0 0 4px; }
+.sa-city-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px; }
+.sa-city-list li { display: grid; gap: 2px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); font-size: 12.5px; }
+.sa-city-list li strong { display: flex; align-items: center; gap: 5px; font-size: 13.5px; }
+.sa-city-list li small { color: var(--muted); }
+.sa-city-list li.is-open { border-color: #f5c56b; background: #fffaf0; }
+.sa-cities-warn { margin: 0; padding: 10px 12px; border-radius: 10px; background: #fffaf0; border: 1px solid #f5c56b; color: #8a5a00; font-size: 12.5px; }
+.sa-rm-cities-row { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; padding: 10px 0 2px; color: var(--muted); }
+.sa-city-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.sa-city-chip { display: inline-flex; align-items: center; gap: 4px; padding: 4px 6px 4px 10px; border-radius: 99px; background: var(--sage, #e8f0eb); color: var(--accent-dark, #244a3b); font-size: 12.5px; font-weight: 700; }
+.sa-city-chip.is-static { padding: 3px 10px; }
+.sa-city-chip button { display: grid; place-items: center; width: 20px; height: 20px; border: 0; border-radius: 50%; background: rgba(0, 0, 0, .06); cursor: pointer; color: inherit; }
+.sa-city-add { display: flex; align-items: flex-end; gap: 8px; margin-top: 12px; }
+.sa-city-add .sa-mgmt-field { flex: 1; }
+.sa-city-suggest { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 10px; }

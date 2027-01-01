@@ -1,6 +1,7 @@
 // Relationship Manager console data (/api/v1/rm/*, RM01-RM09). Uses the RM session only (lib/api/rmAuth.js),
 // never the Super Admin one. The server returns only the partners assigned to the signed-in manager.
 import { rmApi } from './rmAuth.js';
+import { makeApprovalsApi } from './approvalsApi.js';
 
 const enc = encodeURIComponent;
 const query = (params = {}) => {
@@ -129,3 +130,12 @@ export const SECTION_LABEL = {
   photos: 'Photos & videos',
   policies: 'Rules & policies',
 };
+
+// RM06b/RM06c Partner approvals and Change requests: the Super Admin review screens with the RM session.
+export const rmApprovalsApi = makeApprovalsApi({
+  session: rmApi,
+  approvals: '/rm/approvals',
+  changes: '/rm/change-requests',
+  filePrefix: '/rm/',
+  console: 'rm',
+});
