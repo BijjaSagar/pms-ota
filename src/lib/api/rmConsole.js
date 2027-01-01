@@ -2,6 +2,7 @@
 // never the Super Admin one. The server returns only the partners assigned to the signed-in manager.
 import { rmApi } from './rmAuth.js';
 import { makeApprovalsApi } from './approvalsApi.js';
+import { makeTestDeleteApi } from './testDelete.js';
 
 const enc = encodeURIComponent;
 const query = (params = {}) => {
@@ -138,4 +139,8 @@ export const rmApprovalsApi = makeApprovalsApi({
   changes: '/rm/change-requests',
   filePrefix: '/rm/',
   console: 'rm',
+  testDelete: makeTestDeleteApi(rmApi, '/rm/test-delete'),
 });
+
+/** Testing only: Delete buttons of the RM console (own items only, see testDelete.js). */
+export const rmTestDeleteApi = makeTestDeleteApi(rmApi, '/rm/test-delete');

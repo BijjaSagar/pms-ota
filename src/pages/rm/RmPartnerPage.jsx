@@ -10,6 +10,8 @@ import {
   askEditPermission, cancelEditPermission, dateTime, day, getMyPartner, inr, NOTE_KIND, num, PROPERTY_STATUS,
   SECTION_LABEL, TASK_STATE,
 } from '../../lib/api/rmConsole.js';
+import TestDeleteButton from '../../components/TestDeleteButton.jsx';
+import { rmTestDeleteApi } from '../../lib/api/rmConsole.js';
 import RmShell from './RmShell.jsx';
 import { Bars, Empty, ErrorState, Field, Loading, Modal, Notice, PageHead, Pill, errorText, useRmData } from './rmUi.jsx';
 
@@ -181,7 +183,10 @@ export default function RmPartnerPage() {
                         <td data-label="Review score" className="num">{x.reviewAvg === null ? '—' : `${x.reviewAvg} / 5`}</td>
                         <td data-label="Bookings 30 days" className="num">{x.bookings30}</td>
                         <td data-label="Rooms loaded until">{x.status !== 'LIVE' ? '—' : x.roomsLoadedOpen ? 'A year or more' : x.roomsLoadedUntil ? day(x.roomsLoadedUntil) : <span className="rm-bad-text">No rooms</span>}</td>
-                        <td className="rm-row-action"><Link className="rm-btn is-small" to={`/rm/properties/${x.id}`}>View</Link></td>
+                        <td className="rm-row-action">
+                          <Link className="rm-btn is-small" to={`/rm/properties/${x.id}`}>View</Link>
+                          <TestDeleteButton api={rmTestDeleteApi} path={`properties/${x.id}`} property={x.id} what="this hotel" onDeleted={() => { setNotice({ tone: 'ok', text: 'The hotel was deleted.' }); reload(); }} />
+                        </td>
                       </tr>
                     ))}
                   </tbody>
@@ -299,6 +304,7 @@ export default function RmPartnerPage() {
                     </div>
                     <Pill status={x.status}>{PERMISSION_STATE[x.status] ?? x.status}</Pill>
                     {x.status === 'REQUESTED' && <button type="button" className="rm-btn is-ghost is-small" onClick={() => cancel(x.id)}>Take back</button>}
+                    <TestDeleteButton api={rmTestDeleteApi} path={`permissions/${x.id}`} what="this permission request" onDeleted={() => { setNotice({ tone: 'ok', text: 'Permission request deleted.' }); reload(); }} />
                   </li>
                 ))}
               </ul>

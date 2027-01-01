@@ -3,11 +3,13 @@
 // stop-sell for 30 days; 365 can be chosen), Bookings (numbers and amounts, no guest names or contacts),
 // Content score (what is missing, with points).
 import { useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, Ban, CheckCircle2, ChevronLeft, ChevronRight, CircleDashed, KeyRound } from 'lucide-react';
 import {
   dateTime, day, getRmCalendar, getRmProperty, inr, num, PROPERTY_STATUS, SECTION_LABEL, todayIst,
 } from '../../lib/api/rmConsole.js';
+import TestDeleteButton from '../../components/TestDeleteButton.jsx';
+import { rmTestDeleteApi } from '../../lib/api/rmConsole.js';
 import RmShell from './RmShell.jsx';
 import { Empty, ErrorState, Loading, PageHead, Pill, RmImage, Stat, useRmData } from './rmUi.jsx';
 
@@ -204,13 +206,27 @@ function ScoreTab({ score }) {
 
 export default function RmPropertyPage() {
   const { propertyId } = useParams();
+  const navigate = useNavigate();
   const [tab, setTab] = useState('content');
   const { data, error, loading, reload } = useRmData((signal) => getRmProperty(propertyId, { signal }), [propertyId]);
   const granted = (data?.permissions ?? []).filter((p) => p.status === 'GRANTED');
 
   return (
     <RmShell title="Property">
-      {data && <Link to={`/rm/partners/${data.property.partnerId}`} className="rm-back"><ArrowLeft size={14} aria-hidden="true" /> Partner</Link>}
+      {data && (
+        <div className="rm-back-row">
+          <Link to={`/rm/partners/${data.property.partnerId}`} className="rm-back"><ArrowLeft size={14} aria-hidden="true" /> Partner</Link>
+          <TestDeleteButton
+            api={rmTestDeleteApi}
+            path={`properties/${propertyId}`}
+            property={propertyId}
+            what="this hotel"
+            label="Delete hotel"
+            small={false}
+            onDeleted={() => navigate(`/rm/partners/${data.property.partnerId}`)}
+          />
+        </div>
+      )}
       {!data && loading && <Loading />}
       {error && !data && <ErrorState error={error} onRetry={error.status === 404 ? undefined : reload} />}
       {data && (

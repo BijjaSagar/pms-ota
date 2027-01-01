@@ -3,6 +3,7 @@
 // HttpOnly refresh cookie. The same screens run in the RM console with rmApprovalsApi (rmConsole.js).
 import { makeApprovalsApi } from './approvalsApi.js';
 import { superAdminApi } from './superAdminAuth.js';
+import { makeTestDeleteApi } from './testDelete.js';
 
 export { makeApprovalsApi };
 
@@ -13,6 +14,7 @@ export const saApprovalsApi = makeApprovalsApi({
   changes: '/super-admin/change-requests',
   filePrefix: '/super-admin/',
   console: 'super-admin',
+  testDelete: makeTestDeleteApi(superAdminApi, '/super-admin/test-delete'),
 });
 
 // Named exports kept for existing callers (Super Admin shell counts).
@@ -31,3 +33,6 @@ export const getChangeRequest = saApprovalsApi.getChangeRequest;
 export const getRequestedChange = saApprovalsApi.getRequestedChange;
 export const decideRequestedChange = saApprovalsApi.decideRequestedChange;
 export const decideChangeRequest = saApprovalsApi.decideChangeRequest;
+
+/** Testing only: Delete buttons of the Super Admin Portal (see testDelete.js). */
+export const saTestDeleteApi = makeTestDeleteApi(superAdminApi, '/super-admin/test-delete');

@@ -5,6 +5,7 @@ import { useSearchParams } from 'react-router-dom';
 import { AlertCircle, ArrowLeft, ArrowRight, Check, Clock, Info, MapPin, X } from 'lucide-react';
 import { useSuperAdminAuth } from '../../lib/context/SuperAdminAuthContext.jsx';
 import { useApprovalsApi } from '../../lib/context/ApprovalsApiContext.jsx';
+import TestDeleteButton from '../../components/TestDeleteButton.jsx';
 import SuperAdminShell, { useSaToast } from './SuperAdminShell.jsx';
 import RequestedChangeDetail, { stageText } from './RequestedChangeDetail.jsx';
 import {
@@ -143,7 +144,7 @@ function RequestList({ list, filters, setFilters, onOpen, onRetry, onReset }) {
             ) : (
               <div className={`sa-queue-rows ${loading ? 'sa-is-refreshing' : ''}`}>
                 {items.map((item) => (
-                  <RequestRow key={`${item.kind}-${item.id}-${item.round ?? ''}`} item={item} onOpen={onOpen} />
+                  <RequestRow key={`${item.kind}-${item.id}-${item.round ?? ''}`} item={item} onOpen={onOpen} onDeleted={onRetry} />
                 ))}
               </div>
             )}
@@ -160,7 +161,8 @@ function RequestList({ list, filters, setFilters, onOpen, onRetry, onReset }) {
   );
 }
 
-function RequestRow({ item, onOpen }) {
+function RequestRow({ item, onOpen, onDeleted }) {
+  const api = useApprovalsApi();
   const requested = item.kind === 'REQUESTED';
   const decided = requested && (item.status === 'APPROVED' || item.status === 'REJECTED');
   const open = () => onOpen(item.id, item.kind, decided ? item.round : null);
@@ -231,6 +233,11 @@ function RequestRow({ item, onOpen }) {
         </div>
       </div>
       <div className="sa-queue-row-side is-compact">
+        {requested ? (
+          <TestDeleteButton api={api.testDelete} path={`properties/${item.id}`} property={item.id} what="this hotel" onDeleted={onDeleted} />
+        ) : (
+          <TestDeleteButton api={api.testDelete} path={`change-requests/${item.id}`} what="this change request" onDeleted={onDeleted} />
+        )}
         <button
           type="button"
           className="sa-review-open-btn"

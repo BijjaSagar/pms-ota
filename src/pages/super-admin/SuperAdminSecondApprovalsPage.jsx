@@ -4,6 +4,8 @@
 // Super Admin checks and approves; Auditor looks only. Data: GET/POST /super-admin/approvals.
 import { useCallback, useEffect, useState } from 'react';
 import { AlertTriangle, CheckCircle2, Clock, ShieldAlert, UserCheck, XCircle } from 'lucide-react';
+import TestDeleteButton from '../../components/TestDeleteButton.jsx';
+import { saTestDeleteApi } from '../../lib/api/superAdminApprovals.js';
 import SuperAdminShell, { useSaToast } from './SuperAdminShell.jsx';
 import { useSuperAdminAuth } from '../../lib/context/SuperAdminAuthContext.jsx';
 import { decideApproval, listApprovals } from '../../lib/api/superAdminSecondApprovals.js';
@@ -170,6 +172,7 @@ export default function SuperAdminSecondApprovalsPage() {
                       <th>New value</th>
                       <th>Starts on</th>
                       <th>{tab === 'PENDING' ? 'Waiting since' : 'State'}</th>
+                      <th aria-label="Delete" />
                     </tr>
                   </thead>
                   <tbody>
@@ -202,6 +205,14 @@ export default function SuperAdminSecondApprovalsPage() {
                           ) : (
                             <span className={`sa-pill ${STATUS_PILL[item.status] ?? ''}`}>{item.statusLabel}</span>
                           )}
+                        </td>
+                        <td>
+                          <TestDeleteButton
+                            api={saTestDeleteApi}
+                            path={`second-approvals/${item.id}`}
+                            what="this approval"
+                            onDeleted={() => { setToast('The approval was deleted.'); setReload((n) => n + 1); }}
+                          />
                         </td>
                       </tr>
                     ))}

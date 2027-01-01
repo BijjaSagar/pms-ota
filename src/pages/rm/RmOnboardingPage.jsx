@@ -6,6 +6,8 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { MailCheck, RotateCw, Send, XCircle } from 'lucide-react';
 import { cancelInvite, day, getPropertyTypes, listOnboarding, registerPartner, resendInvite } from '../../lib/api/rmConsole.js';
+import TestDeleteButton from '../../components/TestDeleteButton.jsx';
+import { rmTestDeleteApi } from '../../lib/api/rmConsole.js';
 import RmShell from './RmShell.jsx';
 import { Empty, ErrorState, Field, Loading, Modal, Notice, PageHead, Pill, errorText, useRmData } from './rmUi.jsx';
 
@@ -140,6 +142,7 @@ export default function RmOnboardingPage() {
                           <button type="button" className="rm-btn is-ghost is-small" onClick={() => setConfirm({ kind: 'cancel', row: r })}><XCircle size={13} aria-hidden="true" /> Cancel</button>
                         </>
                       )}
+                      <TestDeleteButton api={rmTestDeleteApi} path={`invites/${r.id}`} what="this invitation" onDeleted={() => { setNotice({ tone: 'ok', text: 'Invitation deleted. The partner account (if confirmed) stays.' }); reload(); }} />
                     </td>
                   </tr>
                 ))}

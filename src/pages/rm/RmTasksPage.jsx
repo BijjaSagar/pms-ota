@@ -7,6 +7,8 @@ import { Plus } from 'lucide-react';
 import {
   createTask, day, getChoices, listTasks, TASK_LINK_LABEL, TASK_STATE, todayIst, withdrawTask,
 } from '../../lib/api/rmConsole.js';
+import TestDeleteButton from '../../components/TestDeleteButton.jsx';
+import { rmTestDeleteApi } from '../../lib/api/rmConsole.js';
 import RmShell from './RmShell.jsx';
 import { Empty, ErrorState, Field, Loading, Modal, Notice, PageHead, Pill, errorText, useRmData } from './rmUi.jsx';
 
@@ -185,6 +187,7 @@ export default function RmTasksPage() {
                         {['OPEN', 'SEEN', 'LATE'].includes(t.state) && (
                           <button type="button" className="rm-btn is-ghost is-small" onClick={() => setConfirm({ task: t })}>Withdraw</button>
                         )}
+                        <TestDeleteButton api={rmTestDeleteApi} path={`tasks/${t.id}`} what="this task" onDeleted={() => { setNotice({ tone: 'ok', text: 'Task deleted.' }); reload(); }} />
                       </td>
                     </tr>
                   ))}
