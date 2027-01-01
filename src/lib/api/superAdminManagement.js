@@ -95,6 +95,17 @@ export function routeAllHotels(opts) {
   return superAdminApi.post(`${BASE}/rm-cities/route`, undefined, opts);
 }
 
+// ---------- Monthly targets of Relationship Managers (RM09) ----------
+/** Months that can be set (current -12..+12) and the targets set, newest first, with actuals. */
+export function getRmTargets(rmId, opts) {
+  return superAdminApi.get(`${BASE}/rms/${enc(rmId)}/targets`, opts);
+}
+
+/** Set or change one month: { month: 'YYYY-MM', newLiveHotels, bookings, revenue } (null = no target). */
+export function setRmTarget(rmId, body, opts) {
+  return superAdminApi.put(`${BASE}/rms/${enc(rmId)}/targets`, body, opts);
+}
+
 // ---------- Settings ----------
 export function getPlatformSettings(opts) {
   return superAdminApi.get(`${BASE}/settings`, opts);

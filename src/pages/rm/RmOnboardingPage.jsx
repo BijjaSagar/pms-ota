@@ -1,7 +1,8 @@
 // RM05 Register a partner (/rm/onboarding): starts an account on the owner's behalf and follows it.
 // Owner's full name (2-100), e-mail (not used by another partner), Indian mobile, company, city and property
 // type (for the draft of the first property). The owner confirms by e-mail and sets the password; the
-// account does not work before that. Progress: invited, confirmed, draft, under review, live.
+// account does not work before that. Progress: invited, confirmed, agreement (partner terms accepted), draft,
+// under review, live.
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { MailCheck, RotateCw, Send, XCircle } from 'lucide-react';
@@ -11,8 +12,8 @@ import { rmTestDeleteApi } from '../../lib/api/rmConsole.js';
 import RmShell from './RmShell.jsx';
 import { Empty, ErrorState, Field, Loading, Modal, Notice, PageHead, Pill, errorText, useRmData } from './rmUi.jsx';
 
-const STEPS = ['INVITED', 'CONFIRMED', 'DRAFT', 'UNDER_REVIEW', 'LIVE'];
-const STEP_LABEL = { INVITED: 'Invited', CONFIRMED: 'Confirmed', DRAFT: 'Draft', UNDER_REVIEW: 'Under review', LIVE: 'Live', EXPIRED: 'Link expired' };
+const STEPS = ['INVITED', 'CONFIRMED', 'AGREEMENT', 'DRAFT', 'UNDER_REVIEW', 'LIVE'];
+const STEP_LABEL = { INVITED: 'Invited', CONFIRMED: 'Confirmed', AGREEMENT: 'Agreement', DRAFT: 'Draft', UNDER_REVIEW: 'Under review', LIVE: 'Live', EXPIRED: 'Link expired' };
 const EMPTY = { fullName: '', email: '', mobile: '', company: '', city: '', propertyType: '' };
 
 function Steps({ step }) {
@@ -132,9 +133,9 @@ export default function RmOnboardingPage() {
                       {r.partnerId ? <Link to={`/rm/partners/${r.partnerId}`}><strong>{r.company}</strong></Link> : <strong>{r.company}</strong>}
                       <small>{r.owner} · {r.email} · {r.city}</small>
                     </td>
-                    <td data-label="Step"><Pill status={r.step === 'CONFIRMED' ? 'CONFIRMED_STEP' : r.step}>{STEP_LABEL[r.step]}</Pill><Steps step={r.step} /></td>
+                    <td data-label="Step"><Pill status={r.step === 'CONFIRMED' || r.step === 'AGREEMENT' ? 'CONFIRMED_STEP' : r.step}>{STEP_LABEL[r.step]}</Pill><Steps step={r.step} /></td>
                     <td data-label="Since">{day(r.since)}</td>
-                    <td data-label="Next action">{r.nextAction}{r.expiresAt && r.step === 'INVITED' && <small>Link works until {day(r.expiresAt)}</small>}</td>
+                    <td data-label="Next action">{r.nextAction}{r.expiresAt && r.step === 'INVITED' && <small>Link works until {day(r.expiresAt)}</small>}{r.agreement && <small>Partner terms {r.agreement.version} accepted {day(r.agreement.acceptedAt)}</small>}</td>
                     <td className="rm-row-action">
                       {(r.step === 'INVITED' || r.step === 'EXPIRED') && (
                         <>

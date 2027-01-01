@@ -2,6 +2,7 @@
 //   - listing gaps from GET /partner/properties/:id/information/content-score (checks with a `task`)
 //   - today's operations from GET /partner/properties/:id/bookings (arrivals, departures, pending payment)
 //   - tasks and permission requests of the partner's Relationship Manager (GET /partner/rm)
+//   - the TriponX partner terms while the current version is not accepted (PartnerAgreementCard)
 // Refresh re-reads all; nothing is marked done unless the data says so (or the partner ticks a manager task).
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
@@ -18,6 +19,7 @@ import {
 import '../../styles/partner-action-center.css';
 import '../../styles/partner.css';
 import { toUserMessage } from '../../lib/api/userMessage.js';
+import { PartnerAgreementCard } from './PartnerAgreementCard.jsx';
 
 const SECTION_LABEL = {
   basic: 'Basic info', location: 'Location', amenities: 'Amenities', rooms: 'Rooms & rate plans', photos: 'Photos & videos', policies: 'Rules & policies',
@@ -81,6 +83,19 @@ function ManagerCategory({ data, error, firstLoad, open, onToggle, onChanged, na
                 {p.sections.map((x) => SECTION_LABEL[x] ?? x).join(', ')} · {p.status === 'REQUESTED' ? `for ${plural(p.days, 'day')}` : `until ${new Date(p.validUntil).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}`}
               </p>
               <p className="ac-quote">“{p.reason}”</p>
+              {p.edits?.length ? (
+                <div className="ac-edits">
+                  <strong>Changes made on this permission</strong>
+                  <ul>
+                    {p.edits.slice(0, 5).map((x, i) => (
+                      <li key={`${x.at}-${i}`}>
+                        {SECTION_LABEL[x.section] ?? 'Property'} · edited by {x.by} at {new Date(x.at).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}
+                      </li>
+                    ))}
+                  </ul>
+                  {p.edits.length > 5 ? <small>and {p.edits.length - 5} more</small> : null}
+                </div>
+              ) : null}
               <div className="ac-task-foot">
                 {p.status === 'REQUESTED' ? (
                   <>
@@ -278,6 +293,8 @@ export function ActionCenter() {
           {loading ? 'Refreshing…' : 'Refresh'}
         </button>
       </header>
+
+      <PartnerAgreementCard />
 
       {!hasProperty ? (
         <div className="pi-notice is-info" role="status">

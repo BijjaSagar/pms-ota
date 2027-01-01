@@ -9,6 +9,7 @@ import {
 import { useRmAuth } from '../../lib/context/RmAuthContext.jsx';
 import { change, day, getPortfolio, inr, num } from '../../lib/api/rmConsole.js';
 import RmShell from './RmShell.jsx';
+import RmTargetCard from './RmTargetCard.jsx';
 import { Empty, ErrorState, Loading, Notice, PageHead, Stat, useRmData } from './rmUi.jsx';
 
 function Trend({ now, before }) {
@@ -97,6 +98,8 @@ export default function RmHomePage() {
               <Link to="/rm/alerts" className="rm-link">Open alerts <ArrowRight size={13} aria-hidden="true" /></Link>
             </section>
           </div>
+
+          <RmTargetCard hideWhenNone linkToReport />
 
           {data.reminders.length > 0 && (
             <section className="rm-card">
