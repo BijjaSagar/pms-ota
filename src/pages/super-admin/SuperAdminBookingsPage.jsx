@@ -1,108 +1,27 @@
 // PL15 — Bookings (5 filters: search, status, payment mode, check-in from, check-in to).
+// 100% live from GET /api/v1/super-admin/bookings & POST /api/v1/super-admin/bookings/:ref/reveal-contact.
 // Enforces platform privacy rules:
 // - Guest contact data is masked by default and shown ONLY after a logged reveal with a reason.
 // - Money entries & reveal audit logs are immutable (read-only).
-import { useMemo, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
+  AlertCircle,
   ArrowRight,
   Calendar,
   Eye,
   EyeOff,
   Lock,
+  RefreshCw,
   ShieldCheck,
   X,
 } from 'lucide-react';
 import SuperAdminShell, { useSaToast } from './SuperAdminShell.jsx';
-import { useSuperAdminAuth } from '../../lib/context/SuperAdminAuthContext.jsx';
-
-const BOOKINGS_DATA = [
-  {
-    id: 'TPX-884210',
-    hotel: 'The Banyan Courtyard Resort',
-    city: 'Lonavala',
-    room: 'Garden Pool Villa',
-    guestName: 'Rohan Kulkarni',
-    guestEmailMasked: 'r***@gmail.com',
-    guestEmailFull: 'rohan.kulkarni@gmail.com',
-    guestPhoneMasked: '******4821',
-    guestPhoneFull: '+91 98230 14821',
-    checkIn: '2026-12-30',
-    checkOut: '2027-01-01',
-    guests: '2 Adults',
-    paymentMode: 'PAY_NOW',
-    status: 'CONFIRMED',
-    amount: 14850,
-  },
-  {
-    id: 'TPX-884198',
-    hotel: 'Hotel Grand Sapphire',
-    city: 'Pune',
-    room: 'Executive King',
-    guestName: 'Ananya Deshmukh',
-    guestEmailMasked: 'a***@outlook.com',
-    guestEmailFull: 'ananya.deshmukh@outlook.com',
-    guestPhoneMasked: '******9104',
-    guestPhoneFull: '+91 97654 29104',
-    checkIn: '2026-12-31',
-    checkOut: '2027-01-02',
-    guests: '2 Adults, 1 Child',
-    paymentMode: 'PAY_LATER',
-    status: 'CONFIRMED',
-    amount: 9240,
-  },
-  {
-    id: 'TPX-884175',
-    hotel: 'Sea Shell Homestay',
-    city: 'Goa',
-    room: 'Ocean Balcony Suite',
-    guestName: 'Vikram Nair',
-    guestEmailMasked: 'v***@yahoo.in',
-    guestEmailFull: 'vikram.nair@yahoo.in',
-    guestPhoneMasked: '******7730',
-    guestPhoneFull: '+91 98450 87730',
-    checkIn: '2026-12-28',
-    checkOut: '2026-12-30',
-    guests: '2 Adults',
-    paymentMode: 'PAY_NOW',
-    status: 'CHECKED_IN',
-    amount: 11600,
-  },
-  {
-    id: 'TPX-884140',
-    hotel: 'Pine Ridge Cottages',
-    city: 'Manali',
-    room: 'Cedar Attic Cottage',
-    guestName: 'Meera Iyer',
-    guestEmailMasked: 'm***@gmail.com',
-    guestEmailFull: 'meera.iyer@gmail.com',
-    guestPhoneMasked: '******3319',
-    guestPhoneFull: '+91 99102 63319',
-    checkIn: '2026-12-24',
-    checkOut: '2026-12-27',
-    guests: '3 Adults',
-    paymentMode: 'PAY_NOW',
-    status: 'COMPLETED',
-    amount: 18400,
-  },
-  {
-    id: 'TPX-884112',
-    hotel: 'Hotel Lotus Inn',
-    city: 'Nashik',
-    room: 'Superior Studio',
-    guestName: 'Siddharth Joshi',
-    guestEmailMasked: 's***@gmail.com',
-    guestEmailFull: 'siddharth.joshi@gmail.com',
-    guestPhoneMasked: '******6512',
-    guestPhoneFull: '+91 98220 76512',
-    checkIn: '2026-12-29',
-    checkOut: '2026-12-30',
-    guests: '1 Adult',
-    paymentMode: 'PAY_NOW',
-    status: 'CANCELLED',
-    amount: 4200,
-  },
-];
+import {
+  listSuperAdminBookings,
+  revealBookingGuestContact,
+} from '../../lib/api/superAdminBookings.js';
+import { toUserMessage } from '../../lib/api/userMessage.js';
 
 const REVEAL_REASONS = [
   'Guest support escalation',
@@ -116,51 +35,87 @@ const STATUS_PILL = {
   CONFIRMED: 'sa-pill-green',
   CHECKED_IN: 'sa-pill-blue',
   COMPLETED: 'sa-pill-green',
+  CHECKED_OUT: 'sa-pill-green',
   PENDING_PAYMENT: 'sa-pill-amber',
   CANCELLED: 'sa-pill-red',
+  NO_SHOW: 'sa-pill-red',
 };
+
+function formatDateTime(iso) {
+  if (!iso) return '—';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  return d.toLocaleString('en-IN', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
 
 export default function SuperAdminBookingsPage() {
   const navigate = useNavigate();
-  const { admin } = useSuperAdminAuth();
   const [toast, setToast] = useSaToast();
 
   // 5 Filters (PL15 spec)
   const [search, setSearch] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [paymentFilter, setPaymentFilter] = useState('ALL');
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
 
-  // Logged guest contact reveals
-  const [revealedIds, setRevealedIds] = useState(() => new Set());
+  // Live API state
+  const [bookings, setBookings] = useState([]);
+  const [summary, setSummary] = useState({ count: 0, activeVolume: 0 });
   const [revealLogs, setRevealLogs] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+
+  // Logged guest contact reveals (reference -> { email, phone })
+  const [revealedContacts, setRevealedContacts] = useState(() => ({}));
   const [revealModalBooking, setRevealModalBooking] = useState(null);
   const [revealCategory, setRevealCategory] = useState(REVEAL_REASONS[0]);
   const [revealNote, setRevealNote] = useState('');
   const [revealError, setRevealError] = useState('');
+  const [revealing, setRevealing] = useState(false);
 
-  const adminName = admin?.fullName || admin?.name || admin?.email || 'Super Admin';
+  useEffect(() => {
+    const t = setTimeout(() => setDebouncedSearch(search.trim()), 250);
+    return () => clearTimeout(t);
+  }, [search]);
 
-  const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    return BOOKINGS_DATA.filter((b) => {
-      if (statusFilter !== 'ALL' && b.status !== statusFilter) return false;
-      if (paymentFilter !== 'ALL' && b.paymentMode !== paymentFilter) return false;
-      if (fromDate && b.checkIn < fromDate) return false;
-      if (toDate && b.checkIn > toDate) return false;
-      if (!q) return true;
-      return `${b.id} ${b.hotel} ${b.city} ${b.guestName} ${b.room}`.toLowerCase().includes(q);
-    });
-  }, [search, statusFilter, paymentFilter, fromDate, toDate]);
+  const loadBookings = useCallback(async () => {
+    setLoading(true);
+    setError('');
+    try {
+      const data = await listSuperAdminBookings({
+        q: debouncedSearch,
+        status: statusFilter,
+        paymentMode: paymentFilter,
+        fromDate,
+        toDate,
+      });
+      setBookings(data?.items ?? []);
+      setSummary(data?.summary ?? { count: 0, activeVolume: 0 });
+      setRevealLogs(data?.revealLogs ?? []);
+    } catch (err) {
+      setError(toUserMessage(err, { fallback: 'Could not load bookings. Please try again.' }));
+    } finally {
+      setLoading(false);
+    }
+  }, [debouncedSearch, statusFilter, paymentFilter, fromDate, toDate]);
 
-  const totalVolume = filtered.reduce((sum, b) => sum + (b.status === 'CANCELLED' ? 0 : b.amount), 0);
+  useEffect(() => {
+    loadBookings();
+  }, [loadBookings]);
 
   const openRevealModal = (booking) => {
-    if (revealedIds.has(booking.id)) {
-      setRevealedIds((prev) => {
-        const next = new Set(prev);
-        next.delete(booking.id);
+    if (revealedContacts[booking.id]) {
+      setRevealedContacts((prev) => {
+        const next = { ...prev };
+        delete next[booking.id];
         return next;
       });
       return;
@@ -171,33 +126,34 @@ export default function SuperAdminBookingsPage() {
     setRevealError('');
   };
 
-  const handleConfirmReveal = (e) => {
+  const handleConfirmReveal = async (e) => {
     e.preventDefault();
-    if (!revealModalBooking) return;
+    if (!revealModalBooking || revealing) return;
     if (revealNote.trim().length < 8) {
       setRevealError('Enter a specific reason (at least 8 characters) for the audit log.');
       return;
     }
-    const at = new Date().toLocaleString('en-IN', {
-      day: '2-digit',
-      month: 'short',
-      year: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit',
-    });
-    setRevealedIds((prev) => new Set(prev).add(revealModalBooking.id));
-    setRevealLogs((prev) => [
-      {
-        id: `REV-${Date.now().toString().slice(-5)}`,
-        bookingId: revealModalBooking.id,
-        admin: adminName,
-        reason: `${revealCategory}: ${revealNote.trim()}`,
-        at,
-      },
-      ...prev,
-    ]);
-    setToast(`Guest contact revealed for ${revealModalBooking.id} and logged immutably.`);
-    setRevealModalBooking(null);
+    setRevealing(true);
+    setRevealError('');
+    try {
+      const res = await revealBookingGuestContact(revealModalBooking.id, {
+        category: revealCategory,
+        reason: revealNote.trim(),
+      });
+      setRevealedContacts((prev) => ({
+        ...prev,
+        [revealModalBooking.id]: { email: res.email, phone: res.phone },
+      }));
+      if (res.log) {
+        setRevealLogs((prev) => [res.log, ...prev]);
+      }
+      setToast(`Guest contact revealed for ${revealModalBooking.id} and logged immutably.`);
+      setRevealModalBooking(null);
+    } catch (err) {
+      setRevealError(toUserMessage(err, { fallback: 'Could not reveal guest contact. Please try again.' }));
+    } finally {
+      setRevealing(false);
+    }
   };
 
   return (
@@ -207,6 +163,7 @@ export default function SuperAdminBookingsPage() {
       search={search}
       onSearch={setSearch}
       searchPlaceholder="Search booking ref, hotel, city or guest…"
+      onRefresh={loadBookings}
       helpText="Platform bookings monitor. Guest email & phone are masked by default and can only be revealed after logging a reason."
       toast={toast}
       onToast={setToast}
@@ -219,7 +176,7 @@ export default function SuperAdminBookingsPage() {
           </p>
         </div>
         <span className="sa-pill sa-pill-green">
-          <Lock size={12} aria-hidden="true" /> {filtered.length} bookings · ₹{totalVolume.toLocaleString('en-IN')} active volume
+          <Lock size={12} aria-hidden="true" /> {summary.count} bookings · ₹{Math.round(summary.activeVolume || 0).toLocaleString('en-IN')} active volume
         </span>
       </section>
 
@@ -243,6 +200,7 @@ export default function SuperAdminBookingsPage() {
             <option value="COMPLETED">Completed</option>
             <option value="PENDING_PAYMENT">Pending payment</option>
             <option value="CANCELLED">Cancelled</option>
+            <option value="NO_SHOW">No show</option>
           </select>
         </label>
         <label className="sa-field">
@@ -263,6 +221,16 @@ export default function SuperAdminBookingsPage() {
         </label>
       </section>
 
+      {error && (
+        <section className="sa-card sa-error-box" role="alert">
+          <AlertCircle size={18} aria-hidden="true" />
+          <p>{error}</p>
+          <button type="button" className="sa-outline-btn" onClick={loadBookings}>
+            <RefreshCw size={13} aria-hidden="true" /> Retry
+          </button>
+        </section>
+      )}
+
       {/* Bookings Table */}
       <section className="sa-card sa-tabs-card">
         <div className="sa-table-wrap">
@@ -279,10 +247,12 @@ export default function SuperAdminBookingsPage() {
               </tr>
             </thead>
             <tbody>
-              {filtered.length === 0 ? (
+              {loading ? (
+                <tr><td colSpan={7} className="sa-empty-cell">Loading platform bookings…</td></tr>
+              ) : bookings.length === 0 ? (
                 <tr><td colSpan={7} className="sa-empty-cell">No bookings match your filters.</td></tr>
-              ) : filtered.map((b) => {
-                const isRevealed = revealedIds.has(b.id);
+              ) : bookings.map((b) => {
+                const revealed = revealedContacts[b.id];
                 return (
                   <tr key={b.id}>
                     <td>
@@ -300,21 +270,21 @@ export default function SuperAdminBookingsPage() {
                     <td>
                       <strong>{b.guestName}</strong>
                       <div className="sa-contact-cell">
-                        <span>{isRevealed ? b.guestEmailFull : b.guestEmailMasked}</span>
-                        <span>{isRevealed ? b.guestPhoneFull : b.guestPhoneMasked}</span>
+                        <span>{revealed ? revealed.email : b.guestEmailMasked}</span>
+                        <span>{revealed ? revealed.phone : b.guestPhoneMasked}</span>
                       </div>
                       <button
                         type="button"
                         className="sa-link-btn sa-reveal-btn"
                         onClick={() => openRevealModal(b)}
                       >
-                        {isRevealed
+                        {revealed
                           ? <><EyeOff size={12} aria-hidden="true" /> Hide contact</>
                           : <><Eye size={12} aria-hidden="true" /> Reveal contact (logged)</>}
                       </button>
                     </td>
                     <td>
-                      <strong>₹{b.amount.toLocaleString('en-IN')}</strong>
+                      <strong>₹{Math.round(b.amount || 0).toLocaleString('en-IN')}</strong>
                       <div className="sa-cell-sub">Immutable entry</div>
                     </td>
                     <td>
@@ -326,7 +296,7 @@ export default function SuperAdminBookingsPage() {
                       <button
                         type="button"
                         className="sa-outline-btn sa-btn-sm"
-                        onClick={() => navigate(`/super-admin/bookings/${b.id}`)}
+                        onClick={() => navigate(`/super-admin/bookings/${encodeURIComponent(b.id)}`)}
                       >
                         Open <ArrowRight size={12} aria-hidden="true" />
                       </button>
@@ -343,10 +313,10 @@ export default function SuperAdminBookingsPage() {
       <section className="sa-card sa-form-card">
         <div className="sa-card-head">
           <h2><ShieldCheck size={16} aria-hidden="true" /> Guest Contact Reveal Audit Log (Read-only)</h2>
-          <p>Every contact reveal is permanently recorded with admin identity, timestamp, and reason.</p>
+          <p>Every contact reveal is permanently recorded in the database with admin identity, timestamp, and reason.</p>
         </div>
         {revealLogs.length === 0 ? (
-          <p className="sa-muted-sm">No guest contact reveals recorded in this session yet.</p>
+          <p className="sa-muted-sm">No guest contact reveals recorded yet.</p>
         ) : (
           <div className="sa-table-wrap">
             <table className="sa-table">
@@ -366,7 +336,7 @@ export default function SuperAdminBookingsPage() {
                     <td><code>{log.bookingId}</code></td>
                     <td><strong>{log.admin}</strong></td>
                     <td>{log.reason}</td>
-                    <td>{log.at}</td>
+                    <td>{formatDateTime(log.createdAt)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -398,21 +368,21 @@ export default function SuperAdminBookingsPage() {
                   </select>
                 </label>
                 <label className="sa-field sa-field-full">
-                  <span>Specific note for audit log <strong className="sa-req">*</strong></span>
+                  <span>Specific audit reason <strong className="sa-req">*</strong></span>
                   <textarea
                     rows={3}
                     value={revealNote}
-                    onChange={(e) => setRevealNote(e.target.value)}
-                    placeholder="e.g. Guest reported check-in mismatch under ticket #TKT-439…"
+                    onChange={(e) => { setRevealNote(e.target.value); setRevealError(''); }}
+                    placeholder="e.g. Guest called support regarding check-in timing at property…"
                   />
                 </label>
               </div>
               <div className="sa-modal-foot">
-                <button type="button" className="sa-outline-btn" onClick={() => setRevealModalBooking(null)}>
+                <button type="button" className="sa-outline-btn" onClick={() => setRevealModalBooking(null)} disabled={revealing}>
                   Cancel
                 </button>
-                <button type="submit" className="sa-primary-btn">
-                  <Eye size={14} aria-hidden="true" /> Log &amp; reveal contact
+                <button type="submit" className="sa-primary-btn" disabled={revealing}>
+                  <Eye size={14} aria-hidden="true" /> {revealing ? 'Logging…' : 'Log & Reveal Contact'}
                 </button>
               </div>
             </form>

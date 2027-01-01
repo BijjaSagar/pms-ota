@@ -107,10 +107,31 @@ const POLICY_PAGES = (() => {
   }
   return pages;
 })();
+const wizardDraftKey = (propertyId, section) => `triponx:wizard-draft:${propertyId}:${section}`;
+function readWizardDraft(propertyId, section) {
+  try {
+    const raw = window.localStorage?.getItem(wizardDraftKey(propertyId, section));
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
+function writeWizardDraft(propertyId, section, data) {
+  try {
+    window.localStorage?.setItem(wizardDraftKey(propertyId, section), JSON.stringify(data));
+  } catch { /* ignore storage quota / private mode */ }
+}
+function clearWizardDraft(propertyId, section) {
+  try {
+    window.localStorage?.removeItem(wizardDraftKey(propertyId, section));
+  } catch { /* ignore */ }
+}
+
 const policyDraftKey = (propertyId) => `triponx:policies-draft:${propertyId}`;
 function readPolicyDraft(propertyId) {
   try {
-    const raw = window.sessionStorage?.getItem(policyDraftKey(propertyId));
+    const raw = window.localStorage?.getItem(policyDraftKey(propertyId))
+      ?? window.sessionStorage?.getItem(policyDraftKey(propertyId));
     return raw ? JSON.parse(raw) : null;
   } catch {
     return null;
@@ -118,11 +139,12 @@ function readPolicyDraft(propertyId) {
 }
 function writePolicyDraft(propertyId, info) {
   try {
-    window.sessionStorage?.setItem(policyDraftKey(propertyId), JSON.stringify(info));
+    window.localStorage?.setItem(policyDraftKey(propertyId), JSON.stringify(info));
   } catch { /* ignore storage quota / private mode */ }
 }
 function clearPolicyDraft(propertyId) {
   try {
+    window.localStorage?.removeItem(policyDraftKey(propertyId));
     window.sessionStorage?.removeItem(policyDraftKey(propertyId));
   } catch { /* ignore */ }
 }
@@ -130,7 +152,8 @@ function clearPolicyDraft(propertyId) {
 const roomDraftKey = (propertyId, roomKey = 'new') => `triponx:room-draft:${propertyId}:${roomKey}`;
 function readRoomDraft(propertyId, roomKey = 'new') {
   try {
-    const raw = window.sessionStorage?.getItem(roomDraftKey(propertyId, roomKey));
+    const raw = window.localStorage?.getItem(roomDraftKey(propertyId, roomKey))
+      ?? window.sessionStorage?.getItem(roomDraftKey(propertyId, roomKey));
     return raw ? JSON.parse(raw) : null;
   } catch {
     return null;
@@ -138,11 +161,12 @@ function readRoomDraft(propertyId, roomKey = 'new') {
 }
 function writeRoomDraft(propertyId, roomKey, info) {
   try {
-    window.sessionStorage?.setItem(roomDraftKey(propertyId, roomKey || 'new'), JSON.stringify(info));
+    window.localStorage?.setItem(roomDraftKey(propertyId, roomKey || 'new'), JSON.stringify(info));
   } catch { /* ignore storage quota / private mode */ }
 }
 function clearRoomDraft(propertyId, roomKey = 'new') {
   try {
+    window.localStorage?.removeItem(roomDraftKey(propertyId, roomKey || 'new'));
     window.sessionStorage?.removeItem(roomDraftKey(propertyId, roomKey || 'new'));
   } catch { /* ignore */ }
 }
@@ -455,7 +479,26 @@ export function PropertyInfoPage({ property, onPropertyChange }) {
   const coverInputRef = useRef(null);
   const galleryInputRef = useRef(null);
   const videoInputRef = useRef(null);
-  const [info, setInfo] = useState(() => wizardBasicFromApi(property.basic, user));
+  const initialBasicDraft = useMemo(() => readWizardDraft(propertyId, 'basic'), [propertyId]);
+  const initialLocationDraft = useMemo(() => readWizardDraft(propertyId, 'location'), [propertyId]);
+  const initialAmenitiesDraft = useMemo(() => readWizardDraft(propertyId, 'amenities'), [propertyId]);
+  const initialPoliciesDraft = useMemo(() => readPolicyDraft(propertyId), [propertyId]);
+  const basicDirtyRef = useRef(Boolean(initialBasicDraft));
+  const locationDirtyRef = useRef(Boolean(initialLocationDraft));
+  const amenitiesDirtyRef = useRef(Boolean(initialAmenitiesDraft));
+  const roomDirtyRef = useRef(false);
+  const policiesDirtyRef = useRef(Boolean(initialPoliciesDraft));
+
+  const [info, setInfo] = useState(() => {
+    const base = wizardBasicFromApi(property.basic, user);
+    if (!initialBasicDraft) return base;
+    const merged = { ...base, ...initialBasicDraft };
+    return {
+      ...merged,
+      emailVerified: sameEmail(merged.email, property.basic.verifiedEmail),
+      mobileVerified: sameMobile(merged.mobile, property.basic.verifiedMobile),
+    };
+  });
   const [errors, setErrors] = useState({});
   const [notice, setNotice] = useState(null);
   const [basicComplete, setBasicComplete] = useState(saved('basic'));
@@ -468,22 +511,25 @@ export function PropertyInfoPage({ property, onPropertyChange }) {
   // back to the address's rough geocode point. Changing the place itself re-places the pin.
   const pinFixedForRef = useRef(null);
   const [locationInfo, setLocationInfo] = useState(() => {
-    const initial = locationFromApi(property.location);
+    const base = locationFromApi(property.location);
+    const initial = initialLocationDraft?.location ? { ...base, ...initialLocationDraft.location } : base;
     if (initial.latitude && initial.longitude) pinFixedForRef.current = placeKey(initial); // saved pin is trusted
     return initial;
   });
   const [pinAddress, setPinAddress] = useState(''); // full address of the pin, shown under the map
   const [locationErrors, setLocationErrors] = useState({});
   // How to reach + nearby places (Location step), saved with PUT .../information/reach.
-  const [reachInfo, setReachInfo] = useState(() => ({ ...EMPTY_REACH_INFO }));
+  const [reachInfo, setReachInfo] = useState(() => (
+    initialLocationDraft?.reach ? { ...EMPTY_REACH_INFO, ...initialLocationDraft.reach } : { ...EMPTY_REACH_INFO }
+  ));
   const [reachErrors, setReachErrors] = useState({});
-  const reachTouchedRef = useRef(false);
+  const reachTouchedRef = useRef(Boolean(initialLocationDraft?.reach));
   // Amenities: Free / Paid + details of the "Yes" ones, and the restaurants.
   const [restaurants, setRestaurants] = useState([]);
   // Rules view (GET .../information/rules): child age, grace period, pets, house policies, notices. null until loaded.
   const [rulesView, setRulesView] = useState(null);
   const [inclusionsView, setInclusionsView] = useState(null);
-  const policiesTouchedRef = useRef(false);
+  const policiesTouchedRef = useRef(Boolean(initialPoliciesDraft));
 
   // Values the property detail does not carry: loaded once. A failure only leaves those fields empty.
   useEffect(() => {
@@ -516,7 +562,14 @@ export function PropertyInfoPage({ property, onPropertyChange }) {
   const [geocodingAddress, setGeocodingAddress] = useState(false);
   const [pinLookup, setPinLookup] = useState(false); // pin moved -> looking up its address
   const pinLookupRequestRef = useRef(0);
-  const [amenitiesInfo, setAmenitiesInfo] = useState(() => amenitiesFromApi(property.amenities));
+  const [amenitiesInfo, setAmenitiesInfo] = useState(() => {
+    const base = amenitiesFromApi(property.amenities);
+    if (!initialAmenitiesDraft) return base;
+    return Object.fromEntries(AMENITY_CATEGORIES.map(({ id }) => [
+      id,
+      { ...(base[id] ?? {}), ...(initialAmenitiesDraft[id] ?? {}) },
+    ]));
+  });
   const amenityPages = getAmenityPages();
   const initialAmenityPage = getInitialAmenityPageState(amenitiesInfo);
   const [activeAmenityPage, setActiveAmenityPage] = useState(initialAmenityPage.activePage);
@@ -525,7 +578,7 @@ export function PropertyInfoPage({ property, onPropertyChange }) {
   const [amenitiesComplete, setAmenitiesComplete] = useState(saved('amenities'));
   // Groups saved with "Save & next" before the step was finished: load those answers, so setup carries on from
   // the first unanswered page instead of starting again. (A finished step already comes with the property.)
-  const amenityTouchedRef = useRef(false);
+  const amenityTouchedRef = useRef(Boolean(initialAmenitiesDraft));
   useEffect(() => {
     if (property.completedSections.includes('amenities')) return undefined;
     let alive = true;
@@ -629,6 +682,7 @@ export function PropertyInfoPage({ property, onPropertyChange }) {
     const next = draft ? { ...base, ...draft } : base;
     const start = room ? { activeCategoryId: ROOM_CATEGORIES[0].id, unlockedIndex: ROOM_LAST_INPUT_INDEX } : getInitialRoomCategoryState(next, hasPropertyPool);
     setRoomsInfo(next);
+    roomDirtyRef.current = Boolean(draft);
     setActiveRoomCategoryId(start.activeCategoryId);
     setRoomUnlockedIndex(start.unlockedIndex);
     setRoomErrors({});
@@ -653,9 +707,7 @@ export function PropertyInfoPage({ property, onPropertyChange }) {
   const [videoBusy, setVideoBusy] = useState(false);
   const [policiesInfo, setPoliciesInfo] = useState(() => {
     const base = wizardPoliciesFromApi(property.policies, null);
-    if (saved('policies')) return base;
-    const draft = readPolicyDraft(propertyId);
-    return draft ? { ...base, ...draft } : base;
+    return initialPoliciesDraft ? { ...base, ...initialPoliciesDraft } : base;
   });
   const [activePolicyPage, setActivePolicyPage] = useState(0);
   const [policyErrors, setPolicyErrors] = useState({});
@@ -753,6 +805,7 @@ export function PropertyInfoPage({ property, onPropertyChange }) {
   }, []);
 
   const setValue = (key, value) => {
+    basicDirtyRef.current = true;
     setInfo((current) => ({
       ...current,
       [key]: value,
@@ -794,6 +847,7 @@ export function PropertyInfoPage({ property, onPropertyChange }) {
   };
 
   const setLocationValue = (key, value) => {
+    locationDirtyRef.current = true;
     // Typing wins over a pin lookup still in flight (its result would overwrite what was just typed).
     if (key !== 'addressConfirmed') { ++pinLookupRequestRef.current; setPinLookup(false); }
     setLocationInfo((current) => ({ ...current, [key]: value }));
@@ -808,6 +862,7 @@ export function PropertyInfoPage({ property, onPropertyChange }) {
   };
   const setLocation = (key) => (event) => setLocationValue(key, event.target.value);
   const setReachValue = (key, value) => {
+    locationDirtyRef.current = true;
     reachTouchedRef.current = true;
     setReachInfo((current) => ({ ...current, [key]: value }));
     setReachErrors((current) => {
@@ -824,6 +879,7 @@ export function PropertyInfoPage({ property, onPropertyChange }) {
   const toggleLocationConsent = (event) => setLocationValue('addressConfirmed', event.target.checked);
 
   const setAmenityValue = (categoryId, itemId, value) => {
+    amenitiesDirtyRef.current = true;
     amenityTouchedRef.current = true;
     // Some amenities (e.g. WiFi) are listed in several categories: one answer counts for all of them.
     const shared = AMENITY_CATEGORIES.filter(({ items }) => items.some((item) => item.id === itemId)).map(({ id }) => id);
@@ -842,8 +898,9 @@ export function PropertyInfoPage({ property, onPropertyChange }) {
 
   const changeAmenityPage = (pageIndex) => {
     if (pageIndex === activeAmenityPage) return;
+    const savedDraft = saveCurrentSectionDraft('amenities');
     setActiveAmenityPage(pageIndex);
-    setNotice(null);
+    setNotice(savedDraft ? { kind: 'info', text: 'Unsaved changes saved to draft.' } : null);
   };
 
   // After Next opens another tab (Amenities / Rooms / Policies): bring the card's top (title + tab row) back into
@@ -960,6 +1017,7 @@ export function PropertyInfoPage({ property, onPropertyChange }) {
   };
 
   const setRoomValue = (key, value) => {
+    roomDirtyRef.current = true;
     setRoomsInfo((current) => ({ ...current, [key]: value }));
     setRoomErrors((current) => {
       if (!current[key]) return current;
@@ -972,6 +1030,7 @@ export function PropertyInfoPage({ property, onPropertyChange }) {
 
   // A "No" hides its follow-up questions: their answers and errors are cleared (lists keep [], ages keep defaults).
   const setPolicyValue = (key, value) => {
+    policiesDirtyRef.current = true;
     policiesTouchedRef.current = true;
     const next = { ...policiesInfo, [key]: value };
     const hidden = Object.entries(POLICY_CONDITIONAL_FIELDS).filter(([field, shown]) => field !== key && !shown(next)).map(([field]) => field);
@@ -995,6 +1054,7 @@ export function PropertyInfoPage({ property, onPropertyChange }) {
   };
 
   const setRoomAmenityValue = (itemId, value) => {
+    roomDirtyRef.current = true;
     setRoomsInfo((current) => ({
       ...current,
       amenities: { ...(current.amenities ?? {}), [itemId]: value },
@@ -1011,9 +1071,10 @@ export function PropertyInfoPage({ property, onPropertyChange }) {
 
   const changeRoomCategory = (categoryId) => {
     if (categoryId === activeRoomCategoryId) return;
+    const savedDraft = saveCurrentSectionDraft('rooms');
     setActiveRoomCategoryId(categoryId);
     setRoomErrors({});
-    setNotice(null);
+    setNotice(savedDraft ? { kind: 'info', text: 'Unsaved changes saved to draft.' } : null);
   };
 
   const goToNextRoomCategory = () => {
@@ -1143,6 +1204,7 @@ export function PropertyInfoPage({ property, onPropertyChange }) {
       pinFixedForRef.current = placeKey(next); // GPS pin is precise: field edits must not move it
       setPinAddress(typeof result.display_name === 'string' ? result.display_name : '');
       setLocationInfo(next);
+      locationDirtyRef.current = true;
       setLocationErrors({});
       setLocationComplete(false);
       setNotice({
@@ -1292,6 +1354,8 @@ export function PropertyInfoPage({ property, onPropertyChange }) {
       return;
     }
     save(() => saveWizardBasic(propertyId, info), (found) => setErrors(basicApiErrors(found)), (next) => {
+      clearWizardDraft(propertyId, 'basic');
+      basicDirtyRef.current = false;
       setInfo(wizardBasicFromApi(next.basic, user));
       setBasicComplete(true);
       // A listed property: a new name or star rating waits for TriponX review.
@@ -1323,6 +1387,8 @@ export function PropertyInfoPage({ property, onPropertyChange }) {
       setLocationErrors(Object.fromEntries(Object.entries(found).filter(([field]) => !reachKeys.includes(field))));
       setReachErrors(Object.fromEntries(Object.entries(found).filter(([field]) => reachKeys.includes(field))));
     }, (next) => {
+      clearWizardDraft(propertyId, 'location');
+      locationDirtyRef.current = false;
       setLocationComplete(true);
       // A listed property: a new address or map pin waits for TriponX review.
       if (next.pendingChanges?.some((change) => change.section === 'LOCATION')) {
@@ -1347,6 +1413,8 @@ export function PropertyInfoPage({ property, onPropertyChange }) {
       return;
     }
     save(() => saveAmenities(propertyId, amenitiesInfo), null, () => {
+      clearWizardDraft(propertyId, 'amenities');
+      amenitiesDirtyRef.current = false;
       setAmenitiesComplete(true);
       return finishStep('amenities', 'rooms');
     });
@@ -1383,6 +1451,7 @@ export function PropertyInfoPage({ property, onPropertyChange }) {
       if (category) setActiveRoomCategoryId(category.id);
     }, () => {
       clearRoomDraft(propertyId, editingRoom || 'new');
+      roomDirtyRef.current = false;
       setEditingRoom(null);
       // Fix round: once every flagged room is saved, the Rooms step counts as fixed.
       if (fixRound && roomId && flaggedRoomIds.includes(roomId)) {
@@ -1594,6 +1663,7 @@ export function PropertyInfoPage({ property, onPropertyChange }) {
       if (pageIdx !== -1) setActivePolicyPage(pageIdx);
     }, (next) => {
       clearPolicyDraft(propertyId);
+      policiesDirtyRef.current = false;
       // Keep the answers on screen (they include what the Rules endpoints saved); refresh the rules view quietly.
       getRules(propertyId).then((data) => { if (mountedRef.current) setRulesView(data); }).catch(() => {});
       setPoliciesComplete(true);
@@ -1601,43 +1671,82 @@ export function PropertyInfoPage({ property, onPropertyChange }) {
     });
   };
 
+  // Persist unsaved edits on the current step to draft whenever the partner moves back or leaves without clicking Save.
+  const saveCurrentSectionDraft = (section = activeSection) => {
+    let savedAny = false;
+    if (section === 'basic' && basicDirtyRef.current) {
+      writeWizardDraft(propertyId, 'basic', info);
+      savedAny = true;
+      if (Object.keys(validateBasicInfo(info)).length === 0) {
+        saveWizardBasic(propertyId, info)
+          .then((next) => {
+            clearWizardDraft(propertyId, 'basic');
+            basicDirtyRef.current = false;
+            if (mountedRef.current) onPropertyChange(next);
+          })
+          .catch(() => { /* local draft already saved */ });
+      }
+    } else if (section === 'location' && locationDirtyRef.current) {
+      writeWizardDraft(propertyId, 'location', { location: locationInfo, reach: reachInfo });
+      savedAny = true;
+      if (Object.keys(validateLocationInfo(locationInfo)).length === 0) {
+        saveWizardLocation(propertyId, locationInfo)
+          .then((next) => {
+            if (mountedRef.current) onPropertyChange(next);
+          })
+          .catch(() => { /* local draft already saved */ });
+      }
+    } else if (section === 'amenities' && amenitiesDirtyRef.current) {
+      writeWizardDraft(propertyId, 'amenities', amenitiesInfo);
+      savedAny = true;
+      const answerMap = new Map();
+      for (const category of AMENITY_CATEGORIES) {
+        for (const item of category.items) {
+          const val = amenitiesInfo[category.id]?.[item.id];
+          if (val === 'yes' || val === 'no') answerMap.set(item.id, val === 'yes');
+        }
+      }
+      if (answerMap.size > 0) {
+        saveAmenityAnswers(propertyId, Array.from(answerMap, ([code, available]) => ({ code, available })))
+          .catch(() => { /* local draft already saved */ });
+      }
+    } else if (section === 'rooms' && editingRoom && roomDirtyRef.current) {
+      writeRoomDraft(propertyId, editingRoom, roomsInfo);
+      savedAny = true;
+    } else if (section === 'policies' && policiesDirtyRef.current) {
+      writePolicyDraft(propertyId, policiesInfo);
+      savedAny = true;
+    }
+    return savedAny;
+  };
+
+  const saveDraftRef = useRef(saveCurrentSectionDraft);
+  saveDraftRef.current = saveCurrentSectionDraft;
+  useEffect(() => {
+    const onBeforeUnload = () => { saveDraftRef.current(); };
+    window.addEventListener('beforeunload', onBeforeUnload);
+    return () => {
+      window.removeEventListener('beforeunload', onBeforeUnload);
+      saveDraftRef.current();
+    };
+  }, []);
+
   const selectSection = (sectionId) => {
-    if (sectionId === 'basic') {
-      setActiveSection('basic');
+    if (sectionId === activeSection) return;
+    const canOpen = sectionId === 'basic'
+      || (sectionId === 'location' && basicComplete)
+      || (sectionId === 'amenities' && basicComplete && locationComplete)
+      || (sectionId === 'rooms' && basicComplete && locationComplete && amenitiesComplete)
+      || (sectionId === 'photos' && basicComplete && locationComplete && amenitiesComplete && roomsComplete)
+      || (sectionId === 'policies' && basicComplete && locationComplete && amenitiesComplete && roomsComplete && photosComplete)
+      || (sectionId === 'legal' && basicComplete && locationComplete && amenitiesComplete && roomsComplete && photosComplete && policiesComplete);
+    if (!canOpen) {
       setNotice(null);
       return;
     }
-    if (sectionId === 'location' && basicComplete) {
-      setActiveSection('location');
-      setNotice(null);
-      return;
-    }
-    if (sectionId === 'amenities' && basicComplete && locationComplete) {
-      setActiveSection('amenities');
-      setNotice(null);
-      return;
-    }
-    if (sectionId === 'rooms' && basicComplete && locationComplete && amenitiesComplete) {
-      setActiveSection('rooms');
-      setNotice(null);
-      return;
-    }
-    if (sectionId === 'photos' && basicComplete && locationComplete && amenitiesComplete && roomsComplete) {
-      setActiveSection('photos');
-      setNotice(null);
-      return;
-    }
-    if (sectionId === 'policies' && basicComplete && locationComplete && amenitiesComplete && roomsComplete && photosComplete) {
-      setActiveSection('policies');
-      setNotice(null);
-      return;
-    }
-    if (sectionId === 'legal' && basicComplete && locationComplete && amenitiesComplete && roomsComplete && photosComplete && policiesComplete) {
-      setActiveSection('legal');
-      setNotice(null);
-      return;
-    }
-    setNotice(null);
+    const savedDraft = saveCurrentSectionDraft(activeSection);
+    setActiveSection(sectionId);
+    setNotice(savedDraft ? { kind: 'info', text: 'Unsaved changes saved to draft.' } : null);
   };
 
   // Banner "step" link: open it (if unlocked) and bring its form into view.
@@ -2214,7 +2323,19 @@ export function PropertyInfoPage({ property, onPropertyChange }) {
               </SectionCard>
               <div className="pi-actions pi-amenity-actions">
                 {rooms.length > 0
-                  ? <button type="button" className="btn btn-light" onClick={() => { setEditingRoom(null); setNotice(null); }}>Back to rooms</button>
+                  ? (
+                    <button
+                      type="button"
+                      className="btn btn-light"
+                      onClick={() => {
+                        const savedDraft = saveCurrentSectionDraft('rooms');
+                        setEditingRoom(null);
+                        setNotice(savedDraft ? { kind: 'info', text: 'Unsaved room changes saved to draft.' } : null);
+                      }}
+                    >
+                      Back to rooms
+                    </button>
+                  )
                   : <button type="button" className="btn btn-light" onClick={() => selectSection('amenities')}>Back to Amenities</button>}
                 {isRoomSaveStep ? (
                   <button key="save" type="submit" className="btn btn-primary" disabled={saving || photoBusy}>{saving ? 'Saving…' : <>Save room<CheckCircle2 size={16} aria-hidden="true" /></>}</button>
@@ -2623,9 +2744,10 @@ export function PropertyInfoPage({ property, onPropertyChange }) {
                     type="button"
                     className="btn btn-light"
                     onClick={() => {
+                      const savedDraft = saveCurrentSectionDraft('policies');
                       const prevPage = activePolicyPage - 1;
                       setActivePolicyPage(prevPage);
-                      setNotice(null);
+                      setNotice(savedDraft ? { kind: 'info', text: 'Unsaved changes saved to draft.' } : null);
                       showNewTab(`[data-policy-page="${prevPage}"]`);
                     }}
                     disabled={saving}
@@ -2821,7 +2943,7 @@ export function PropertyInfoPage({ property, onPropertyChange }) {
               </SectionCard>
 
               <div className="pi-actions">
-                <Link to={PARTNER_PATHS.properties} className="btn btn-light">Back to Your properties</Link>
+                <Link to={PARTNER_PATHS.properties} className="btn btn-light" onClick={() => saveCurrentSectionDraft()}>Back to Your properties</Link>
                 <button type="submit" className="btn btn-primary" disabled={saving || photoBusy}>{saving ? 'Saving…' : <>Save &amp; continue<ArrowRight size={16} aria-hidden="true" /></>}</button>
               </div>
             </form>
