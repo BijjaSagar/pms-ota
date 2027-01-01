@@ -74,6 +74,27 @@ export function updateManagedProperty(propertyId, body, opts) {
   return superAdminApi.patch(`${BASE}/properties/${enc(propertyId)}`, body, opts);
 }
 
+/** Give one hotel to another Relationship Manager (null: back to the Super Admin). */
+export function assignPropertyRm(propertyId, rmId, opts) {
+  return superAdminApi.patch(`${BASE}/properties/${enc(propertyId)}/rm`, { rmId: rmId || null }, opts);
+}
+
+// ---------- Cities of Relationship Managers (one RM per hotel, by city) ----------
+/** Cities hotels use: hotels, hotels without RM, RMs covering each. */
+export function listRmCities(opts) {
+  return superAdminApi.get(`${BASE}/rm-cities`, opts);
+}
+
+/** Replace the cities of an RM; hotels of added / removed cities are re-routed. */
+export function setRmCities(rmId, cities, opts) {
+  return superAdminApi.put(`${BASE}/rms/${enc(rmId)}/cities`, { cities }, opts);
+}
+
+/** Route every submitted hotel to one RM of its city now. */
+export function routeAllHotels(opts) {
+  return superAdminApi.post(`${BASE}/rm-cities/route`, undefined, opts);
+}
+
 // ---------- Settings ----------
 export function getPlatformSettings(opts) {
   return superAdminApi.get(`${BASE}/settings`, opts);

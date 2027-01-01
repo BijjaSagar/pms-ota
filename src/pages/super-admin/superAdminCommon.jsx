@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AlertCircle, RotateCw } from 'lucide-react';
 import { toUserMessage } from '../../lib/api/userMessage.js';
-import { fetchAdminFile, toAdminFilePath } from '../../lib/api/superAdminApprovals.js';
+import { useApprovalsApi } from '../../lib/context/ApprovalsApiContext.jsx';
 
 export const SA_ROLE_LABELS = {
   SUPER_ADMIN: 'Super Admin',
@@ -78,6 +78,8 @@ export function useDebounced(value, delay = 300) {
  * Public URLs are returned unchanged. The object URL is revoked when the url changes or on unmount.
  */
 export function useAdminFileUrl(url, { enabled = true } = {}) {
+  // Super Admin or RM session, whichever console the screen runs in.
+  const api = useApprovalsApi();
   const [state, setState] = useState({ src: null, type: '', loading: false, error: null });
   const [attempt, setAttempt] = useState(0);
   const objectUrlRef = useRef(null);
@@ -87,14 +89,14 @@ export function useAdminFileUrl(url, { enabled = true } = {}) {
       setState({ src: null, type: '', loading: false, error: null });
       return undefined;
     }
-    const path = toAdminFilePath(url);
+    const path = api.toFilePath(url);
     if (!path) {
       setState({ src: url, type: '', loading: false, error: null });
       return undefined;
     }
     const controller = new AbortController();
     setState({ src: null, type: '', loading: true, error: null });
-    fetchAdminFile(path, { signal: controller.signal })
+    api.fetchFile(path, { signal: controller.signal })
       .then((blob) => {
         if (controller.signal.aborted) return;
         const objectUrl = URL.createObjectURL(blob);
@@ -112,7 +114,7 @@ export function useAdminFileUrl(url, { enabled = true } = {}) {
         objectUrlRef.current = null;
       }
     };
-  }, [url, enabled, attempt]);
+  }, [api, url, enabled, attempt]);
 
   const retry = useCallback(() => setAttempt((n) => n + 1), []);
   return { ...state, retry };

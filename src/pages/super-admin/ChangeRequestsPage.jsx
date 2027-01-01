@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { AlertCircle, ArrowLeft, ArrowRight, Check, Clock, Info, MapPin, X } from 'lucide-react';
 import { useSuperAdminAuth } from '../../lib/context/SuperAdminAuthContext.jsx';
-import { decideChangeRequest, getChangeRequest, listChangeRequests } from '../../lib/api/superAdminApprovals.js';
+import { useApprovalsApi } from '../../lib/context/ApprovalsApiContext.jsx';
 import SuperAdminShell, { useSaToast } from './SuperAdminShell.jsx';
 import RequestedChangeDetail, { stageText } from './RequestedChangeDetail.jsx';
 import {
@@ -250,6 +250,7 @@ function RequestRow({ item, onOpen }) {
 // ---------------------------------------------------------------------------------------
 
 function RequestDetail({ requestId, canEdit, onBack, onToast, onChanged, onName, refreshKey }) {
+  const api = useApprovalsApi();
   const [state, setState] = useState({ data: null, loading: true, error: null });
   const [reload, setReload] = useState(0);
   const [mode, setMode] = useState(null); // 'approve' | 'reject' (confirm open)
@@ -260,7 +261,7 @@ function RequestDetail({ requestId, canEdit, onBack, onToast, onChanged, onName,
   useEffect(() => {
     const controller = new AbortController();
     setState((s) => ({ ...s, loading: true, error: null }));
-    getChangeRequest(requestId, { signal: controller.signal })
+    api.getChangeRequest(requestId, { signal: controller.signal })
       .then((data) => {
         if (controller.signal.aborted) return;
         setState({ data, loading: false, error: null });
@@ -284,7 +285,7 @@ function RequestDetail({ requestId, canEdit, onBack, onToast, onChanged, onName,
     setBusy(true);
     setErrors([]);
     try {
-      await decideChangeRequest(requestId, { action: mode, note });
+      await api.decideChangeRequest(requestId, { action: mode, note });
       onToast(mode === 'approve' ? 'Change approved and published.' : 'Change rejected. The partner can see your note.');
       setMode(null);
       setNote('');
@@ -496,6 +497,22 @@ const DEFAULT_FILTERS = { status: 'REQUESTED', section: '', page: 1 };
 
 export default function ChangeRequestsPage() {
   const { admin, isAuthenticated } = useSuperAdminAuth();
+  return (
+    <ChangeRequestsWorkspace
+      ready={isAuthenticated}
+      canEdit={canDecide(admin)}
+      renderShell={(shell, children) => (
+        <SuperAdminShell active="change-requests" {...shell}>
+          {children}
+        </SuperAdminShell>
+      )}
+    />
+  );
+}
+
+/** Change Requests list + details inside a console shell (Super Admin or RM, see ApprovalsWorkspace). */
+export function ChangeRequestsWorkspace({ ready, canEdit, renderShell }) {
+  const api = useApprovalsApi();
   const [searchParams, setSearchParams] = useSearchParams();
   const requestedId = searchParams.get('property'); // a "Changes requested" property
   const selectedId = searchParams.get('id') || requestedId;
@@ -508,7 +525,6 @@ export default function ChangeRequestsPage() {
   const [countsVersion, setCountsVersion] = useState(0);
   const [detailRefresh, setDetailRefresh] = useState(0);
   const [detailName, setDetailName] = useState('');
-  const canEdit = canDecide(admin);
 
   const setFilters = useCallback((patch, { keepPage = false } = {}) => {
     setFiltersState((f) => ({ ...f, ...patch, page: keepPage ? patch.page ?? f.page : 1 }));
@@ -519,10 +535,10 @@ export default function ChangeRequestsPage() {
   }, [q]);
 
   useEffect(() => {
-    if (!isAuthenticated || selectedId) return undefined;
+    if (!ready || selectedId) return undefined;
     const controller = new AbortController();
     setList((s) => ({ ...s, loading: true, error: null }));
-    listChangeRequests(
+    api.listChangeRequests(
       {
         status: filters.status,
         section: filters.status === 'REQUESTED' ? '' : filters.section,
@@ -540,7 +556,7 @@ export default function ChangeRequestsPage() {
         setList((s) => ({ ...s, loading: false, error }));
       });
     return () => controller.abort();
-  }, [isAuthenticated, selectedId, filters, q, listReload]);
+  }, [api, ready, selectedId, filters, q, listReload]);
 
   const back = useCallback(() => setSearchParams({}), [setSearchParams]);
   const onChanged = useCallback(() => {
@@ -548,31 +564,32 @@ export default function ChangeRequestsPage() {
     setListReload((n) => n + 1);
   }, []);
 
-  return (
-    <SuperAdminShell
-      active="change-requests"
-      crumbs={
-        selectedId
-          ? [{ label: 'Change Requests', onClick: back }, { label: detailName || 'Change request' }]
-          : [{ label: 'Change Requests' }]
-      }
-      search={search}
-      onSearch={(value) => {
-        setSearch(value);
-        if (selectedId) back();
-      }}
-      searchPlaceholder="Search property, reference or partner…"
-      onRefresh={() => {
-        setCountsVersion((n) => n + 1);
-        setListReload((n) => n + 1);
-        if (selectedId) setDetailRefresh((n) => n + 1);
-      }}
-      helpText="Open a change request to compare the live value with the partner's proposed value, then approve or reject it."
-      toast={toast}
-      onToast={setToast}
-      changesPending={!selectedId && list.data?.counts?.waiting != null ? list.data.counts.waiting : undefined}
-      countsVersion={countsVersion}
-    >
+  const shell = {
+    crumbs: selectedId
+      ? [{ label: 'Change Requests', onClick: back }, { label: detailName || 'Change request' }]
+      : [{ label: 'Change Requests' }],
+    search,
+    onSearch: (value) => {
+      setSearch(value);
+      if (selectedId) back();
+    },
+    searchPlaceholder: 'Search property, reference or partner…',
+    onRefresh: () => {
+      setCountsVersion((n) => n + 1);
+      setListReload((n) => n + 1);
+      if (selectedId) setDetailRefresh((n) => n + 1);
+    },
+    helpText: "Open a change request to compare the live value with the partner's proposed value, then approve or reject it.",
+    toast,
+    onToast: setToast,
+    changesPending: !selectedId && list.data?.counts?.waiting != null ? list.data.counts.waiting : undefined,
+    countsVersion,
+    selectedId,
+  };
+
+  return renderShell(
+    shell,
+    <>
       {requestedId ? (
         <RequestedChangeDetail
           key={`${requestedId}-${searchParams.get('round') ?? ''}`}
@@ -614,6 +631,6 @@ export default function ChangeRequestsPage() {
           }}
         />
       )}
-    </SuperAdminShell>
+    </>,
   );
 }
