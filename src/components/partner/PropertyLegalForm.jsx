@@ -275,6 +275,29 @@ function YesNoField({ name, legend, value, onChange, error, flag, required = fal
   );
 }
 
+// Non-sensitive legal draft storage (never stores raw PAN, GSTIN, or bank account numbers).
+const legalDraftKey = (propertyId) => `triponx:wizard-draft:${propertyId}:legal`;
+const SAFE_LEGAL_DRAFT_KEYS = ['legalName', 'hasGst', 'accountHolder', 'bankName', 'ifsc', 'accountType', 'branch', 'gstEntityName', 'declaration'];
+function readLegalDraft(propertyId) {
+  try {
+    const raw = window.localStorage?.getItem(legalDraftKey(propertyId));
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
+function writeLegalDraft(propertyId, form) {
+  try {
+    const safe = Object.fromEntries(SAFE_LEGAL_DRAFT_KEYS.map((key) => [key, form[key]]));
+    window.localStorage?.setItem(legalDraftKey(propertyId), JSON.stringify(safe));
+  } catch { /* ignore */ }
+}
+function clearLegalDraft(propertyId) {
+  try {
+    window.localStorage?.removeItem(legalDraftKey(propertyId));
+  } catch { /* ignore */ }
+}
+
 // Compliance (optional block) form keys: a flag on one of them opens that block.
 const COMPLIANCE_KEYS = ['hasTan', 'tanNumber', 'msmeRegistered', 'msmeCategory', 'msmeNumber', 'companyRegistered', 'companyType',
   'companyRegistrationNumber', 'companyRegistrationName', 'companyRegisteredOn'];
@@ -288,8 +311,12 @@ export function PropertyLegalForm({ property, review = null, SectionCard, allOth
   const complianceRef = useRef(null);
   const busyRef = useRef(false);
   const [busy, setBusy] = useState('');
-  const [form, setForm] = useState(() => formFrom(saved, null));
-  const [dirty, setDirty] = useState(!saved);
+  const initialDraft = readLegalDraft(property.id);
+  const [form, setForm] = useState(() => {
+    const base = formFrom(saved, null);
+    return initialDraft ? { ...base, ...initialDraft } : base;
+  });
+  const [dirty, setDirty] = useState(!saved || Boolean(initialDraft));
   const [errors, setErrors] = useState({});
   // Finance view (GET .../information/finance): bank check, hotel PAN, GST entity name, TAN / MSME / company.
   const [finance, setFinance] = useState(null);
@@ -298,8 +325,23 @@ export function PropertyLegalForm({ property, review = null, SectionCard, allOth
   const [saveVersion, setSaveVersion] = useState(0);
   const [compliance, setCompliance] = useState(EMPTY_COMPLIANCE);
   const [complianceErrors, setComplianceErrors] = useState({});
-  const touchedRef = useRef(false);
+  const touchedRef = useRef(Boolean(initialDraft));
   const complianceTouchedRef = useRef(false);
+  const formStateRef = useRef(form);
+  formStateRef.current = form;
+  const dirtyRef = useRef(dirty);
+  dirtyRef.current = dirty;
+
+  const saveDraftIfDirty = () => {
+    if (!dirtyRef.current || !touchedRef.current) return false;
+    writeLegalDraft(property.id, formStateRef.current);
+    return true;
+  };
+
+  useEffect(() => () => {
+    saveDraftIfDirty();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [property.id]);
 
   const loadRevealedSecrets = async () => {
     if (revealingSecrets || revealedSecrets) return;
@@ -403,6 +445,8 @@ export function PropertyLegalForm({ property, review = null, SectionCard, allOth
       const view = await saveWizardTaxExtras(property.id, clean);
       if (view) setFinance(view);
       trackFormSubmit({ formName: 'PROPERTY_LEGAL_DETAILS', moduleName: 'PARTNER_HUB', success: true, recordType: 'PROPERTY', recordId: property.id });
+      clearLegalDraft(property.id);
+      touchedRef.current = false;
       setForm(formFrom(next.legal, view ?? finance));
       setRevealedSecrets(null);
       setSaveVersion((v) => v + 1);
@@ -715,7 +759,17 @@ export function PropertyLegalForm({ property, review = null, SectionCard, allOth
       )}
 
       <div className="pi-actions pi-amenity-actions">
-        <button type="button" className="btn btn-light" onClick={onBack}>Back to Policies</button>
+        <button
+          type="button"
+          className="btn btn-light"
+          onClick={() => {
+            const savedDraft = saveDraftIfDirty();
+            onBack();
+            if (savedDraft) notify({ kind: 'info', text: 'Unsaved changes saved to draft.' });
+          }}
+        >
+          Back to Policies
+        </button>
         {complete && allOtherComplete && (
           <button type="button" className="btn btn-primary" disabled={Boolean(busy)} onClick={submit}>
             {busy === 'submit' ? 'Submitting…' : 'Submit property'}
