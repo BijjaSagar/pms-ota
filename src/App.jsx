@@ -40,6 +40,15 @@ const RmDomain = lazy(() => import('./pages/rm/RmDomain.jsx'));
 const RmLoginPage = lazy(() => import('./pages/rm/RmLoginPage.jsx'));
 const RmHomePage = lazy(() => import('./pages/rm/RmHomePage.jsx'));
 const RmPasswordPage = lazy(() => import('./pages/rm/RmPasswordPage.jsx'));
+const RmPartnersPage = lazy(() => import('./pages/rm/RmPartnersPage.jsx'));
+const RmPartnerPage = lazy(() => import('./pages/rm/RmPartnerPage.jsx'));
+const RmPropertyPage = lazy(() => import('./pages/rm/RmPropertyPage.jsx'));
+const RmAlertsPage = lazy(() => import('./pages/rm/RmAlertsPage.jsx'));
+const RmTasksPage = lazy(() => import('./pages/rm/RmTasksPage.jsx'));
+const RmNotesPage = lazy(() => import('./pages/rm/RmNotesPage.jsx'));
+const RmOnboardingPage = lazy(() => import('./pages/rm/RmOnboardingPage.jsx'));
+const RmReportsPage = lazy(() => import('./pages/rm/RmReportsPage.jsx'));
+const PartnerInvitePage = lazy(() => import('./pages/PartnerInvitePage.jsx'));
 const SuperAdminDashboardPage = lazy(() => import('./pages/super-admin/SuperAdminDashboardPage.jsx'));
 const SuperAdminPropertyApprovalsPage = lazy(() => import('./pages/super-admin/PropertyApprovalsPage.jsx'));
 const SuperAdminChangeRequestsPage = lazy(() => import('./pages/super-admin/ChangeRequestsPage.jsx'));
@@ -211,6 +220,8 @@ export default function App() {
         <Route path="list-property/margin-offers" element={<PartnerMarginOffersPage />} />
         <Route path="list-property/reports" element={<PartnerReportsPage />} />
         <Route path="list-property/action-center" element={<PartnerActionCenterPage />} />
+        {/* RM05: the owner opens the e-mailed invitation and sets a password */}
+        <Route path="list-property/invite/:token" element={<PartnerInvitePage />} />
         {/* Modules not built yet show "Coming soon" */}
         <Route path="list-property/module/:moduleId" element={<PartnerModuleSoonPage />} />
         <Route path="list-property/dashboard" element={<Navigate replace to="/list-property/properties" />} />
@@ -252,6 +263,14 @@ export default function App() {
           <Route path="login" element={<RmLoginPage />} />
           <Route path="first-sign-in" element={<RmPasswordPage />} />
           <Route path="change-password" element={<RmPasswordPage />} />
+          <Route path="partners" element={<RmPartnersPage />} />
+          <Route path="partners/:partnerId" element={<RmPartnerPage />} />
+          <Route path="properties/:propertyId" element={<RmPropertyPage />} />
+          <Route path="alerts" element={<RmAlertsPage />} />
+          <Route path="tasks" element={<RmTasksPage />} />
+          <Route path="notes" element={<RmNotesPage />} />
+          <Route path="onboarding" element={<RmOnboardingPage />} />
+          <Route path="reports" element={<RmReportsPage />} />
         </Route>
         <Route path="search" element={<LegacySearch />} />
         <Route path="stay/:id" element={<LegacyStay />} />

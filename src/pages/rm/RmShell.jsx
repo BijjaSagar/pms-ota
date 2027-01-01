@@ -21,15 +21,15 @@ import { rmHome } from './rmHome.js';
 import { RouteLoading } from '../../components/AppStatus.jsx';
 import './rm.css';
 
-// The RM screens of the PDF (pages 32-37). `ready` ones open; the others are built in the next steps.
+// The RM screens of the PDF (pages 32-37).
 export const RM_MENU = [
   { id: 'portfolio', label: 'Portfolio', path: '/rm', Icon: LayoutDashboard, ready: true },
-  { id: 'partners', label: 'My partners', path: '/rm/partners', Icon: Users },
-  { id: 'alerts', label: 'Alerts', path: '/rm/alerts', Icon: Bell },
-  { id: 'tasks', label: 'Tasks for partners', path: '/rm/tasks', Icon: ClipboardList },
-  { id: 'notes', label: 'Notes on calls & visits', path: '/rm/notes', Icon: NotebookPen },
-  { id: 'onboarding', label: 'Register a partner', path: '/rm/onboarding', Icon: UserPlus },
-  { id: 'reports', label: 'Reports', path: '/rm/reports', Icon: BarChart3 },
+  { id: 'partners', label: 'My partners', path: '/rm/partners', Icon: Users, ready: true },
+  { id: 'alerts', label: 'Alerts', path: '/rm/alerts', Icon: Bell, ready: true },
+  { id: 'tasks', label: 'Tasks for partners', path: '/rm/tasks', Icon: ClipboardList, ready: true },
+  { id: 'notes', label: 'Notes on calls & visits', path: '/rm/notes', Icon: NotebookPen, ready: true },
+  { id: 'onboarding', label: 'Register a partner', path: '/rm/onboarding', Icon: UserPlus, ready: true },
+  { id: 'reports', label: 'Reports', path: '/rm/reports', Icon: BarChart3, ready: true },
 ];
 
 function initials(name = '') {
@@ -80,7 +80,7 @@ export default function RmShell({ title, children }) {
         <nav className="rm-nav">
           {RM_MENU.map(({ id, label, path, Icon, ready }) => (
             ready ? (
-              <NavLink key={id} to={path} end className={({ isActive }) => `rm-nav-item ${isActive ? 'is-active' : ''}`}>
+              <NavLink key={id} to={path} end={path === '/rm'} className={({ isActive }) => `rm-nav-item ${isActive ? 'is-active' : ''}`}>
                 <Icon size={16} aria-hidden="true" /> <span>{label}</span>
               </NavLink>
             ) : (
