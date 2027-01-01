@@ -27,6 +27,8 @@ import {
   updatePartnerStatus,
   updatePartnerTicket,
 } from '../../lib/api/superAdminManagement.js';
+import TestDeleteButton from '../../components/TestDeleteButton.jsx';
+import { saTestDeleteApi } from '../../lib/api/superAdminApprovals.js';
 import SuperAdminShell, { useSaToast } from './SuperAdminShell.jsx';
 import {
   SaErrorBlock,
@@ -393,7 +395,14 @@ export default function SuperAdminPartnerDetailsPage() {
                                 onClick={() => navigate(`/super-admin/properties/${prop.id}`)}
                               >
                                 Manage <ArrowRight size={12} aria-hidden="true" />
-                              </button>
+                              </button>{' '}
+                              <TestDeleteButton
+                                api={saTestDeleteApi}
+                                path={`properties/${prop.id}`}
+                                property={prop.id}
+                                what="this hotel"
+                                onDeleted={() => { setToast('The hotel was deleted.'); reload(); }}
+                              />
                             </td>
                           </tr>
                         ))}
@@ -603,7 +612,13 @@ export default function SuperAdminPartnerDetailsPage() {
                                 <option value="IN_PROGRESS">In progress</option>
                                 <option value="RESOLVED">Resolved</option>
                                 <option value="CLOSED">Closed</option>
-                              </select>
+                              </select>{' '}
+                              <TestDeleteButton
+                                api={saTestDeleteApi}
+                                path={`partners/${partner.id}/tickets/${t.id}`}
+                                what={`ticket ${t.ticketNumber}`}
+                                onDeleted={() => { setToast(`Ticket ${t.ticketNumber} deleted.`); reload(); }}
+                              />
                             </td>
                           </tr>
                         ))}

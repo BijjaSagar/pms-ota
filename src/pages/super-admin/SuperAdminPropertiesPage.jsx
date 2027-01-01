@@ -14,6 +14,8 @@ import {
   listManagedProperties,
   updateManagedProperty,
 } from '../../lib/api/superAdminManagement.js';
+import TestDeleteButton from '../../components/TestDeleteButton.jsx';
+import { saTestDeleteApi } from '../../lib/api/superAdminApprovals.js';
 import SuperAdminShell, { useSaToast } from './SuperAdminShell.jsx';
 import {
   SaErrorBlock,
@@ -222,6 +224,13 @@ export default function SuperAdminPropertiesPage() {
                   >
                     Review <ArrowRight size={13} aria-hidden="true" />
                   </button>
+                  <TestDeleteButton
+                    api={saTestDeleteApi}
+                    path={`properties/${prop.id}`}
+                    property={prop.id}
+                    what="this hotel"
+                    onDeleted={() => { setToast(`${prop.name || 'The hotel'} was deleted.`); reload(); }}
+                  />
                 </div>
               </div>
 

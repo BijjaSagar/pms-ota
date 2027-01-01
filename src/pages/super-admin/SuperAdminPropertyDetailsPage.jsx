@@ -18,6 +18,8 @@ import {
   listManagedProperties,
   updateManagedProperty,
 } from '../../lib/api/superAdminManagement.js';
+import TestDeleteButton from '../../components/TestDeleteButton.jsx';
+import { saTestDeleteApi } from '../../lib/api/superAdminApprovals.js';
 import SuperAdminShell, { useSaToast } from './SuperAdminShell.jsx';
 import {
   SaErrorBlock,
@@ -144,6 +146,15 @@ export default function SuperAdminPropertyDetailsPage() {
         <button type="button" className="sa-outline-btn" onClick={() => navigate('/super-admin/properties')}>
           <ArrowLeft size={14} aria-hidden="true" /> Back to Properties
         </button>
+        <TestDeleteButton
+          api={saTestDeleteApi}
+          path={`properties/${propertyId}`}
+          property={propertyId}
+          what="this hotel"
+          label="Delete hotel"
+          small={false}
+          onDeleted={() => navigate('/super-admin/properties')}
+        />
       </div>
 
       {state.loading ? (

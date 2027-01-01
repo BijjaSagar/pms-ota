@@ -19,7 +19,7 @@ const id = (value) => encodeURIComponent(String(value ?? ''));
  * One approvals API bound to a session. `approvals` / `changes`: route bases; `filePrefix`: the path private
  * files start with (so public CDN urls are loaded by the browser as they are).
  */
-export function makeApprovalsApi({ session, approvals, changes, filePrefix, console: consoleName }) {
+export function makeApprovalsApi({ session, approvals, changes, filePrefix, console: consoleName, testDelete = null }) {
   const toFilePath = (url) => {
     if (typeof url !== 'string' || !url) return null;
     let path = url;
@@ -35,6 +35,8 @@ export function makeApprovalsApi({ session, approvals, changes, filePrefix, cons
   };
   return {
     console: consoleName,
+    /** Testing only: Delete buttons (null: none). */
+    testDelete,
     /** Queue. params: { tab, type, q, sort, page, pageSize, rm } */
     list(params, opts) {
       const q = typeof params?.q === 'string' ? params.q.trim().slice(0, 100) : undefined;

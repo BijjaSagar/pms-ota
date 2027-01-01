@@ -441,3 +441,8 @@
 .rm-review .sa-embed { display: grid; gap: 16px; min-width: 0; }
 .rm-review .sa-queue-head { display: none; }
 .rm-review .sa-hero-title { font-size: 22px; }
+
+/* Testing only: Delete buttons */
+.rm-back-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.rm-row-action .td-btn { margin-left: 6px; }
+.rm-permissions .td-btn { margin-left: 4px; }

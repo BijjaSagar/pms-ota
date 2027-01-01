@@ -11,6 +11,7 @@ import {
   Phone,
   Plus,
   Shield,
+  Target,
   Trash2,
   UserCheck,
   Users,
@@ -25,6 +26,7 @@ import {
 } from '../../lib/api/superAdminManagement.js';
 import SuperAdminShell, { useSaToast } from './SuperAdminShell.jsx';
 import { CitiesOverview, RmCitiesDialog } from './RmCities.jsx';
+import { RmTargetsDialog } from './RmTargets.jsx';
 import {
   SaErrorBlock,
   SaLoadingBlock,
@@ -68,6 +70,7 @@ export default function RelationshipManagersPage() {
   const [deleteError, setDeleteError] = useState('');
   const [busyId, setBusyId] = useState('');
   const [citiesFor, setCitiesFor] = useState(null);
+  const [targetsFor, setTargetsFor] = useState(null);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -324,6 +327,9 @@ export default function RelationshipManagersPage() {
                     <button type="button" className="sa-outline-btn" onClick={() => setCitiesFor(rm)}>
                       <MapPin size={13} aria-hidden="true" /> Cities
                     </button>
+                    <button type="button" className="sa-outline-btn" onClick={() => setTargetsFor(rm)}>
+                      <Target size={13} aria-hidden="true" /> Targets
+                    </button>
                     <button type="button" className="sa-outline-btn" onClick={() => openEdit(rm)}>
                       <Edit3 size={13} aria-hidden="true" /> Edit &amp; Cap
                     </button>
@@ -574,6 +580,14 @@ export default function RelationshipManagersPage() {
           </div>
         </div>,
         document.body,
+      )}
+
+      {targetsFor && (
+        <RmTargetsDialog
+          rm={targetsFor}
+          onClose={() => setTargetsFor(null)}
+          onSaved={(text) => setToast(text)}
+        />
       )}
 
       {citiesFor && (

@@ -5,6 +5,8 @@ import { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { BellRing, Check, Plus } from 'lucide-react';
 import { createNote, dateTime, day, getChoices, listNotes, NOTE_KIND, reminderDone, todayIst } from '../../lib/api/rmConsole.js';
+import TestDeleteButton from '../../components/TestDeleteButton.jsx';
+import { rmTestDeleteApi } from '../../lib/api/rmConsole.js';
 import RmShell from './RmShell.jsx';
 import { Empty, ErrorState, Field, Loading, Modal, Notice, PageHead, Pill, errorText, useRmData } from './rmUi.jsx';
 
@@ -182,7 +184,7 @@ export default function RmNotesPage() {
           ) : (
             <div className="rm-table-wrap">
               <table className="rm-table">
-                <thead><tr><th>Note</th><th>Kind</th><th>Date</th><th>By</th></tr></thead>
+                <thead><tr><th>Note</th><th>Kind</th><th>Date</th><th>By</th><th aria-label="Delete" /></tr></thead>
                 <tbody>
                   {data.items.map((n) => (
                     <tr key={n.id}>
@@ -194,6 +196,7 @@ export default function RmNotesPage() {
                       <td data-label="Kind"><Pill status="OPEN">{NOTE_KIND[n.kind]}</Pill></td>
                       <td data-label="Date">{dateTime(n.date)}</td>
                       <td data-label="By">{n.by}</td>
+                      <td className="rm-row-action"><TestDeleteButton api={rmTestDeleteApi} path={`notes/${n.id}`} what="this note" onDeleted={() => { setNotice({ tone: 'ok', text: 'Note deleted.' }); reload(); }} /></td>
                     </tr>
                   ))}
                 </tbody>

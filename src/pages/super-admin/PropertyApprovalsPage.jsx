@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import { useSuperAdminAuth } from '../../lib/context/SuperAdminAuthContext.jsx';
 import { useApprovalsApi } from '../../lib/context/ApprovalsApiContext.jsx';
+import TestDeleteButton from '../../components/TestDeleteButton.jsx';
 import { assignPropertyRm as assignHotelRm, listRms } from '../../lib/api/superAdminManagement.js';
 import SuperAdminShell, { useSaToast } from './SuperAdminShell.jsx';
 import {
@@ -537,7 +538,7 @@ function QueueView({ list, filters, setFilters, onOpen, onRetry, onReset }) {
                     </thead>
                     <tbody>
                       {items.map((prop) => (
-                        <QueueRow isRm={isRm} key={prop.propertyId} prop={prop} onOpen={onOpen} />
+                        <QueueRow isRm={isRm} key={prop.propertyId} prop={prop} onOpen={onOpen} onDeleted={onRetry} />
                       ))}
                     </tbody>
                   </table>
@@ -557,7 +558,8 @@ function QueueView({ list, filters, setFilters, onOpen, onRetry, onReset }) {
   );
 }
 
-function QueueRow({ prop, onOpen, isRm }) {
+function QueueRow({ prop, onOpen, isRm, onDeleted }) {
+  const api = useApprovalsApi();
   const open = () => onOpen(prop.propertyId);
   const place = [prop.city, prop.state].filter(Boolean).join(', ');
   const stars = starsLabel(prop.starRating);
@@ -649,17 +651,20 @@ function QueueRow({ prop, onOpen, isRm }) {
         </div>
       </td>
       <td>
-        <button
-          type="button"
-          className="sa-review-open-btn"
-          onClick={(e) => {
-            e.stopPropagation();
-            open();
-          }}
-        >
-          Review
-          <ArrowRight size={14} aria-hidden="true" />
-        </button>
+        <div className="sa-row-actions">
+          <button
+            type="button"
+            className="sa-review-open-btn"
+            onClick={(e) => {
+              e.stopPropagation();
+              open();
+            }}
+          >
+            Review
+            <ArrowRight size={14} aria-hidden="true" />
+          </button>
+          <TestDeleteButton api={api.testDelete} path={`properties/${prop.propertyId}`} property={prop.propertyId} what="this hotel" onDeleted={onDeleted} />
+        </div>
       </td>
     </tr>
   );
@@ -988,11 +993,20 @@ function ReviewDetail({ propertyId, canEdit, onBack, onToast, onChanged, onName,
 
   // ---------- render ----------
   const backButton = (
-    <div>
+    <div className="sa-row-actions is-split">
       <button type="button" className="sa-back-btn" onClick={onBack}>
         <ArrowLeft size={15} aria-hidden="true" />
         Back to all property approvals{queueTotal != null ? ` (${queueTotal})` : ''}
       </button>
+      <TestDeleteButton
+        api={api.testDelete}
+        path={`properties/${propertyId}`}
+        property={propertyId}
+        what="this hotel"
+        label="Delete hotel"
+        small={false}
+        onDeleted={() => { onToast('The hotel was deleted.'); onChanged(); onBack(); }}
+      />
     </div>
   );
 

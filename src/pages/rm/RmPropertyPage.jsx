@@ -1,14 +1,18 @@
 // RM04 Property (view) (/rm/properties/:id): content and sales data of an assigned property, read only.
 // Tabs: Content (all fields, PAN / GSTIN / account as last 4, no documents), Calendar (price, rooms,
 // stop-sell for 30 days; 365 can be chosen), Bookings (numbers and amounts, no guest names or contacts),
-// Content score (what is missing, with points).
+// Content score (what is missing, with points). Assisted editing (RmPropertyEdit.jsx): Edit buttons for the sections the
+// partner allowed, until the permission ends.
 import { useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, Ban, CheckCircle2, ChevronLeft, ChevronRight, CircleDashed, KeyRound } from 'lucide-react';
 import {
   dateTime, day, getRmCalendar, getRmProperty, inr, num, PROPERTY_STATUS, SECTION_LABEL, todayIst,
 } from '../../lib/api/rmConsole.js';
+import TestDeleteButton from '../../components/TestDeleteButton.jsx';
+import { rmTestDeleteApi } from '../../lib/api/rmConsole.js';
 import RmShell from './RmShell.jsx';
+import RmEditPanel, { useServerNow } from './RmPropertyEdit.jsx';
 import { Empty, ErrorState, Loading, PageHead, Pill, RmImage, Stat, useRmData } from './rmUi.jsx';
 
 const TABS = [
@@ -204,13 +208,33 @@ function ScoreTab({ score }) {
 
 export default function RmPropertyPage() {
   const { propertyId } = useParams();
+  const navigate = useNavigate();
   const [tab, setTab] = useState('content');
   const { data, error, loading, reload } = useRmData((signal) => getRmProperty(propertyId, { signal }), [propertyId]);
-  const granted = (data?.permissions ?? []).filter((p) => p.status === 'GRANTED');
+  // Only permissions this manager asked for: after a hotel moves to a new RM the
+  // previous RM's permission must not show here (the server gives it no access either).
+  const allowed = (data?.permissions ?? []).filter((p) => p.mine && p.status === 'GRANTED' && p.validUntil);
+  const ends = allowed.map((p) => p.validUntil).sort();
+  // Re-renders the moment the next permission ends, so the banner goes away with it.
+  const now = useServerNow(undefined, ends.find((t) => Date.parse(t) > Date.now()));
+  const granted = allowed.filter((p) => Date.parse(p.validUntil) > now);
 
   return (
     <RmShell title="Property">
-      {data && <Link to={`/rm/partners/${data.property.partnerId}`} className="rm-back"><ArrowLeft size={14} aria-hidden="true" /> Partner</Link>}
+      {data && (
+        <div className="rm-back-row">
+          <Link to={`/rm/partners/${data.property.partnerId}`} className="rm-back"><ArrowLeft size={14} aria-hidden="true" /> Partner</Link>
+          <TestDeleteButton
+            api={rmTestDeleteApi}
+            path={`properties/${propertyId}`}
+            property={propertyId}
+            what="this hotel"
+            label="Delete hotel"
+            small={false}
+            onDeleted={() => navigate(`/rm/partners/${data.property.partnerId}`)}
+          />
+        </div>
+      )}
       {!data && loading && <Loading />}
       {error && !data && <ErrorState error={error} onRetry={error.status === 404 ? undefined : reload} />}
       {data && (
@@ -223,10 +247,12 @@ export default function RmPropertyPage() {
             <div className="rm-banner is-info">
               <KeyRound size={15} aria-hidden="true" />
               <span>
-                The partner allowed you to edit {granted.flatMap((g) => g.sections).map((s) => SECTION_LABEL[s] ?? s).join(', ')} until {dateTime(granted[0].validUntil)}.
+                The partner allowed edits of {granted.map((g) => `${g.sections.map((s) => SECTION_LABEL[s] ?? s).join(', ')} until ${dateTime(g.validUntil)}`).join('; ')}.
               </span>
             </div>
           )}
+
+          <RmEditPanel propertyId={propertyId} onSaved={reload} />
 
           <div className="rm-tabs" role="tablist">
             {TABS.map(([id, label]) => (
