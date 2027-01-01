@@ -1,21 +1,131 @@
 // Partner Hub > Action Center. Tasks are derived live for the property last opened:
 //   - listing gaps from GET /partner/properties/:id/information/content-score (checks with a `task`)
 //   - today's operations from GET /partner/properties/:id/bookings (arrivals, departures, pending payment)
-// Refresh re-reads both; nothing is marked done unless the data says so.
+//   - tasks and permission requests of the partner's Relationship Manager (GET /partner/rm)
+// Refresh re-reads all; nothing is marked done unless the data says so (or the partner ticks a manager task).
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
-  AlertCircle, ArrowUpRight, CalendarCheck, ChevronDown, Clock3, RefreshCw, ShieldCheck,
+  AlertCircle, ArrowUpRight, CalendarCheck, Check, ChevronDown, Clock3, KeyRound, RefreshCw, ShieldCheck, UserRound,
 } from 'lucide-react';
 import { ACTION_FAQS } from '../../lib/data/actionCenter.js';
 import { getContentScore } from '../../lib/api/properties.js';
 import { listPropertyBookings } from '../../lib/api/bookings.js';
+import { decidePermission, getManagerItems, markManagerTaskDone, revokePermission } from '../../lib/api/partnerRm.js';
 import {
   CURRENT_PROPERTY, PARTNER_PATHS, currentPropertyId, propertyDetailsPath, propertyInformationSectionPath,
 } from './paths.js';
 import '../../styles/partner-action-center.css';
 import '../../styles/partner.css';
 import { toUserMessage } from '../../lib/api/userMessage.js';
+
+const SECTION_LABEL = {
+  basic: 'Basic info', location: 'Location', amenities: 'Amenities', rooms: 'Rooms & rate plans', photos: 'Photos & videos', policies: 'Rules & policies',
+};
+
+/** Partner Hub page a manager's task opens (ids from the RM console). */
+function managerLinkPath(link, propertyId) {
+  const view = { overview: 'overview', bookings: 'bookings', rates: 'rates-inventory', 'property-information': 'property-information', reviews: 'reviews', analytics: 'analytics' }[link];
+  if (view) return propertyDetailsPath(propertyId, view);
+  return { payments: PARTNER_PATHS.payments, promotions: PARTNER_PATHS.marginOffers, reports: PARTNER_PATHS.reports }[link] ?? null;
+}
+
+const shortDate = (iso) => new Date(iso.length === 10 ? `${iso}T00:00:00` : iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
+
+/** "From your Relationship Manager": tasks to tick off and permission requests to decide. */
+function ManagerCategory({ data, error, firstLoad, open, onToggle, onChanged, navigate }) {
+  const [busy, setBusy] = useState('');
+  const [actionError, setActionError] = useState('');
+  const act = async (key, run) => {
+    setBusy(key);
+    setActionError('');
+    try {
+      await run();
+      await onChanged();
+    } catch (err) {
+      setActionError(toUserMessage(err, { fallback: 'Could not save. Please try again.' }));
+    } finally {
+      setBusy('');
+    }
+  };
+  const tasks = data?.tasks ?? [];
+  const permissions = data?.permissions ?? [];
+  const count = tasks.length + permissions.filter((p) => p.status === 'REQUESTED').length;
+  const manager = data?.manager;
+  return (
+    <article className={`ac-category ac-manager ${open ? 'is-open' : ''}`}>
+      <button type="button" className="ac-category-head" aria-expanded={open} aria-controls="ac-category-manager" onClick={onToggle}>
+        <span className="ac-category-icon"><UserRound size={19} aria-hidden="true" /></span>
+        <span className="ac-category-copy">
+          <strong>From your Relationship Manager</strong>
+          <small>{manager ? `${manager.name}${manager.phone ? ` · ${manager.phone}` : ''} · ${manager.email}` : 'Tasks and requests from TriponX.'}</small>
+        </span>
+        <span className="ac-count">{firstLoad ? '…' : plural(count, 'task')}</span>
+        <ChevronDown size={18} aria-hidden="true" className={`ac-chevron ${open ? 'is-open' : ''}`} />
+      </button>
+      {open ? (
+        <div className="ac-task-list" id="ac-category-manager">
+          {error || actionError ? (
+            <div className="pi-notice is-error" role="alert"><AlertCircle size={16} aria-hidden="true" /><span>{actionError || error}</span></div>
+          ) : null}
+          {firstLoad ? <p className="ac-sub" role="status">Loading…</p> : null}
+          {!firstLoad && !error && count === 0 && permissions.length === 0 ? <p className="ac-sub">Nothing from your manager right now.</p> : null}
+          {permissions.map((p) => (
+            <div className="ac-task ac-task-permission" key={p.id}>
+              <div className="ac-task-top">
+                <span className="ac-task-icon"><KeyRound size={18} aria-hidden="true" /></span>
+                <span className={`ac-chip ac-priority ${p.status === 'REQUESTED' ? 'high' : 'low'}`}>{p.status === 'REQUESTED' ? 'Your decision' : 'Allowed'}</span>
+              </div>
+              <h3>{p.status === 'REQUESTED' ? `${p.requestedBy} asks to edit ${p.property.name}` : `${p.requestedBy} may edit ${p.property.name}`}</h3>
+              <p>
+                {p.sections.map((x) => SECTION_LABEL[x] ?? x).join(', ')} · {p.status === 'REQUESTED' ? `for ${plural(p.days, 'day')}` : `until ${new Date(p.validUntil).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}`}
+              </p>
+              <p className="ac-quote">“{p.reason}”</p>
+              <div className="ac-task-foot">
+                {p.status === 'REQUESTED' ? (
+                  <>
+                    <button type="button" className="ac-action" disabled={Boolean(busy)} onClick={() => act(`allow-${p.id}`, () => decidePermission(p.id, true))}>
+                      {busy === `allow-${p.id}` ? 'Saving…' : `Allow for ${plural(p.days, 'day')}`}
+                    </button>
+                    <button type="button" className="ac-action is-quiet" disabled={Boolean(busy)} onClick={() => act(`decline-${p.id}`, () => decidePermission(p.id, false))}>
+                      {busy === `decline-${p.id}` ? 'Saving…' : 'Decline'}
+                    </button>
+                  </>
+                ) : (
+                  <button type="button" className="ac-action is-quiet" disabled={Boolean(busy)} onClick={() => act(`revoke-${p.id}`, () => revokePermission(p.id))}>
+                    {busy === `revoke-${p.id}` ? 'Saving…' : 'End now'}
+                  </button>
+                )}
+              </div>
+            </div>
+          ))}
+          {tasks.map((t) => {
+            const to = t.link ? managerLinkPath(t.link, t.propertyId) : null;
+            return (
+              <div className="ac-task" key={t.id}>
+                <div className="ac-task-top">
+                  <span className="ac-task-icon"><ArrowUpRight size={18} aria-hidden="true" /></span>
+                  <span className={`ac-chip ac-priority ${t.late ? 'high' : 'medium'}`}>{t.late ? 'Late · ' : ''}Due {shortDate(t.due)}</span>
+                </div>
+                <h3>{t.title}</h3>
+                <p>{t.body}</p>
+                <p className="ac-task-meta">{t.property ? `${t.property} · ` : ''}from {t.setBy}</p>
+                <div className="ac-task-foot">
+                  {to ? (
+                    <button type="button" className="ac-action is-quiet" onClick={() => navigate(to)}>Open page <ArrowUpRight size={15} aria-hidden="true" /></button>
+                  ) : null}
+                  <button type="button" className="ac-action" disabled={Boolean(busy)} onClick={() => act(`done-${t.id}`, () => markManagerTaskDone(t.id))}>
+                    <Check size={15} aria-hidden="true" /> {busy === `done-${t.id}` ? 'Saving…' : 'Mark as done'}
+                  </button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      ) : null}
+    </article>
+  );
+}
 
 const plural = (count, word) => `${count} ${word}${count === 1 ? '' : 's'}`;
 
@@ -85,9 +195,10 @@ export function ActionCenter() {
   const [score, setScore] = useState(null);
   const [bookings, setBookings] = useState(null);
   const [loading, setLoading] = useState(hasProperty);
-  const [errors, setErrors] = useState({ score: '', bookings: '' });
+  const [manager, setManager] = useState(null);
+  const [errors, setErrors] = useState({ score: '', bookings: '', manager: '' });
   const [refreshedAt, setRefreshedAt] = useState(null);
-  const [openCategories, setOpenCategories] = useState({ 'listing-quality': true, operations: true });
+  const [openCategories, setOpenCategories] = useState({ manager: true, 'listing-quality': true, operations: true });
   const [openFaqs, setOpenFaqs] = useState({ 'how-works': true });
   const requestRef = useRef({ id: 0, controller: null });
 
@@ -99,17 +210,20 @@ export function ActionCenter() {
     requestRef.current = { id, controller };
     const stale = () => controller.signal.aborted || requestRef.current.id !== id;
     setLoading(true);
-    const [scoreResult, bookingsResult] = await Promise.allSettled([
+    const [scoreResult, bookingsResult, managerResult] = await Promise.allSettled([
       getContentScore(propertyId),
       listPropertyBookings(propertyId, { signal: controller.signal }),
+      getManagerItems(propertyId, { signal: controller.signal }),
     ]);
     if (stale()) return;
     const message = (result, fallback) => (result.status === 'rejected' ? toUserMessage(result.reason, { fallback }) : '');
     if (scoreResult.status === 'fulfilled') setScore(scoreResult.value);
     if (bookingsResult.status === 'fulfilled') setBookings(bookingsResult.value);
+    if (managerResult.status === 'fulfilled') setManager(managerResult.value);
     setErrors({
       score: message(scoreResult, 'Could not load your content score.'),
       bookings: message(bookingsResult, 'Could not load today’s bookings.'),
+      manager: message(managerResult, 'Could not load the tasks of your manager.'),
     });
     setRefreshedAt(new Date());
     setLoading(false);
@@ -142,7 +256,10 @@ export function ActionCenter() {
     },
   ], [score, bookings, errors, propertyId]);
 
+  const managerCount = (manager?.tasks.length ?? 0) + (manager?.permissions ?? []).filter((p) => p.status === 'REQUESTED').length;
+  const showManager = Boolean(manager?.manager || managerCount || manager?.permissions?.length || errors.manager);
   const allTasks = categories.flatMap((c) => c.tasks);
+  const actionsNeeded = allTasks.length + managerCount;
   const highPriorityCount = allTasks.filter((t) => t.priority === 'High').length;
   const firstLoad = loading && !refreshedAt;
 
@@ -171,7 +288,7 @@ export function ActionCenter() {
         <section className="ac-summary" aria-label="Action Center summary">
           <div className="ac-summary-item">
             <span className="ac-summary-label">Actions needed</span>
-            <strong>{firstLoad ? '–' : allTasks.length}</strong>
+            <strong>{firstLoad ? '–' : actionsNeeded}</strong>
           </div>
           <div className="ac-summary-item">
             <span className="ac-summary-label">High priority</span>
@@ -187,6 +304,17 @@ export function ActionCenter() {
       <div className="ac-layout">
         {hasProperty ? (
           <section className="ac-board" aria-label="Recommended actions" aria-busy={loading}>
+            {showManager ? (
+              <ManagerCategory
+                data={manager}
+                error={errors.manager}
+                firstLoad={firstLoad}
+                open={openCategories.manager}
+                onToggle={() => toggleCategory('manager')}
+                onChanged={load}
+                navigate={navigate}
+              />
+            ) : null}
             {categories.map((category) => {
               const { Icon } = category;
               const open = openCategories[category.id];
@@ -244,7 +372,7 @@ export function ActionCenter() {
           <div className="ac-info-card">
             <div className="ac-info-head">
               <span>Actions needed</span>
-              <strong>{hasProperty && !firstLoad ? allTasks.length : '–'}</strong>
+              <strong>{hasProperty && !firstLoad ? actionsNeeded : '–'}</strong>
             </div>
             <div className="ac-info-body">
               <h2>Action Center information</h2>
