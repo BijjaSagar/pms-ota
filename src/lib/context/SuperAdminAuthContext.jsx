@@ -1,6 +1,9 @@
 // Isolated Super Admin Portal Authentication Context (/super-admin/*).
 // Uses /api/v1/super-admin/auth/* with in-memory JWT + HttpOnly refresh cookie (tpx_super_admin_rt).
-// Never touches localStorage or sessionStorage.
+// PL01 session rules enforced on both client & server:
+//   - Ends automatically after 15 minutes without activity (useIdleSignOut('admin')).
+//   - Ends automatically after 12 hours at the latest (absolute sessionExpiresAt timer).
+// Never stores JWTs or refresh tokens in localStorage or sessionStorage.
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import {
   getSuperAdminAccessToken,
@@ -13,8 +16,16 @@ import {
   superAdminResendLoginCode,
   superAdminVerifyLogin,
 } from '../api/superAdminAuth.js';
+import {
+  clearActive,
+  isIdle,
+  markActive,
+  noteIdleSignOut,
+  useIdleSignOut,
+} from '../auth/idleSignOut.js';
 
 const SuperAdminAuthContext = createContext(null);
+export const MAX_SESSION_NOTICE_KEY = 'triponx.maxSessionEnded.admin';
 
 const superAdminChannel =
   typeof BroadcastChannel !== 'undefined'
@@ -48,11 +59,19 @@ async function refreshWithRetry() {
 function restoreSession() {
   pendingRestore ??= refreshWithRetry()
     .then(async (data) => {
-      if (data?.admin) return data.admin;
+      if (data?.admin) {
+        return {
+          admin: data.admin,
+          sessionExpiresAt: data.sessionExpiresAt ?? null,
+        };
+      }
       const profile = await superAdminMe();
-      return profile?.admin ?? profile ?? null;
+      return {
+        admin: profile?.admin ?? profile ?? null,
+        sessionExpiresAt: data?.sessionExpiresAt ?? null,
+      };
     })
-    .catch(() => null)
+    .catch(() => ({ admin: null, sessionExpiresAt: null }))
     .finally(() => {
       setTimeout(() => {
         pendingRestore = null;
@@ -63,14 +82,38 @@ function restoreSession() {
 
 export function SuperAdminAuthProvider({ children }) {
   const [admin, setAdmin] = useState(null);
+  const [sessionExpiresAt, setSessionExpiresAt] = useState(null);
   const [authReady, setAuthReady] = useState(false);
   const restoringRef = useRef(false);
+
+  const logout = useCallback(async () => {
+    try {
+      await superAdminLogout();
+    } finally {
+      clearActive('admin');
+      setAdmin(null);
+      setSessionExpiresAt(null);
+      announceSuperAdmin('logout');
+    }
+  }, []);
 
   const restore = useCallback(async () => {
     if (restoringRef.current) return;
     restoringRef.current = true;
+    // If the browser was closed or slept for > 15 min, enforce idle sign-out immediately.
+    if (isIdle('admin')) {
+      noteIdleSignOut('admin');
+      clearActive('admin');
+      await superAdminLogout().catch(() => {});
+      setAdmin(null);
+      setSessionExpiresAt(null);
+      setAuthReady(true);
+      restoringRef.current = false;
+      return;
+    }
     const found = await restoreSession();
-    setAdmin(found);
+    setAdmin(found?.admin ?? null);
+    setSessionExpiresAt(found?.sessionExpiresAt ?? null);
     setAuthReady(true);
     restoringRef.current = false;
   }, []);
@@ -79,12 +122,39 @@ export function SuperAdminAuthProvider({ children }) {
     restore();
   }, [restore]);
 
+  // 15-minute inactivity sign-out across all open Super Admin tabs.
+  useIdleSignOut('admin', Boolean(admin), logout);
+
+  // 12-hour absolute maximum session lifetime enforcement.
+  useEffect(() => {
+    if (!admin || !sessionExpiresAt) return undefined;
+    const expiryMs = Date.parse(sessionExpiresAt);
+    if (!Number.isFinite(expiryMs)) return undefined;
+    const remaining = expiryMs - Date.now();
+    const expireNow = () => {
+      try {
+        window.sessionStorage?.setItem(MAX_SESSION_NOTICE_KEY, '1');
+      } catch { /* ignore */ }
+      logout();
+    };
+    if (remaining <= 0) {
+      expireNow();
+      return undefined;
+    }
+    // Cap setTimeout to 24h max safe delay (12h is well within 32-bit signed int limit).
+    const timer = window.setTimeout(expireNow, remaining);
+    return () => window.clearTimeout(timer);
+  }, [admin, sessionExpiresAt, logout]);
+
   useEffect(() => {
     return subscribeSuperAdminSession((event) => {
       if (event.type === 'lost') {
+        clearActive('admin');
         setAdmin(null);
-      } else if (event.type === 'refreshed' && event.data?.admin) {
-        setAdmin(event.data.admin);
+        setSessionExpiresAt(null);
+      } else if (event.type === 'refreshed') {
+        if (event.data?.admin) setAdmin(event.data.admin);
+        if (event.data?.sessionExpiresAt) setSessionExpiresAt(event.data.sessionExpiresAt);
       }
     });
   }, []);
@@ -94,7 +164,9 @@ export function SuperAdminAuthProvider({ children }) {
     const onMessage = ({ data }) => {
       if (data?.type === 'logout') {
         superAdminApi.clear();
+        clearActive('admin');
         setAdmin(null);
+        setSessionExpiresAt(null);
       } else if (data?.type === 'login') {
         restore();
       }
@@ -105,7 +177,9 @@ export function SuperAdminAuthProvider({ children }) {
 
   const finishSignIn = useCallback(async (result) => {
     const profile = result?.admin ?? (await superAdminMe().catch(() => null));
+    markActive('admin');
     setAdmin(profile);
+    setSessionExpiresAt(result?.sessionExpiresAt ?? null);
     setAuthReady(true);
     announceSuperAdmin('login');
     return profile;
@@ -133,18 +207,10 @@ export function SuperAdminAuthProvider({ children }) {
     [],
   );
 
-  const logout = useCallback(async () => {
-    try {
-      await superAdminLogout();
-    } finally {
-      setAdmin(null);
-      announceSuperAdmin('logout');
-    }
-  }, []);
-
   const value = useMemo(
     () => ({
       admin,
+      sessionExpiresAt,
       authReady,
       isAuthenticated: Boolean(admin),
       login,
@@ -153,7 +219,7 @@ export function SuperAdminAuthProvider({ children }) {
       logout,
       getAccessToken: getSuperAdminAccessToken,
     }),
-    [admin, authReady, login, verifyLogin, resendLoginCode, logout],
+    [admin, sessionExpiresAt, authReady, login, verifyLogin, resendLoginCode, logout],
   );
 
   return (

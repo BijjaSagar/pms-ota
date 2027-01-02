@@ -37,6 +37,10 @@ export function listPartners(params, opts) {
   return superAdminApi.get(`${BASE}/partners${query(params)}`, opts);
 }
 
+export function exportPartners(params, opts) {
+  return superAdminApi.post(`${BASE}/partners/export${query(params)}`, {}, opts);
+}
+
 export function getPartnerDetails(partnerId, opts) {
   return superAdminApi.get(`${BASE}/partners/${enc(partnerId)}`, opts);
 }

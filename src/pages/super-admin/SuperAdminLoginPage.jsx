@@ -15,7 +15,7 @@ import {
   MailCheck,
   ShieldCheck,
 } from 'lucide-react';
-import { useSuperAdminAuth } from '../../lib/context/SuperAdminAuthContext.jsx';
+import { MAX_SESSION_NOTICE_KEY, useSuperAdminAuth } from '../../lib/context/SuperAdminAuthContext.jsx';
 import { fieldMessage } from '../../lib/api/client.js';
 import { OtpInput, emptyOtp } from '../../components/auth/OtpInput.jsx';
 import { OTP_LENGTH } from '../../lib/utils/otp.js';
@@ -57,11 +57,20 @@ export default function SuperAdminLoginPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState(() => {
-    const m = readIdleNotice('admin');
-    return m ? { message: m } : null;
+    const idleMsg = readIdleNotice('admin');
+    if (idleMsg) return { message: idleMsg };
+    try {
+      if (window.sessionStorage?.getItem(MAX_SESSION_NOTICE_KEY) === '1') {
+        return { message: 'Your 12-hour session limit was reached. Please sign in again.' };
+      }
+    } catch { /* ignore */ }
+    return null;
   });
   useEffect(() => {
     dismissIdleNotice('admin');
+    try {
+      window.sessionStorage?.removeItem(MAX_SESSION_NOTICE_KEY);
+    } catch { /* ignore */ }
   }, []);
 
   const [challenge, setChallenge] = useState(null);
@@ -113,8 +122,8 @@ export default function SuperAdminLoginPage() {
       setError(null);
       setNotice('');
       try {
-        await verifyLogin({ challengeId: challenge.challengeId, code: digits });
-        navigate(redirectTo, { replace: true });
+        const profile = await verifyLogin({ challengeId: challenge.challengeId, code: digits });
+        navigate(profile?.mustChangePassword ? '/super-admin/first-signin' : redirectTo, { replace: true });
       } catch (err) {
         if (challengeEnded(err)) {
           backToPassword({ message: endedMessage(err) });
@@ -240,8 +249,8 @@ export default function SuperAdminLoginPage() {
               <span>Section-by-section checklist covering Basic Info, Location, Amenities, Rooms, Media, Policies &amp; Legal.</span>
             </li>
             <li>
-              <strong>Zero Browser Token Storage</strong>
-              <span>Short-lived in-memory JWT access tokens backed by HttpOnly SameSite=Strict refresh cookies.</span>
+              <strong>Strict Session Limits</strong>
+              <span>Sessions end automatically after 15 minutes without activity and after 12 hours at the latest, with zero browser token storage.</span>
             </li>
           </ul>
         </section>

@@ -62,6 +62,7 @@ const SuperAdminPropertiesPage = lazy(() => import('./pages/super-admin/SuperAdm
 const SuperAdminPropertyDetailsPage = lazy(() => import('./pages/super-admin/SuperAdminPropertyDetailsPage.jsx'));
 const SuperAdminSecondApprovalsPage = lazy(() => import('./pages/super-admin/SuperAdminSecondApprovalsPage.jsx'));
 const SuperAdminFirstSignInPage = lazy(() => import('./pages/super-admin/SuperAdminFirstSignInPage.jsx'));
+const SuperAdminAccountPage = lazy(() => import('./pages/super-admin/SuperAdminAccountPage.jsx'));
 const SuperAdminBookingsPage = lazy(() => import('./pages/super-admin/SuperAdminBookingsPage.jsx'));
 const SuperAdminBookingDetailsPage = lazy(() => import('./pages/super-admin/SuperAdminBookingDetailsPage.jsx'));
 const SuperAdminCommissionPage = lazy(() => import('./pages/super-admin/SuperAdminCommissionPage.jsx'));
@@ -240,6 +241,7 @@ export default function App() {
           <Route index element={<Navigate replace to="/super-admin/dashboard" />} />
           <Route path="login" element={<SuperAdminLoginPage />} />
           <Route path="first-signin" element={<SuperAdminFirstSignInPage />} />
+          <Route path="account" element={<SuperAdminAccountPage />} />
           <Route path="dashboard" element={<SuperAdminDashboardPage />} />
           <Route path="property-approvals" element={<SuperAdminPropertyApprovalsPage />} />
           <Route path="second-approvals" element={<SuperAdminSecondApprovalsPage />} />

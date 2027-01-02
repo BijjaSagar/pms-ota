@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   ArrowRight,
   BedDouble,
@@ -48,10 +48,11 @@ const STATUS_PILL = {
 
 export default function SuperAdminPropertiesPage() {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const [toast, setToast] = useSaToast();
   const [search, setSearch] = useState('');
   const q = useDebounced(search.trim(), 300);
-  const [statusFilter, setStatusFilter] = useState('');
+  const [statusFilter, setStatusFilter] = useState(() => searchParams.get('status') || '');
   const [state, setState] = useState({ data: null, loading: true, error: null });
   const [reloadKey, setReloadKey] = useState(0);
 

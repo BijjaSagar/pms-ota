@@ -115,3 +115,15 @@ export async function superAdminLogout() {
 export function superAdminMe(opts) {
   return superAdminApi.get('/super-admin/auth/me', opts);
 }
+
+export function getSuperAdminFirstSignInSetup(opts) {
+  return superAdminApi.get('/super-admin/auth/first-signin/setup', opts);
+}
+
+export async function completeSuperAdminFirstSignIn(body, opts) {
+  const data = await superAdminApi.post('/super-admin/auth/first-signin/complete', body, opts);
+  if (data?.accessToken) {
+    superAdminApi.set(data);
+  }
+  return data;
+}
