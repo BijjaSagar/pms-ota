@@ -23,6 +23,16 @@ export function decideApproval(id, body, opts) {
   return superAdminApi.post(`/super-admin/approvals/${enc(id)}/decision`, body, opts);
 }
 
+/** PL08 live target options for Fee, Tax slab, Coupon, Refund, Payout run proposals. */
+export function getApprovalProposalOptions(opts) {
+  return superAdminApi.get('/super-admin/approvals/options', opts);
+}
+
+/** PL08 propose a Fee, Tax slab, Coupon, Refund, or Payout run change for second-person approval. */
+export function proposeSecondApproval(body, opts) {
+  return superAdminApi.post('/super-admin/approvals/proposals', body, opts);
+}
+
 /** { defaultRatePercent, items: [{ propertyId, property, partner, nowPercent, next }] } */
 export function listCommission(params, opts) {
   return superAdminApi.get(`/super-admin/commission${query(params)}`, opts);

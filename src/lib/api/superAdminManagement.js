@@ -32,6 +32,18 @@ export function deleteRm(rmId, opts) {
   return superAdminApi.del(`${BASE}/rms/${enc(rmId)}`, opts);
 }
 
+export function moveRmPortfolio(rmId, targetRmId, opts) {
+  return superAdminApi.post(`${BASE}/rms/${enc(rmId)}/move-portfolio`, { targetRmId: targetRmId || null }, opts);
+}
+
+export function getRmQuarterTargets(rmId, opts) {
+  return superAdminApi.get(`${BASE}/rms/${enc(rmId)}/quarter-targets`, opts);
+}
+
+export function setRmQuarterTarget(rmId, body, opts) {
+  return superAdminApi.put(`${BASE}/rms/${enc(rmId)}/quarter-targets`, body, opts);
+}
+
 // ---------- Partners ----------
 export function listPartners(params, opts) {
   return superAdminApi.get(`${BASE}/partners${query(params)}`, opts);

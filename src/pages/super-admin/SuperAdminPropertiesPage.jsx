@@ -3,10 +3,14 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   ArrowRight,
   BedDouble,
+  CalendarCheck,
+  CalendarRange,
   Check,
+  FileCheck2,
   MapPin,
   Percent,
   Settings2,
+  Star,
   UserCheck,
   X,
 } from 'lucide-react';
@@ -46,6 +50,19 @@ const STATUS_PILL = {
   DEACTIVATED: 'sa-pill-blue',
 };
 
+function fmtLiveSince(iso) {
+  if (!iso) return '—';
+  try {
+    return new Date(iso).toLocaleDateString('en-IN', {
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric',
+    });
+  } catch {
+    return '—';
+  }
+}
+
 export default function SuperAdminPropertiesPage() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
@@ -53,6 +70,9 @@ export default function SuperAdminPropertiesPage() {
   const [search, setSearch] = useState('');
   const q = useDebounced(search.trim(), 300);
   const [statusFilter, setStatusFilter] = useState(() => searchParams.get('status') || '');
+  const [cityFilter, setCityFilter] = useState(() => searchParams.get('city') || '');
+  const [typeFilter, setTypeFilter] = useState(() => searchParams.get('typeCode') || '');
+  const [rmFilter, setRmFilter] = useState(() => searchParams.get('rmId') || '');
   const [state, setState] = useState({ data: null, loading: true, error: null });
   const [reloadKey, setReloadKey] = useState(0);
 
@@ -70,7 +90,10 @@ export default function SuperAdminPropertiesPage() {
   useEffect(() => {
     const controller = new AbortController();
     setState((s) => ({ ...s, loading: true, error: null }));
-    listManagedProperties({ q, status: statusFilter }, { signal: controller.signal })
+    listManagedProperties(
+      { q, status: statusFilter, city: cityFilter, typeCode: typeFilter, rmId: rmFilter },
+      { signal: controller.signal },
+    )
       .then((data) => {
         if (!controller.signal.aborted) setState({ data, loading: false, error: null });
       })
@@ -79,7 +102,7 @@ export default function SuperAdminPropertiesPage() {
         setState((s) => ({ ...s, loading: false, error }));
       });
     return () => controller.abort();
-  }, [q, statusFilter, reloadKey]);
+  }, [q, statusFilter, cityFilter, typeFilter, rmFilter, reloadKey]);
 
   const reload = useCallback(() => setReloadKey((k) => k + 1), []);
 
@@ -123,6 +146,7 @@ export default function SuperAdminPropertiesPage() {
 
   const items = state.data?.items ?? [];
   const counts = state.data?.counts ?? {};
+  const filterOptions = state.data?.filterOptions ?? { cities: [], types: [], managers: [] };
 
   return (
     <SuperAdminShell
@@ -145,7 +169,7 @@ export default function SuperAdminPropertiesPage() {
         </div>
       </section>
 
-      <section className="sa-card sa-filter-bar" aria-label="Filter properties by status">
+      <section className="sa-card sa-filter-bar" aria-label="Filter properties">
         <div className="sa-filter-pills" role="tablist">
           {STATUS_TABS.map(([val, label, countKey]) => (
             <button
@@ -160,6 +184,45 @@ export default function SuperAdminPropertiesPage() {
               {counts[countKey] != null && <span className="sa-pill-count">{counts[countKey]}</span>}
             </button>
           ))}
+        </div>
+
+        <div className="sa-filter-selects">
+          <select
+            className="sa-filter-select"
+            aria-label="Filter by city"
+            value={cityFilter}
+            onChange={(e) => setCityFilter(e.target.value)}
+          >
+            <option value="">All cities</option>
+            {filterOptions.cities.map((c) => (
+              <option key={c} value={c}>{c}</option>
+            ))}
+          </select>
+
+          <select
+            className="sa-filter-select"
+            aria-label="Filter by property type"
+            value={typeFilter}
+            onChange={(e) => setTypeFilter(e.target.value)}
+          >
+            <option value="">All types</option>
+            {filterOptions.types.map((t) => (
+              <option key={t.code} value={t.code}>{t.label}</option>
+            ))}
+          </select>
+
+          <select
+            className="sa-filter-select"
+            aria-label="Filter by Relationship Manager"
+            value={rmFilter}
+            onChange={(e) => setRmFilter(e.target.value)}
+          >
+            <option value="">All managers</option>
+            <option value="unassigned">Unassigned only</option>
+            {filterOptions.managers.map((m) => (
+              <option key={m.id} value={m.id}>{m.fullName}</option>
+            ))}
+          </select>
         </div>
       </section>
 
@@ -242,7 +305,23 @@ export default function SuperAdminPropertiesPage() {
                 </span>
                 <span className="sa-mgmt-stat-chip">
                   <BedDouble size={12} aria-hidden="true" />
-                  <strong>{prop.roomCount}</strong> room types · <strong>{prop.bookingCount}</strong> bookings
+                  <strong>{prop.roomCount}</strong> room types · <strong>{prop.bookingCount}</strong> total bookings
+                </span>
+                <span className="sa-mgmt-stat-chip">
+                  <CalendarRange size={12} aria-hidden="true" />
+                  Bookings (30d): <strong>{prop.bookings30d ?? 0}</strong>
+                </span>
+                <span className="sa-mgmt-stat-chip">
+                  <FileCheck2 size={12} aria-hidden="true" />
+                  Content score: <strong>{prop.contentScore ?? 0}%</strong>
+                </span>
+                <span className="sa-mgmt-stat-chip">
+                  <Star size={12} aria-hidden="true" />
+                  Review score: <strong>{prop.reviewScore != null ? `${prop.reviewScore} ★ (${prop.reviewCount})` : '—'}</strong>
+                </span>
+                <span className="sa-mgmt-stat-chip">
+                  <CalendarCheck size={12} aria-hidden="true" />
+                  Live since: <strong>{fmtLiveSince(prop.liveSince)}</strong>
                 </span>
               </div>
             </article>

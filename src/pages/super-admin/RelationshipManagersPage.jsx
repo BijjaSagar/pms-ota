@@ -1,10 +1,14 @@
 import { useCallback, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
+  ArrowRightLeft,
+  BellRing,
   Building2,
+  CalendarRange,
   Check,
   ChevronDown,
   ChevronUp,
+  Clock,
   Edit3,
   Mail,
   MapPin,
@@ -21,12 +25,14 @@ import {
   createRm,
   deleteRm,
   listRms,
+  moveRmPortfolio,
   updateRm,
 } from '../../lib/api/superAdminManagement.js';
 import SuperAdminShell, { useSaToast } from './SuperAdminShell.jsx';
 import { StateCityPicker, useKnownCities } from './RmCities.jsx';
 import { INDIA_STATES, stateOfCity } from '../../lib/data/indiaCities.js';
 import { RmTargetsDialog } from './RmTargets.jsx';
+import { RmQuarterTargetsDialog } from './RmQuarterTargetsDialog.jsx';
 import {
   SaErrorBlock,
   SaLoadingBlock,
@@ -35,6 +41,19 @@ import {
   isAbort,
   useDebounced,
 } from './superAdminCommon.jsx';
+
+function fmtContactDate(iso) {
+  if (!iso) return 'No contact yet';
+  try {
+    return `Last contact: ${new Date(iso).toLocaleDateString('en-IN', {
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric',
+    })}`;
+  } catch {
+    return 'No contact yet';
+  }
+}
 
 /** "9876543210" -> "+91 98765 43210" (as the phone placeholder shows it); other values unchanged. */
 const formatMobile = (phone) => {
@@ -88,6 +107,10 @@ export default function RelationshipManagersPage() {
   const [deleteError, setDeleteError] = useState('');
   const [busyId, setBusyId] = useState('');
   const [targetsFor, setTargetsFor] = useState(null);
+  const [quarterTargetsFor, setQuarterTargetsFor] = useState(null);
+  const [movePortfolioFor, setMovePortfolioFor] = useState(null);
+  const [moveTargetRmId, setMoveTargetRmId] = useState('');
+  const [moveError, setMoveError] = useState('');
 
   useEffect(() => {
     const controller = new AbortController();
@@ -272,6 +295,45 @@ export default function RelationshipManagersPage() {
     }
   };
 
+  const openMovePortfolio = (rm) => {
+    setMoveTargetRmId('');
+    setMoveError('');
+    setMovePortfolioFor(rm);
+  };
+
+  const handleMovePortfolio = async (e) => {
+    e.preventDefault();
+    if (!movePortfolioFor) return;
+    setBusyId(movePortfolioFor.id);
+    setMoveError('');
+    try {
+      const res = await moveRmPortfolio(movePortfolioFor.id, moveTargetRmId || null);
+      setToast(
+        res.targetRmName
+          ? `Moved ${res.movedCount} ${res.movedCount === 1 ? 'partner' : 'partners'} to ${res.targetRmName}.`
+          : `Unassigned ${res.movedCount} ${res.movedCount === 1 ? 'partner' : 'partners'} from ${movePortfolioFor.fullName}.`,
+      );
+      setMovePortfolioFor(null);
+      reload();
+    } catch (error) {
+      setMoveError(errorText(error, 'Could not move portfolio.'));
+    } finally {
+      setBusyId('');
+    }
+  };
+
+  const toggleRegionChip = (regionName) => {
+    const current = (form.region || '')
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const exists = current.some((r) => r.toLowerCase() === regionName.toLowerCase());
+    const next = exists
+      ? current.filter((r) => r.toLowerCase() !== regionName.toLowerCase())
+      : [...current, regionName];
+    setForm((f) => ({ ...f, region: next.join(', ') }));
+  };
+
   const items = state.data?.items ?? [];
   const summary = state.data?.summary ?? {};
   // Keep the last filter options while a new list loads (no flicker of the dropdowns).
@@ -446,9 +508,17 @@ export default function RelationshipManagersPage() {
                   </div>
 
                   <div className="sa-mgmt-actions">
-                    <button type="button" className="sa-outline-btn" onClick={() => setTargetsFor(rm)}>
-                      <Target size={13} aria-hidden="true" /> Targets
+                    <button type="button" className="sa-outline-btn" onClick={() => setQuarterTargetsFor(rm)}>
+                      <Target size={13} aria-hidden="true" /> Quarterly targets
                     </button>
+                    <button type="button" className="sa-outline-btn" onClick={() => setTargetsFor(rm)}>
+                      <CalendarRange size={13} aria-hidden="true" /> Monthly
+                    </button>
+                    {rm.assignedPartnerCount > 0 && (
+                      <button type="button" className="sa-outline-btn" onClick={() => openMovePortfolio(rm)}>
+                        <ArrowRightLeft size={13} aria-hidden="true" /> Move portfolio
+                      </button>
+                    )}
                     <button type="button" className="sa-outline-btn" onClick={() => openEdit(rm)}>
                       <Edit3 size={13} aria-hidden="true" /> Edit &amp; Cap
                     </button>
@@ -480,6 +550,21 @@ export default function RelationshipManagersPage() {
                     <small className="sa-rm-cap-sub">
                       {rm.hotels?.live ?? 0} live · {rm.hotels?.toReview ?? 0} to review
                     </small>
+                  </div>
+
+                  <div className="sa-mgmt-stat-pills">
+                    <span className="sa-mgmt-stat-chip">
+                      <CalendarRange size={12} aria-hidden="true" />
+                      <strong>{rm.bookings30d ?? 0}</strong> bookings (30d)
+                    </span>
+                    <span className={`sa-mgmt-stat-chip ${(rm.openAlerts ?? 0) > 0 ? 'is-alert' : ''}`}>
+                      <BellRing size={12} aria-hidden="true" />
+                      <strong>{rm.openAlerts ?? 0}</strong> open alerts
+                    </span>
+                    <span className="sa-mgmt-stat-chip">
+                      <Clock size={12} aria-hidden="true" />
+                      Answer time: <strong>{rm.answerTimeHours != null ? `${rm.answerTimeHours} h` : '—'}</strong>
+                    </span>
                   </div>
 
                   <div className="sa-mgmt-rights">
@@ -518,8 +603,15 @@ export default function RelationshipManagersPage() {
                       rm.assignedPartners.map((p) => (
                         <div key={p.id} className="sa-mgmt-subrow">
                           <div>
-                            <strong>{p.fullName}</strong>
-                            <small>{p.email} · {p.propertyCount} {p.propertyCount === 1 ? 'property' : 'properties'}</small>
+                            <div className="sa-mgmt-title-row">
+                              <strong>{p.fullName}</strong>
+                              <span className={`sa-pill ${p.status === 'ACTIVE' ? 'sa-pill-green' : 'sa-pill-red'}`}>
+                                {p.status === 'ACTIVE' ? 'Active' : 'Suspended'}
+                              </span>
+                            </div>
+                            <small>
+                              {p.email} · {p.propertyCount} {p.propertyCount === 1 ? 'property' : 'properties'} · {fmtContactDate(p.lastContactAt)}
+                            </small>
                           </div>
                           <button
                             type="button"
@@ -689,6 +781,67 @@ export default function RelationshipManagersPage() {
         />
       )}
 
+      {quarterTargetsFor && (
+        <RmQuarterTargetsDialog
+          rm={quarterTargetsFor}
+          onClose={() => setQuarterTargetsFor(null)}
+          onSaved={(text) => setToast(text)}
+        />
+      )}
+
+      {movePortfolioFor && createPortal(
+        <div className="sa-modal-backdrop" role="presentation" onMouseDown={() => !busyId && setMovePortfolioFor(null)}>
+          <div className="sa-modal" role="dialog" aria-modal="true" onMouseDown={(e) => e.stopPropagation()}>
+            <div className="sa-modal-head">
+              <div>
+                <h2>Move portfolio · {movePortfolioFor.fullName}</h2>
+                <p>
+                  Reassign all {movePortfolioFor.assignedPartnerCount} assigned{' '}
+                  {movePortfolioFor.assignedPartnerCount === 1 ? 'partner' : 'partners'} to another Relationship Manager or unassign them.
+                </p>
+              </div>
+              <button type="button" className="sa-modal-close" aria-label="Close" disabled={Boolean(busyId)} onClick={() => setMovePortfolioFor(null)}>
+                <X size={16} aria-hidden="true" />
+              </button>
+            </div>
+            <form onSubmit={handleMovePortfolio}>
+              <div className="sa-modal-body sa-mgmt-form">
+                {moveError && <div className="sa-inline-error" role="alert">{moveError}</div>}
+                <label className="sa-mgmt-field">
+                  <span>Move portfolio to</span>
+                  <select
+                    value={moveTargetRmId}
+                    onChange={(e) => setMoveTargetRmId(e.target.value)}
+                  >
+                    <option value="">Unassign all partners (no RM)</option>
+                    {items
+                      .filter((r) => r.id !== movePortfolioFor.id && r.status === 'ACTIVE')
+                      .map((r) => {
+                        const free = Math.max(0, r.maxPartners - r.assignedPartnerCount);
+                        const fits = free >= movePortfolioFor.assignedPartnerCount;
+                        return (
+                          <option key={r.id} value={r.id} disabled={!fits}>
+                            {r.fullName} ({r.assignedPartnerCount}/{r.maxPartners} · {free} free){!fits ? ' — Not enough capacity' : ''}
+                          </option>
+                        );
+                      })}
+                  </select>
+                </label>
+              </div>
+              <div className="sa-modal-foot">
+                <button type="button" className="sa-outline-btn" disabled={Boolean(busyId)} onClick={() => setMovePortfolioFor(null)}>
+                  Cancel
+                </button>
+                <button type="submit" className="sa-primary-cta sa-inline-cta" disabled={Boolean(busyId)}>
+                  <ArrowRightLeft size={14} aria-hidden="true" />
+                  {busyId ? 'Moving…' : 'Move portfolio'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>,
+        document.body,
+      )}
       {/* Delete RM Confirmation Modal (on document.body, like the one above) */}
       {confirmDelete && createPortal(
         <div className="sa-modal-backdrop" role="presentation" onMouseDown={() => !busyId && setConfirmDelete(null)}>

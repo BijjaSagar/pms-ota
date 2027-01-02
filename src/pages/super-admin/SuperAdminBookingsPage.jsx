@@ -58,11 +58,15 @@ export default function SuperAdminBookingsPage() {
   const navigate = useNavigate();
   const [toast, setToast] = useSaToast();
 
-  // 5 Filters (PL15 spec)
+  // Filters (PL15: search, status, payment mode, check-in range, city, property, partner, product)
   const [search, setSearch] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [paymentFilter, setPaymentFilter] = useState('ALL');
+  const [cityFilter, setCityFilter] = useState('');
+  const [propertyFilter, setPropertyFilter] = useState('');
+  const [partnerFilter, setPartnerFilter] = useState('');
+  const [productFilter, setProductFilter] = useState('');
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
 
@@ -70,6 +74,12 @@ export default function SuperAdminBookingsPage() {
   const [bookings, setBookings] = useState([]);
   const [summary, setSummary] = useState({ count: 0, activeVolume: 0 });
   const [revealLogs, setRevealLogs] = useState([]);
+  const [filterOptions, setFilterOptions] = useState({
+    cities: [],
+    properties: [],
+    partners: [],
+    products: [],
+  });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
@@ -94,18 +104,25 @@ export default function SuperAdminBookingsPage() {
         q: debouncedSearch,
         status: statusFilter,
         paymentMode: paymentFilter,
+        city: cityFilter,
+        propertyId: propertyFilter,
+        partnerId: partnerFilter,
+        product: productFilter,
         fromDate,
         toDate,
       });
       setBookings(data?.items ?? []);
       setSummary(data?.summary ?? { count: 0, activeVolume: 0 });
       setRevealLogs(data?.revealLogs ?? []);
+      if (data?.filterOptions) {
+        setFilterOptions(data.filterOptions);
+      }
     } catch (err) {
       setError(toUserMessage(err, { fallback: 'Could not load bookings. Please try again.' }));
     } finally {
       setLoading(false);
     }
-  }, [debouncedSearch, statusFilter, paymentFilter, fromDate, toDate]);
+  }, [debouncedSearch, statusFilter, paymentFilter, cityFilter, propertyFilter, partnerFilter, productFilter, fromDate, toDate]);
 
   useEffect(() => {
     loadBookings();
@@ -209,6 +226,44 @@ export default function SuperAdminBookingsPage() {
             <option value="ALL">All modes</option>
             <option value="PAY_NOW">Pay now</option>
             <option value="PAY_LATER">Pay at hotel</option>
+          </select>
+        </label>
+        <label className="sa-field">
+          <span>City</span>
+          <select value={cityFilter} onChange={(e) => setCityFilter(e.target.value)}>
+            <option value="">All cities</option>
+            {(filterOptions.cities ?? []).map((c) => (
+              <option key={c} value={c}>{c}</option>
+            ))}
+          </select>
+        </label>
+        <label className="sa-field">
+          <span>Property</span>
+          <select value={propertyFilter} onChange={(e) => setPropertyFilter(e.target.value)}>
+            <option value="">All properties</option>
+            {(filterOptions.properties ?? []).map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}{p.city ? ` (${p.city})` : ''}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="sa-field">
+          <span>Partner</span>
+          <select value={partnerFilter} onChange={(e) => setPartnerFilter(e.target.value)}>
+            <option value="">All partners</option>
+            {(filterOptions.partners ?? []).map((p) => (
+              <option key={p.id} value={p.id}>{p.fullName}</option>
+            ))}
+          </select>
+        </label>
+        <label className="sa-field">
+          <span>Product</span>
+          <select value={productFilter} onChange={(e) => setProductFilter(e.target.value)}>
+            <option value="">All products</option>
+            {(filterOptions.products ?? []).map((pr) => (
+              <option key={pr.code} value={pr.code}>{pr.label}</option>
+            ))}
           </select>
         </label>
         <label className="sa-field">
