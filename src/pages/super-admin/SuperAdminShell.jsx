@@ -303,6 +303,12 @@ export default function SuperAdminShell({
     };
   }, [openPopover]);
 
+  const matchingPages = useMemo(() => {
+    const q = globalQuery.trim().toLowerCase();
+    if (!q || onSearch) return [];
+    return flatVisiblePages.filter((p) => p.label.toLowerCase().includes(q)).slice(0, 5);
+  }, [globalQuery, onSearch, flatVisiblePages]);
+
   if (!authReady) return <RouteLoading />;
   if (!isAuthenticated) return <Navigate to="/super-admin/login" state={{ from: location }} replace />;
 
@@ -349,12 +355,6 @@ export default function SuperAdminShell({
   const unreadCount = notifData.unreadCount;
   const resolvedHelp = helpText || DEFAULT_PAGE_HELP[active] || 'Use the left navigation to switch sections, search from the top bar, or manage your devices under Own Account.';
   const currentTitle = crumbs?.[crumbs.length - 1]?.label || 'Super Admin Console';
-
-  const matchingPages = useMemo(() => {
-    const q = globalQuery.trim().toLowerCase();
-    if (!q || onSearch) return [];
-    return flatVisiblePages.filter((p) => p.label.toLowerCase().includes(q)).slice(0, 5);
-  }, [globalQuery, onSearch, flatVisiblePages]);
 
   const hasGlobalHits = Boolean(
     matchingPages.length ||

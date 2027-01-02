@@ -3,12 +3,18 @@
 // (a note of 10-500 characters is needed to refuse). Nobody can decide a change they proposed themselves.
 // Super Admin checks and approves; Auditor looks only. Data: GET/POST /super-admin/approvals.
 import { useCallback, useEffect, useState } from 'react';
-import { AlertTriangle, CheckCircle2, Clock, ShieldAlert, UserCheck, XCircle } from 'lucide-react';
+import { createPortal } from 'react-dom';
+import { AlertTriangle, CheckCircle2, Clock, Plus, ShieldAlert, UserCheck, X, XCircle } from 'lucide-react';
 import TestDeleteButton from '../../components/TestDeleteButton.jsx';
 import { saTestDeleteApi } from '../../lib/api/superAdminApprovals.js';
 import SuperAdminShell, { useSaToast } from './SuperAdminShell.jsx';
 import { useSuperAdminAuth } from '../../lib/context/SuperAdminAuthContext.jsx';
-import { decideApproval, listApprovals } from '../../lib/api/superAdminSecondApprovals.js';
+import {
+  decideApproval,
+  getApprovalProposalOptions,
+  listApprovals,
+  proposeSecondApproval,
+} from '../../lib/api/superAdminSecondApprovals.js';
 import {
   SaErrorBlock,
   SaLoadingBlock,
@@ -23,6 +29,24 @@ import {
 
 const NOTE_MIN = 10;
 const NOTE_MAX = 500;
+
+const KIND_FILTERS = [
+  ['', 'All kinds'],
+  ['COMMISSION', 'Commission'],
+  ['FEE', 'Fee'],
+  ['TAX_SLAB', 'Tax slab'],
+  ['COUPON', 'Coupon'],
+  ['REFUND', 'Refund'],
+  ['PAYOUT_RUN', 'Payout run'],
+];
+
+const PROPOSAL_KIND_OPTIONS = [
+  { id: 'FEE', label: 'Fee rule', optKey: 'fees', needsValue: true, valueLabel: 'New fee (e.g. ₹249 or 3%)', placeholder: 'e.g. ₹249' },
+  { id: 'TAX_SLAB', label: 'Tax slab (GST)', optKey: 'taxSlabs', needsValue: true, valueLabel: 'New GST % (0–100)', placeholder: 'e.g. 18' },
+  { id: 'COUPON', label: 'Coupon discount', optKey: 'coupons', needsValue: true, valueLabel: 'New discount value', placeholder: 'e.g. 15' },
+  { id: 'REFUND', label: 'Refund approval', optKey: 'refunds', needsValue: false },
+  { id: 'PAYOUT_RUN', label: 'Payout run release', optKey: 'payoutRuns', needsValue: false },
+];
 
 const STATUS_PILL = {
   PENDING: 'sa-pill-amber',
@@ -39,6 +63,7 @@ export default function SuperAdminSecondApprovalsPage() {
   const [search, setSearch] = useState('');
   const debounced = useDebounced(search);
   const [tab, setTab] = useState('PENDING');
+  const [kindFilter, setKindFilter] = useState('');
   const [page, setPage] = useState(1);
   const [data, setData] = useState(null);
   const [loadError, setLoadError] = useState('');
@@ -50,16 +75,86 @@ export default function SuperAdminSecondApprovalsPage() {
   const [saving, setSaving] = useState(false);
   const isAuditor = admin?.role === 'AUDITOR';
 
+  // Propose change modal (Fee, Tax slab, Coupon, Refund, Payout run)
+  const [proposeOpen, setProposeOpen] = useState(false);
+  const [proposalOptions, setProposalOptions] = useState(null);
+  const [proposalForm, setProposalForm] = useState({
+    kind: 'FEE',
+    targetId: '',
+    newValue: '',
+    startsOn: '',
+    reason: '',
+  });
+  const [proposalError, setProposalError] = useState('');
+  const [proposing, setProposing] = useState(false);
+
   useEffect(() => {
     const controller = new AbortController();
     setLoadError('');
-    listApprovals({ tab, page, search: debounced }, { signal: controller.signal })
+    listApprovals({ tab, kind: kindFilter, page, search: debounced }, { signal: controller.signal })
       .then((d) => setData(d))
       .catch((e) => { if (!isAbort(e)) setLoadError(errorText(e, 'Could not load the approvals.')); });
     return () => controller.abort();
-  }, [tab, page, debounced, reload]);
+  }, [tab, kindFilter, page, debounced, reload]);
 
-  useEffect(() => { setPage(1); }, [tab, debounced]);
+  useEffect(() => { setPage(1); }, [tab, kindFilter, debounced]);
+
+  const openProposeModal = async () => {
+    setProposeOpen(true);
+    setProposalError('');
+    setProposalForm({ kind: 'FEE', targetId: '', newValue: '', startsOn: '', reason: '' });
+    try {
+      const opts = await getApprovalProposalOptions();
+      setProposalOptions(opts);
+      const firstFee = opts?.fees?.[0]?.id ?? '';
+      setProposalForm((f) => ({ ...f, targetId: firstFee }));
+    } catch (err) {
+      setProposalError(errorText(err, 'Could not load proposal options.'));
+    }
+  };
+
+  const handleProposalKindChange = (nextKind) => {
+    const meta = PROPOSAL_KIND_OPTIONS.find((k) => k.id === nextKind);
+    const firstId = proposalOptions?.[meta?.optKey]?.[0]?.id ?? '';
+    setProposalForm((f) => ({ ...f, kind: nextKind, targetId: firstId, newValue: '' }));
+    setProposalError('');
+  };
+
+  const submitProposal = async (e) => {
+    e.preventDefault();
+    setProposalError('');
+    const meta = PROPOSAL_KIND_OPTIONS.find((k) => k.id === proposalForm.kind);
+    if (!proposalForm.targetId) {
+      setProposalError(`Select a ${meta?.label?.toLowerCase() || 'target'} to propose.`);
+      return;
+    }
+    if (meta?.needsValue && !proposalForm.newValue.trim()) {
+      setProposalError(`Enter ${meta.valueLabel.toLowerCase()}.`);
+      return;
+    }
+    const reason = proposalForm.reason.trim();
+    if (reason.length < NOTE_MIN || reason.length > NOTE_MAX) {
+      setProposalError(`Reason must be ${NOTE_MIN} to ${NOTE_MAX} characters.`);
+      return;
+    }
+    setProposing(true);
+    try {
+      const created = await proposeSecondApproval({
+        kind: proposalForm.kind,
+        targetId: proposalForm.targetId,
+        ...(meta?.needsValue ? { newValue: proposalForm.newValue.trim() } : {}),
+        ...(proposalForm.startsOn ? { startsOn: proposalForm.startsOn } : {}),
+        reason,
+      });
+      setProposeOpen(false);
+      setToast(`${created.reference} (${created.kindLabel}) proposed and waiting for a second person.`);
+      setReload((n) => n + 1);
+    } catch (err) {
+      setProposalError(errorText(err, 'Could not create proposal.'));
+    } finally {
+      setProposing(false);
+    }
+  };
 
   const items = data?.items ?? [];
   const selected = items.find((i) => i.id === selectedId) ?? items[0] ?? null;
@@ -121,15 +216,22 @@ export default function SuperAdminSecondApprovalsPage() {
         <div>
           <h1 className="sa-hero-title">Second-person Approvals</h1>
           <p className="sa-queue-sub">
-            One list of everything that needs a second person. The change starts only after another person approves it.
+            One list of everything that needs a second person: commission, fees, tax slabs, coupons, refunds, and payout runs.
           </p>
         </div>
-        <span className="sa-pill sa-pill-amber">
-          <ShieldAlert size={13} aria-hidden="true" /> {counts.pending} waiting for a second person
-        </span>
+        <div className="sa-head-actions">
+          <span className="sa-pill sa-pill-amber">
+            <ShieldAlert size={13} aria-hidden="true" /> {counts.pending} waiting for a second person
+          </span>
+          {!isAuditor && (
+            <button type="button" className="sa-primary-cta sa-inline-cta" onClick={openProposeModal}>
+              <Plus size={14} aria-hidden="true" /> Propose change
+            </button>
+          )}
+        </div>
       </section>
 
-      <div className="sa-toolbar">
+      <div className="sa-toolbar" style={{ flexWrap: 'wrap', gap: 10 }}>
         <div className="sa-filter-tabs" role="tablist" aria-label="Approvals">
           {[
             ['PENDING', `Waiting (${counts.pending})`],
@@ -148,6 +250,22 @@ export default function SuperAdminSecondApprovalsPage() {
             </button>
           ))}
         </div>
+
+        <select
+          className="sa-filter-select"
+          aria-label="Filter by kind"
+          value={kindFilter}
+          onChange={(e) => setKindFilter(e.target.value)}
+        >
+          {KIND_FILTERS.map(([val, label]) => {
+            const count = val && counts.byKind ? counts.byKind[val] : null;
+            return (
+              <option key={val || 'all'} value={val}>
+                {count != null ? `${label} (${count})` : label}
+              </option>
+            );
+          })}
+        </select>
       </div>
 
       {loadError ? (
@@ -335,6 +453,111 @@ export default function SuperAdminSecondApprovalsPage() {
             )}
           </section>
         </div>
+      )}
+      {proposeOpen && createPortal(
+        (() => {
+          const kindMeta = PROPOSAL_KIND_OPTIONS.find((k) => k.id === proposalForm.kind) ?? PROPOSAL_KIND_OPTIONS[0];
+          const choices = proposalOptions?.[kindMeta.optKey] ?? [];
+          const picked = choices.find((c) => c.id === proposalForm.targetId);
+          return (
+            <div className="sa-modal-backdrop" role="presentation" onMouseDown={() => !proposing && setProposeOpen(false)}>
+              <div className="sa-modal" role="dialog" aria-modal="true" onMouseDown={(e) => e.stopPropagation()}>
+                <div className="sa-modal-head">
+                  <div>
+                    <h2>Propose a second-person approval</h2>
+                    <p>Another Super Admin must approve before this change takes effect.</p>
+                  </div>
+                  <button type="button" className="sa-modal-close" aria-label="Close" disabled={proposing} onClick={() => setProposeOpen(false)}>
+                    <X size={16} aria-hidden="true" />
+                  </button>
+                </div>
+                <form onSubmit={submitProposal} noValidate>
+                  <div className="sa-modal-body sa-mgmt-form">
+                    {proposalError && <div className="sa-inline-error" role="alert">{proposalError}</div>}
+                    <div className="sa-mgmt-form-grid">
+                      <label className="sa-mgmt-field">
+                        <span>Kind <span className="req-mark" aria-hidden="true">*</span></span>
+                        <select value={proposalForm.kind} onChange={(e) => handleProposalKindChange(e.target.value)}>
+                          {PROPOSAL_KIND_OPTIONS.map((k) => (
+                            <option key={k.id} value={k.id}>{k.label}</option>
+                          ))}
+                        </select>
+                      </label>
+
+                      <label className="sa-mgmt-field">
+                        <span>Starts on (optional)</span>
+                        <input
+                          type="date"
+                          value={proposalForm.startsOn}
+                          onChange={(e) => setProposalForm((f) => ({ ...f, startsOn: e.target.value }))}
+                        />
+                      </label>
+
+                      <label className="sa-mgmt-field sa-mgmt-field--full">
+                        <span>Target <span className="req-mark" aria-hidden="true">*</span></span>
+                        <select
+                          value={proposalForm.targetId}
+                          onChange={(e) => setProposalForm((f) => ({ ...f, targetId: e.target.value }))}
+                        >
+                          {choices.length === 0 ? (
+                            <option value="">No eligible records found</option>
+                          ) : (
+                            choices.map((c) => (
+                              <option key={c.id} value={c.id}>
+                                {c.label} · Current: {c.currentValue}
+                              </option>
+                            ))
+                          )}
+                        </select>
+                      </label>
+
+                      {picked && (
+                        <div className="sa-mgmt-field sa-mgmt-field--full">
+                          <span>Current (Old value)</span>
+                          <strong>{picked.currentValue}</strong>
+                        </div>
+                      )}
+
+                      {kindMeta.needsValue && (
+                        <label className="sa-mgmt-field sa-mgmt-field--full">
+                          <span>{kindMeta.valueLabel} <span className="req-mark" aria-hidden="true">*</span></span>
+                          <input
+                            type="text"
+                            maxLength={120}
+                            placeholder={kindMeta.placeholder}
+                            value={proposalForm.newValue}
+                            onChange={(e) => setProposalForm((f) => ({ ...f, newValue: e.target.value }))}
+                          />
+                        </label>
+                      )}
+
+                      <label className="sa-mgmt-field sa-mgmt-field--full">
+                        <span>Reason (10–500 characters) <span className="req-mark" aria-hidden="true">*</span></span>
+                        <textarea
+                          rows={3}
+                          maxLength={500}
+                          placeholder="Explain why this change is needed…"
+                          value={proposalForm.reason}
+                          onChange={(e) => setProposalForm((f) => ({ ...f, reason: e.target.value }))}
+                        />
+                      </label>
+                    </div>
+                  </div>
+                  <div className="sa-modal-foot">
+                    <button type="button" className="sa-outline-btn" disabled={proposing} onClick={() => setProposeOpen(false)}>
+                      Cancel
+                    </button>
+                    <button type="submit" className="sa-primary-cta sa-inline-cta" disabled={proposing || choices.length === 0}>
+                      <Plus size={14} aria-hidden="true" />
+                      {proposing ? 'Submitting…' : 'Submit for 2nd approval'}
+                    </button>
+                  </div>
+                </form>
+              </div>
+            </div>
+          );
+        })(),
+        document.body,
       )}
     </SuperAdminShell>
   );

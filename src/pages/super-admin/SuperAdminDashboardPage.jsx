@@ -15,7 +15,7 @@ import {
 import { useSuperAdminAuth } from '../../lib/context/SuperAdminAuthContext.jsx';
 import { getSuperAdminDashboard } from '../../lib/api/superAdminConsole.js';
 import SuperAdminShell, { useSaToast } from './SuperAdminShell.jsx';
-import { SaErrorBlock, SaLoadingBlock, initials, isAbort } from './superAdminCommon.jsx';
+import { SaErrorBlock, SaLoadingBlock, errorText, initials, isAbort } from './superAdminCommon.jsx';
 
 const THUMB_GRADIENTS = [
   'linear-gradient(135deg, #8BB5A7 0%, #4E796B 100%)',
@@ -277,7 +277,7 @@ export default function SuperAdminDashboardPage() {
       {loading && !data ? (
         <SaLoadingBlock label="Loading live dashboard figures…" />
       ) : error && !data ? (
-        <SaErrorBlock error={error} onRetry={handleRefresh} />
+        <SaErrorBlock message={errorText(error, 'Could not load dashboard figures.')} onRetry={handleRefresh} />
       ) : (
         <>
           {/* Row 1: 5 Core Approval KPI Cards */}
