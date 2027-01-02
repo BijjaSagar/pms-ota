@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import {
+  Activity,
   BadgeCheck,
   Bell,
   BarChart3,
@@ -20,6 +21,7 @@ import {
 } from 'lucide-react';
 import { useRmAuth } from '../../lib/context/RmAuthContext.jsx';
 import { rmHome } from './rmHome.js';
+import RmBell from './RmBell.jsx';
 import { RouteLoading } from '../../components/AppStatus.jsx';
 import './rm.css';
 
@@ -34,6 +36,7 @@ export const RM_MENU = [
   { id: 'notes', label: 'Notes on calls & visits', path: '/rm/notes', Icon: NotebookPen, ready: true },
   { id: 'onboarding', label: 'Register a partner', path: '/rm/onboarding', Icon: UserPlus, ready: true },
   { id: 'reports', label: 'Reports', path: '/rm/reports', Icon: BarChart3, ready: true },
+  { id: 'activity', label: 'Activity', path: '/rm/activity', Icon: Activity, ready: true },
 ];
 
 function initials(name = '') {
@@ -106,6 +109,7 @@ export default function RmShell({ title, children }) {
             <Menu size={18} />
           </button>
           <h1 className="rm-topbar-title">{title}</h1>
+          <RmBell />
           <div className="rm-account" ref={accountRef}>
             <button
               type="button"

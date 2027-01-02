@@ -10,7 +10,10 @@ import {
   askEditPermission, cancelEditPermission, dateTime, day, getMyPartner, inr, NOTE_KIND, num, PROPERTY_STATUS,
   SECTION_LABEL, TASK_STATE,
 } from '../../lib/api/rmConsole.js';
+import TestDeleteButton from '../../components/TestDeleteButton.jsx';
+import { rmTestDeleteApi } from '../../lib/api/rmConsole.js';
 import RmShell from './RmShell.jsx';
+import './rmPartnerCompliance.css';
 import { Bars, Empty, ErrorState, Field, Loading, Modal, Notice, PageHead, Pill, errorText, useRmData } from './rmUi.jsx';
 
 const monthLabel = (m) => new Date(`${m}-01T00:00:00`).toLocaleDateString('en-IN', { month: 'short', year: '2-digit' });
@@ -156,10 +159,22 @@ export default function RmPartnerPage() {
                 <div><dt>GSTIN</dt><dd>{c.hasGst ? (c.gstinLast4 ? `•••• ${c.gstinLast4}` : 'Not given') : 'Not registered'}</dd></div>
                 <div><dt>Bank</dt><dd>{c.accountLast4 ? `${c.bankName ?? 'Account'} •••• ${c.accountLast4}` : 'Not given'}</dd></div>
                 <div><dt>Bank check</dt><dd><Pill status={c.bankVerification}>{c.bankVerification.replace(/_/g, ' ').toLowerCase()}</Pill></dd></div>
-                <div><dt>Agreement</dt><dd className="rm-muted-text">Not in TriponX yet</dd></div>
+                <div>
+                  <dt>Agreement</dt>
+                  <dd>
+                    {c.agreement?.status === 'ACCEPTED' ? (
+                      <><Pill status="VERIFIED">Accepted</Pill><small className="rm-agree-meta">Version {c.agreement.version} · {day(c.agreement.acceptedAt)}</small></>
+                    ) : (
+                      <><Pill status="REQUESTED">Pending</Pill><small className="rm-agree-meta">{c.agreement?.lastAccepted ? `Version ${c.agreement.lastAccepted.version} accepted; ${c.agreement.currentVersion} not yet` : `Version ${c.agreement?.currentVersion ?? ''} not accepted yet`}</small></>
+                    )}
+                  </dd>
+                </div>
               </dl>
               {c.missing.length ? (
-                <p className="rm-muted rm-warn-text"><ShieldAlert size={13} aria-hidden="true" /> Missing: {c.missing.join(', ')}</p>
+                <div className="rm-missing">
+                  <p className="rm-muted rm-warn-text"><ShieldAlert size={13} aria-hidden="true" /> Missing ({c.missing.length})</p>
+                  <ul>{c.missing.map((m) => <li key={m}>{m}</li>)}</ul>
+                </div>
               ) : (
                 <p className="rm-muted"><ShieldCheck size={13} aria-hidden="true" /> Nothing missing. Full numbers are never shown to managers.</p>
               )}
@@ -181,7 +196,10 @@ export default function RmPartnerPage() {
                         <td data-label="Review score" className="num">{x.reviewAvg === null ? '—' : `${x.reviewAvg} / 5`}</td>
                         <td data-label="Bookings 30 days" className="num">{x.bookings30}</td>
                         <td data-label="Rooms loaded until">{x.status !== 'LIVE' ? '—' : x.roomsLoadedOpen ? 'A year or more' : x.roomsLoadedUntil ? day(x.roomsLoadedUntil) : <span className="rm-bad-text">No rooms</span>}</td>
-                        <td className="rm-row-action"><Link className="rm-btn is-small" to={`/rm/properties/${x.id}`}>View</Link></td>
+                        <td className="rm-row-action">
+                          <Link className="rm-btn is-small" to={`/rm/properties/${x.id}`}>View</Link>
+                          <TestDeleteButton api={rmTestDeleteApi} path={`properties/${x.id}`} property={x.id} what="this hotel" onDeleted={() => { setNotice({ tone: 'ok', text: 'The hotel was deleted.' }); reload(); }} />
+                        </td>
                       </tr>
                     ))}
                   </tbody>
@@ -216,7 +234,28 @@ export default function RmPartnerPage() {
                 <span className="rm-pill is-warn">{data.payouts.onHold.bookings} booking{data.payouts.onHold.bookings === 1 ? '' : 's'} on hold · {inr(data.payouts.onHold.amount)}</span>
               )}
             </div>
-            {data.payouts.items.length === 0 ? <Empty title="No payouts yet" /> : (
+            {data.payouts.holds?.length > 0 && (
+              <div className="rm-holds">
+                <h4>Payouts on hold{data.payouts.onHold.bookings > data.payouts.holds.length ? ` (newest ${data.payouts.holds.length} of ${data.payouts.onHold.bookings})` : ''}</h4>
+                <div className="rm-table-wrap">
+                  <table className="rm-table">
+                    <thead><tr><th>Booking</th><th>Property</th><th className="num">Amount</th><th>Held since</th><th>Reason of the hold</th></tr></thead>
+                    <tbody>
+                      {data.payouts.holds.map((h) => (
+                        <tr key={h.id}>
+                          <td data-label="Booking"><strong>{h.bookingReference}</strong></td>
+                          <td data-label="Property">{h.property.name}</td>
+                          <td data-label="Amount" className="num">{inr(h.amount)}</td>
+                          <td data-label="Held since">{h.heldAt ? dateTime(h.heldAt) : '—'}</td>
+                          <td data-label="Reason of the hold"><span className={h.reasonRecorded ? '' : 'rm-muted-text'}>{h.reason}</span></td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
+            {data.payouts.items.length === 0 ? <Empty title="No payouts yet">{data.payouts.holds?.length ? 'Held bookings are paid out once the hold ends.' : undefined}</Empty> : (
               <div className="rm-table-wrap">
                 <table className="rm-table">
                   <thead><tr><th>Payout</th><th>Paid on</th><th className="num">Amount</th><th>State</th><th>Reason / note</th></tr></thead>
@@ -299,6 +338,7 @@ export default function RmPartnerPage() {
                     </div>
                     <Pill status={x.status}>{PERMISSION_STATE[x.status] ?? x.status}</Pill>
                     {x.status === 'REQUESTED' && <button type="button" className="rm-btn is-ghost is-small" onClick={() => cancel(x.id)}>Take back</button>}
+                    <TestDeleteButton api={rmTestDeleteApi} path={`permissions/${x.id}`} what="this permission request" onDeleted={() => { setNotice({ tone: 'ok', text: 'Permission request deleted.' }); reload(); }} />
                   </li>
                 ))}
               </ul>

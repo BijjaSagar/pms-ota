@@ -5,6 +5,8 @@ import { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { CheckCircle2, ClipboardList, RotateCcw } from 'lucide-react';
 import { ALERT_STATE, day, listAlerts, markAlertDone, reopenAlert } from '../../lib/api/rmConsole.js';
+import TestDeleteButton from '../../components/TestDeleteButton.jsx';
+import { rmTestDeleteApi } from '../../lib/api/rmConsole.js';
 import RmShell from './RmShell.jsx';
 import { Empty, ErrorState, Field, Loading, Modal, Notice, PageHead, Pill, errorText, useRmData } from './rmUi.jsx';
 
@@ -140,6 +142,7 @@ export default function RmAlertsPage() {
                         ) : (
                           <button type="button" className="rm-btn is-ghost is-small" onClick={() => reopen(a)}><RotateCcw size={13} aria-hidden="true" /> Open again</button>
                         )}
+                        <TestDeleteButton api={rmTestDeleteApi} path={`alerts/${a.id}`} what="this alert" onDeleted={() => { setNotice({ tone: 'ok', text: 'Alert deleted. It comes back if the problem is still there at the next check.' }); reload(); }} />
                       </td>
                     </tr>
                   ))}

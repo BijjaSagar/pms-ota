@@ -93,3 +93,9 @@
 .ac-action.is-quiet:hover { background: rgba(63, 107, 92, .07); }
 .ac-quote { font-style: italic; color: #4c5a5c; }
 .ac-task-meta { font-size: 12px; color: #7b8685; }
+
+/* RM04: changes the manager made on a permission (who, when). */
+.ac-edits { display: grid; gap: 4px; padding: 10px 12px; border-radius: 12px; background: #f8f4ec; border: 1px solid #ece2cf; font-size: 12.5px; color: #1c2b2d; }
+.ac-edits strong { font-size: 12px; letter-spacing: .02em; color: #8a6a38; }
+.ac-edits ul { margin: 0; padding-left: 16px; display: grid; gap: 2px; line-height: 1.45; }
+.ac-edits small { color: var(--muted); }

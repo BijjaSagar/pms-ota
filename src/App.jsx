@@ -50,6 +50,7 @@ const RmOnboardingPage = lazy(() => import('./pages/rm/RmOnboardingPage.jsx'));
 const RmReportsPage = lazy(() => import('./pages/rm/RmReportsPage.jsx'));
 const RmApprovalsPage = lazy(() => import('./pages/rm/RmApprovalsPage.jsx'));
 const RmChangeRequestsPage = lazy(() => import('./pages/rm/RmChangeRequestsPage.jsx'));
+const RmActivityPage = lazy(() => import('./pages/rm/RmActivityPage.jsx'));
 const PartnerInvitePage = lazy(() => import('./pages/PartnerInvitePage.jsx'));
 const SuperAdminDashboardPage = lazy(() => import('./pages/super-admin/SuperAdminDashboardPage.jsx'));
 const SuperAdminPropertyApprovalsPage = lazy(() => import('./pages/super-admin/PropertyApprovalsPage.jsx'));
@@ -275,6 +276,7 @@ export default function App() {
           <Route path="reports" element={<RmReportsPage />} />
           <Route path="approvals" element={<RmApprovalsPage />} />
           <Route path="change-requests" element={<RmChangeRequestsPage />} />
+          <Route path="activity" element={<RmActivityPage />} />
         </Route>
         <Route path="search" element={<LegacySearch />} />
         <Route path="stay/:id" element={<LegacyStay />} />

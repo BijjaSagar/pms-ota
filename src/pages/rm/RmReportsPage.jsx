@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { Download, Eye } from 'lucide-react';
 import { downloadReport, listReportKinds, previewReport, todayIst } from '../../lib/api/rmConsole.js';
 import RmShell from './RmShell.jsx';
+import RmTargetCard from './RmTargetCard.jsx';
 import { Empty, Field, Loading, Notice, PageHead, errorText, useRmData } from './rmUi.jsx';
 
 const DESCRIPTION = {
@@ -11,6 +12,7 @@ const DESCRIPTION = {
   bookings: 'Each booking of the period: dates, room, nights, guests count, status and amount. No guest names or contacts.',
   'content-score': 'Each property: content score with the points of every part, against the city average.',
   payouts: 'Each payout of the period: amounts and state. No bank details.',
+  targets: 'Each month of the period: the targets your Super Admin set against new live hotels, bookings and revenue reached.',
 };
 
 export default function RmReportsPage() {
@@ -49,6 +51,8 @@ export default function RmReportsPage() {
       </PageHead>
       {notice && <Notice onClose={() => setNotice(null)}>{notice}</Notice>}
 
+      <RmTargetCard />
+
       <section className="rm-card">
         <h3>Choose</h3>
         {!kinds.data && kinds.loading && <Loading />}
@@ -63,7 +67,7 @@ export default function RmReportsPage() {
                 </label>
               ))}
             </div>
-            <p className="rm-muted">Targets are not set for managers in TriponX yet, so there is no targets report.</p>
+            {kind === 'targets' && <p className="rm-muted">Targets are monthly, so every month the period touches is shown in full.</p>}
             <div className="rm-form-row">
               <Field label="From">
                 <input type="date" value={from} max={to || undefined} onChange={(e) => { setFrom(e.target.value); setPreview(null); }} />

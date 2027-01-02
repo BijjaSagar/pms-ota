@@ -2,6 +2,7 @@
 // never the Super Admin one. The server returns only the partners assigned to the signed-in manager.
 import { rmApi } from './rmAuth.js';
 import { makeApprovalsApi } from './approvalsApi.js';
+import { makeTestDeleteApi } from './testDelete.js';
 
 const enc = encodeURIComponent;
 const query = (params = {}) => {
@@ -54,6 +55,8 @@ export const cancelInvite = (id) => rmApi.post(`/rm/onboarding/${enc(id)}/cancel
 
 // RM09
 export const listReportKinds = (opts) => rmApi.get('/rm/reports', opts);
+/** The own target of the current month (set by the Super Admin) against what was reached so far. */
+export const getMyTarget = (opts) => rmApi.get('/rm/targets/current', opts);
 export const previewReport = (kind, params, opts) => rmApi.get(`/rm/reports/${enc(kind)}${query({ ...params, format: 'json' })}`, opts);
 export async function downloadReport(kind, params) {
   const res = await rmApi.raw(`/rm/reports/${enc(kind)}${query({ ...params, format: 'csv' })}`, { timeoutMs: 120_000 });
@@ -138,4 +141,8 @@ export const rmApprovalsApi = makeApprovalsApi({
   changes: '/rm/change-requests',
   filePrefix: '/rm/',
   console: 'rm',
+  testDelete: makeTestDeleteApi(rmApi, '/rm/test-delete'),
 });
+
+/** Testing only: Delete buttons of the RM console (own items only, see testDelete.js). */
+export const rmTestDeleteApi = makeTestDeleteApi(rmApi, '/rm/test-delete');

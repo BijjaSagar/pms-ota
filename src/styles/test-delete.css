@@ -1,0 +1,28 @@
+/* Testing only: Delete buttons (Super Admin + RM consoles) */
+.td-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-height: 32px; padding: 0 11px;
+  border: 1px solid #f4c7c0; border-radius: 9px; background: #fff; color: #b42318;
+  font: inherit; font-size: 12.5px; font-weight: 700; cursor: pointer; white-space: nowrap;
+}
+.td-btn.is-small { min-height: 28px; padding: 0 9px; font-size: 11.5px; border-radius: 8px; }
+.td-btn:hover { background: #fef3f2; border-color: #b42318; }
+.td-btn:focus-visible { outline: 3px solid rgba(180, 35, 24, .25); outline-offset: 2px; }
+.td-backdrop { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; padding: 16px; background: rgba(20, 24, 22, .5); }
+.td-modal { width: min(460px, 100%); background: #fff; border-radius: 16px; padding: 18px 20px; box-shadow: 0 24px 70px rgba(0, 0, 0, .25); color: #1f2a24; font-size: 13.5px; }
+.td-modal header { display: flex; align-items: center; gap: 10px; }
+.td-modal h3 { margin: 0; font-size: 16.5px; flex: 1; }
+.td-icon { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: #fef3f2; color: #b42318; }
+.td-close { display: grid; place-items: center; width: 30px; height: 30px; border: 1px solid #e6e1d6; border-radius: 8px; background: #fff; cursor: pointer; }
+.td-modal p { margin: 10px 0 0; color: #5d6a63; line-height: 1.5; }
+.td-impact { margin: 10px 0 0; padding: 10px 12px 10px 28px; border-radius: 10px; background: #fef3f2; color: #7a271a; line-height: 1.6; font-size: 12.5px; }
+.td-impact .td-keep { list-style: none; margin-left: -16px; color: #5d6a63; }
+.td-muted { display: flex; align-items: center; gap: 6px; font-size: 12.5px; }
+.td-error { padding: 8px 10px; border-radius: 8px; background: #fef3f2; border: 1px solid #fecdca; color: #b42318 !important; font-weight: 600; }
+.td-modal footer { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; flex-wrap: wrap; }
+.td-cancel, .td-confirm { min-height: 38px; padding: 0 16px; border-radius: 10px; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
+.td-cancel { border: 1px solid #e6e1d6; background: #fff; color: #1f2a24; }
+.td-confirm { border: 1px solid #b42318; background: #b42318; color: #fff; }
+.td-confirm:disabled, .td-cancel:disabled { opacity: .6; cursor: default; }
+.td-spin { animation: td-spin 1s linear infinite; }
+@keyframes td-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .td-spin { animation: none; } }

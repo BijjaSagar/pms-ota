@@ -5861,6 +5861,11 @@
 }
 .sa-back-row {
   margin-bottom: 14px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
 }
 .sa-muted-sm {
   margin: 0;
@@ -6908,3 +6913,7 @@
 .sa-city-add { display: flex; align-items: flex-end; gap: 8px; margin-top: 12px; }
 .sa-city-add .sa-mgmt-field { flex: 1; }
 .sa-city-suggest { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 10px; }
+
+/* Testing only: Delete buttons next to row actions */
+.sa-row-actions { display: flex; align-items: center; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
+.sa-row-actions.is-split { justify-content: space-between; }

@@ -1,0 +1,111 @@
+/* Super Admin > Relationship Managers > Targets popup (RM09). Light Luxe: ivory, ink, gold accents. */
+.sa-modal.sa-tg-modal {
+  width: min(860px, 100%);
+  max-width: 860px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  max-height: min(90dvh, 860px);
+}
+.sa-tg-modal .sa-modal-head { padding: 20px 22px 14px; margin: 0; border-bottom: 1px solid #E8E0D2; align-items: flex-start; }
+.sa-tg-eyebrow {
+  display: inline-flex; align-items: center; gap: 5px; margin: 0 0 4px !important;
+  font-size: 11px !important; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: #8A6A38 !important;
+}
+.sa-tg-body { display: grid; gap: 18px; padding: 18px 22px 22px; overflow-y: auto; background: #FFFDF9; }
+
+.sa-tg-form {
+  display: grid; gap: 14px; padding: 16px; border: 1px solid #E8E0D2; border-radius: 14px;
+  background: linear-gradient(180deg, #F8F4EC 0%, #FFFDF9 100%);
+}
+.sa-tg-month { max-width: 320px; }
+.sa-tg-inputs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.sa-tg-form .sa-mgmt-field input:focus,
+.sa-tg-form .sa-mgmt-field select:focus { border-color: #B08D57; box-shadow: 0 0 0 3px rgba(176, 141, 87, .18); }
+.sa-tg-form .sa-mgmt-field.has-error input { border-color: #C2453A; background: #FFF7F5; }
+.sa-tg-err { color: #B42318 !important; font-weight: 600 !important; }
+.sa-tg-meta { margin: 0; font-size: 12px; color: #6E7B7C; }
+.sa-tg-actions { display: flex; justify-content: flex-end; }
+.sa-tg-actions .sa-primary-cta { width: auto; padding: 0 18px; min-height: 40px; display: inline-flex; align-items: center; gap: 6px; }
+.sa-tg-done {
+  display: flex; align-items: center; gap: 6px; padding: 10px 12px; border-radius: 10px;
+  background: #F1F6EF; border: 1px solid #CFE1C8; color: #2F5D3A; font-size: 13px; font-weight: 600;
+}
+
+.sa-tg-history h3 { display: flex; align-items: center; gap: 6px; margin: 0 0 10px; font-size: 14px; font-weight: 800; color: #1C2B2D; }
+.sa-tg-table-wrap { overflow-x: auto; border: 1px solid #E8E0D2; border-radius: 14px; background: #FFFFFF; }
+.sa-tg-table { width: 100%; border-collapse: collapse; font-size: 13px; color: #1C2B2D; }
+.sa-tg-table th {
+  text-align: left; padding: 10px 12px; font-size: 11px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase;
+  color: #6E7B7C; background: #F8F4EC; border-bottom: 1px solid #E8E0D2; white-space: nowrap;
+}
+.sa-tg-table td { padding: 11px 12px; border-bottom: 1px solid #F0EADF; vertical-align: top; }
+.sa-tg-table tr:last-child td { border-bottom: 0; }
+.sa-tg-table tr.is-on td { background: #FBF6EC; }
+.sa-tg-table tr.is-on td:first-child { box-shadow: inset 3px 0 0 #B08D57; }
+.sa-tg-month-btn {
+  border: 0; background: none; padding: 0; font: inherit; font-weight: 700; color: #1C2B2D; cursor: pointer;
+  text-decoration: underline; text-decoration-color: rgba(176, 141, 87, .5); text-underline-offset: 3px;
+}
+.sa-tg-month-btn:hover { color: #8A6A38; }
+.sa-tg-now, .sa-tg-future {
+  display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: 99px; font-size: 10.5px; font-weight: 800; vertical-align: 1px;
+}
+.sa-tg-now { background: #1C2B2D; color: #F8F4EC; }
+.sa-tg-future { background: #F3EBDD; color: #8A6A38; }
+.sa-tg-by { color: #6E7B7C; }
+
+.sa-tg-progress { display: grid; gap: 5px; min-width: 130px; }
+.sa-tg-figures { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px; }
+.sa-tg-figures small { color: #6E7B7C; font-size: 12px; }
+.sa-tg-figures em {
+  margin-left: auto; padding-left: 8px; font-style: normal; font-weight: 800; font-size: 12px; color: #8A6A38;
+}
+.sa-tg-figures em.is-met { color: #2F6B45; }
+.sa-tg-bar { display: block; height: 5px; border-radius: 99px; background: #EFE7D8; overflow: hidden; }
+.sa-tg-bar span { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #C9A86E, #B08D57); }
+.sa-tg-bar span.is-met { background: linear-gradient(90deg, #5E9B73, #2F6B45); }
+.sa-tg-none { color: #6E7B7C; }
+.sa-tg-none small { font-size: 11px; color: #9AA4A5; }
+
+.sa-tg-state {
+  display: grid; justify-items: center; gap: 6px; padding: 26px 16px; text-align: center;
+  border: 1px dashed #DCCFB8; border-radius: 14px; background: #F8F4EC; color: #6E7B7C; font-size: 13px;
+}
+.sa-tg-state strong { color: #1C2B2D; font-size: 14px; }
+.sa-tg-state.is-error { border-style: solid; border-color: #F3C9C2; background: #FFF7F5; }
+.sa-tg-state.is-error strong { color: #912018; }
+.sa-tg-spinner {
+  width: 18px; height: 18px; border-radius: 50%; border: 2px solid #E8E0D2; border-top-color: #B08D57;
+  animation: sa-tg-spin .8s linear infinite;
+}
+@keyframes sa-tg-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .sa-tg-spinner { animation: none; } }
+
+@media (max-width: 720px) {
+  .sa-tg-inputs { grid-template-columns: 1fr; }
+  .sa-tg-month { max-width: none; }
+  /* Table becomes cards */
+  .sa-tg-table-wrap { border: 0; background: none; overflow: visible; }
+  .sa-tg-table thead { display: none; }
+  .sa-tg-table, .sa-tg-table tbody, .sa-tg-table tr, .sa-tg-table td { display: block; width: 100%; }
+  .sa-tg-table tr { margin-bottom: 10px; border: 1px solid #E8E0D2; border-radius: 12px; background: #FFFFFF; overflow: hidden; }
+  .sa-tg-table td { display: grid; grid-template-columns: 110px minmax(0, 1fr); gap: 8px; padding: 9px 12px; }
+  .sa-tg-table td::before { content: attr(data-label); font-size: 11px; font-weight: 800; color: #6E7B7C; text-transform: uppercase; letter-spacing: .05em; }
+  .sa-tg-table tr.is-on td:first-child { box-shadow: none; }
+  .sa-tg-table tr.is-on { border-color: #B08D57; }
+  .sa-tg-progress { min-width: 0; }
+  .sa-tg-table td:first-child { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+  .sa-tg-table td:first-child::before { flex: 0 0 110px; }
+  .sa-tg-table td:first-child .sa-tg-now, .sa-tg-table td:first-child .sa-tg-future { margin-left: 0; }
+}
+@media (max-width: 420px) {
+  .sa-modal-backdrop:has(.sa-tg-modal) { padding: 8px; }
+  .sa-tg-modal .sa-modal-head { padding: 16px 14px 12px; }
+  .sa-tg-body { padding: 14px; }
+  .sa-tg-form { padding: 12px; }
+  .sa-tg-table td { grid-template-columns: 1fr; gap: 3px; }
+  .sa-tg-table td:first-child::before { flex-basis: 100%; }
+  .sa-tg-actions .sa-primary-cta { width: 100%; justify-content: center; }
+}

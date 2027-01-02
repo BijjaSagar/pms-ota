@@ -1,12 +1,14 @@
 // RM05 (owner side): /list-property/invite/:token. A Relationship Manager registered the owner; the owner
 // opens the e-mailed link, checks the details and sets a password. Only then the account works, with a
-// first draft property (company, city, type) and the manager as the named contact.
+// first draft property (company, city, type) and the manager as the named contact. The owner also accepts the
+// TriponX partner terms (versioned, read in a dialog); the acceptance is stored with the account.
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { Check, CheckCircle2, Eye, EyeOff, Loader2, MailWarning } from 'lucide-react';
 import { publicApi } from '../lib/api/client.js';
 import { PartnerTopBar } from '../components/partner/PartnerTopBar.jsx';
 import { PARTNER_PATHS } from '../components/partner/paths.js';
+import { PartnerTermsDialog } from '../components/partner/PartnerTermsDialog.jsx';
 import '../styles/account.css';
 import '../styles/partner.css';
 import '../styles/partner-invite.css';
@@ -29,6 +31,8 @@ export default function PartnerInvitePage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   const [done, setDone] = useState(null);
+  const [termsOk, setTermsOk] = useState(false);
+  const [reading, setReading] = useState(false);
 
   useEffect(() => {
     const prev = document.title;
@@ -50,7 +54,9 @@ export default function PartnerInvitePage() {
     setBusy(true);
     setError(null);
     try {
-      setDone(await publicApi.post(`/partner/invite/${encodeURIComponent(token)}`, { password, confirmPassword: confirm }));
+      setDone(await publicApi.post(`/partner/invite/${encodeURIComponent(token)}`, {
+        password, confirmPassword: confirm, termsVersion: invite.terms.version, acceptTerms: termsOk,
+      }));
     } catch (err) {
       setError(err);
     } finally {
@@ -95,7 +101,7 @@ export default function PartnerInvitePage() {
                 <div><dt>Property</dt><dd>{invite.company}</dd></div>
               </dl>
               <form className="pi-form" onSubmit={submit}>
-                {error && <p className="pi-error" role="alert">{error.fieldErrors?.password || error.fieldErrors?.confirmPassword || error.message}</p>}
+                {error && <p className="pi-error" role="alert">{error.fieldErrors?.password || error.fieldErrors?.confirmPassword || error.fieldErrors?.acceptTerms || error.message}</p>}
                 <label className="pi-field">
                   <span>New password</span>
                   <div className="pi-pass">
@@ -113,15 +119,24 @@ export default function PartnerInvitePage() {
                   <input type={show ? 'text' : 'password'} value={confirm} maxLength={15} autoComplete="new-password" onChange={(e) => setConfirm(e.target.value)} required />
                   {confirm && !matches && <small className="pi-bad">The passwords do not match.</small>}
                 </label>
-                <button type="submit" className="btn btn-primary pi-submit" disabled={busy || !okRules || !matches}>
+                <label className={`pi-terms ${termsOk ? 'is-on' : ''}`}>
+                  <input type="checkbox" checked={termsOk} onChange={(e) => setTermsOk(e.target.checked)} required />
+                  <span>
+                    I have read and accept the{' '}
+                    <button type="button" className="pi-terms-link" onClick={() => setReading(true)}>TriponX partner terms</button>
+                    {invite.terms ? ` (version ${invite.terms.version})` : ''}.
+                  </span>
+                </label>
+                <button type="submit" className="btn btn-primary pi-submit" disabled={busy || !okRules || !matches || !termsOk}>
                   {busy ? 'Setting up…' : 'Set password and start'}
                 </button>
-                <p className="pi-small">By continuing you agree to the TriponX partner terms and privacy policy.</p>
+                <p className="pi-small">Your details are handled as in the TriponX privacy policy.</p>
               </form>
             </>
           )}
         </section>
       </main>
+      {reading && <PartnerTermsDialog onClose={() => setReading(false)} />}
     </div>
   );
 }
