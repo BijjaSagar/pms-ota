@@ -1,31 +1,39 @@
-// PL02 — First sign-in: own password and second factor (6 fields: current/temp password, new password,
-// confirm password, second-factor method, authenticator/passkey verification code, recovery acknowledgement).
-import { useState } from 'react';
+// PL02 — First sign-in: own password and second factor (100% live from /api/v1/super-admin/auth/first-signin/*).
+// 6 fields: current/temp password, new password, confirm password, second-factor method,
+// authenticator verification code (RFC 6238 TOTP), and recovery codes acknowledgement.
+import { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   CheckCircle2,
+  Copy,
   Eye,
   EyeOff,
   Fingerprint,
   KeyRound,
+  RefreshCw,
   ShieldCheck,
   Smartphone,
 } from 'lucide-react';
 import SuperAdminShell, { useSaToast } from './SuperAdminShell.jsx';
 import { useSuperAdminAuth } from '../../lib/context/SuperAdminAuthContext.jsx';
-
-const RECOVERY_CODES = [
-  'TPX-4821-9A7C',
-  'TPX-7390-4D2E',
-  'TPX-1546-8F1B',
-  'TPX-6082-3C9A',
-];
+import {
+  completeSuperAdminFirstSignIn,
+  getSuperAdminFirstSignInSetup,
+} from '../../lib/api/superAdminAuth.js';
+import {
+  SaErrorBlock,
+  SaLoadingBlock,
+  errorText,
+  isAbort,
+} from './superAdminCommon.jsx';
 
 export default function SuperAdminFirstSignInPage() {
   const navigate = useNavigate();
   const { admin } = useSuperAdminAuth();
   const [toast, setToast] = useSaToast();
 
+  const [setup, setSetup] = useState({ data: null, loading: true, error: null });
+  const [reloadKey, setReloadKey] = useState(0);
   const [form, setForm] = useState({
     currentPassword: '',
     newPassword: '',
@@ -38,7 +46,29 @@ export default function SuperAdminFirstSignInPage() {
   const [showNew, setShowNew] = useState(false);
   const [showConfirm, setShowConfirm] = useState(false);
   const [error, setError] = useState('');
+  const [submitting, setSubmitting] = useState(false);
   const [saved, setSaved] = useState(false);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    setSetup((s) => ({ ...s, loading: true, error: null }));
+    getSuperAdminFirstSignInSetup({ signal: controller.signal })
+      .then((data) => {
+        if (!controller.signal.aborted) {
+          setSetup({ data, loading: false, error: null });
+          if (data?.currentMethod === 'PASSKEY' || data?.currentMethod === 'AUTHENTICATOR_APP') {
+            setForm((f) => ({ ...f, secondFactorMethod: data.currentMethod }));
+          }
+        }
+      })
+      .catch((err) => {
+        if (controller.signal.aborted || isAbort(err)) return;
+        setSetup((s) => ({ ...s, loading: false, error: err }));
+      });
+    return () => controller.abort();
+  }, [reloadKey]);
+
+  const reload = useCallback(() => setReloadKey((k) => k + 1), []);
 
   const checks = [
     { label: 'At least 14 characters', ok: form.newPassword.length >= 14 },
@@ -47,8 +77,20 @@ export default function SuperAdminFirstSignInPage() {
     { label: 'Passwords match', ok: Boolean(form.newPassword) && form.newPassword === form.confirmPassword },
   ];
 
-  const handleSubmit = (e) => {
+  const handleCopyKey = async () => {
+    const key = setup.data?.setupSecret;
+    if (!key) return;
+    try {
+      await navigator.clipboard?.writeText(key);
+      setToast('Setup key copied to clipboard.');
+    } catch {
+      setToast('Copy failed — select and copy the key manually.', 'error');
+    }
+  };
+
+  const handleSubmit = async (e) => {
     e.preventDefault();
+    if (submitting) return;
     setError('');
     if (!form.currentPassword.trim()) {
       setError('Enter your current or temporary password.');
@@ -66,14 +108,41 @@ export default function SuperAdminFirstSignInPage() {
       setError('Confirm that you have saved your recovery codes.');
       return;
     }
-    setSaved(true);
-    setToast('Own password and second factor configured. Session timeout: 15 min idle · 12 hr max.');
+
+    setSubmitting(true);
+    try {
+      await completeSuperAdminFirstSignIn({
+        currentPassword: form.currentPassword,
+        newPassword: form.newPassword,
+        secondFactorMethod: form.secondFactorMethod,
+        setupSecret: setup.data?.setupSecret,
+        verificationCode: form.verificationCode.trim() || undefined,
+        recoveryCodes: setup.data?.recoveryCodes ?? [],
+        recoverySaved: form.recoverySaved,
+      });
+      setForm((f) => ({
+        ...f,
+        currentPassword: '',
+        newPassword: '',
+        confirmPassword: '',
+        verificationCode: '',
+      }));
+      setSaved(true);
+      setToast('Own password and second factor saved. Session timeout: 15 min idle · 12 hr max.');
+    } catch (err) {
+      setError(errorText(err, 'Could not save security settings. Please try again.'));
+    } finally {
+      setSubmitting(false);
+    }
   };
+
+  const recoveryCodes = setup.data?.recoveryCodes ?? [];
 
   return (
     <SuperAdminShell
       active="dashboard"
       crumbs={[{ label: 'Super Admin', onClick: () => navigate('/super-admin/dashboard') }, { label: 'Own account & second factor' }]}
+      onRefresh={reload}
       helpText="Set your own strong password and bind an authenticator app or passkey. Sessions expire after 15 minutes of inactivity and after 12 hours at the latest."
       toast={toast}
       onToast={setToast}
@@ -83,7 +152,8 @@ export default function SuperAdminFirstSignInPage() {
           <h1 className="sa-hero-title">First Sign-In: Password &amp; Second Factor</h1>
           <p className="sa-queue-sub">
             Configure your personal password and bind an authenticator app or passkey for{' '}
-            <strong>{admin?.email || 'superadmin@triponx.local'}</strong>.
+            <strong>{setup.data?.email || admin?.email || 'superadmin@triponx.local'}</strong>.
+            {setup.data?.twoFactorEnabledAt ? ' (2FA currently active)' : ''}
           </p>
         </div>
         <span className="sa-pill sa-pill-green">
@@ -91,20 +161,24 @@ export default function SuperAdminFirstSignInPage() {
         </span>
       </section>
 
-      {saved ? (
+      {setup.error && !setup.data ? (
+        <SaErrorBlock message={errorText(setup.error, 'Could not load security setup.')} onRetry={reload} />
+      ) : setup.loading && !setup.data ? (
+        <SaLoadingBlock label="Generating fresh TOTP setup key & recovery codes…" />
+      ) : saved ? (
         <section className="sa-card sa-confirm-panel">
           <div className="sa-confirm-icon"><CheckCircle2 size={24} aria-hidden="true" /></div>
           <h2>Account security updated</h2>
           <p>
             Your personal password and{' '}
             {form.secondFactorMethod === 'PASSKEY' ? 'hardware / device passkey' : 'authenticator app (TOTP)'}{' '}
-            are active for future sign-ins.
+            are now active and stored securely. Older sessions have been signed out.
           </p>
           <div className="sa-inline-actions">
             <button type="button" className="sa-primary-btn" onClick={() => navigate('/super-admin/dashboard')}>
               Go to Dashboard
             </button>
-            <button type="button" className="sa-outline-btn" onClick={() => setSaved(false)}>
+            <button type="button" className="sa-outline-btn" onClick={() => { setSaved(false); reload(); }}>
               Edit security settings
             </button>
           </div>
@@ -212,8 +286,18 @@ export default function SuperAdminFirstSignInPage() {
             {form.secondFactorMethod === 'AUTHENTICATOR_APP' ? (
               <div className="sa-totp-box">
                 <div className="sa-totp-key">
-                  <span>Manual setup key</span>
-                  <code>JBSW Y3DP EHPK 3PXP TPX2 026A</code>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                    <span>Manual setup key (freshly generated)</span>
+                    <div style={{ display: 'flex', gap: 6 }}>
+                      <button type="button" className="sa-link-btn" onClick={handleCopyKey}>
+                        <Copy size={12} aria-hidden="true" /> Copy
+                      </button>
+                      <button type="button" className="sa-link-btn" onClick={reload}>
+                        <RefreshCw size={12} aria-hidden="true" /> Regenerate
+                      </button>
+                    </div>
+                  </div>
+                  <code>{setup.data?.formattedSecret || '—'}</code>
                 </div>
                 <label className="sa-field sa-field-full">
                   <span>6-digit verification code <strong className="sa-req">*</strong></span>
@@ -223,22 +307,22 @@ export default function SuperAdminFirstSignInPage() {
                     maxLength={6}
                     value={form.verificationCode}
                     onChange={(e) => setForm((f) => ({ ...f, verificationCode: e.target.value.replace(/\D/g, '').slice(0, 6) }))}
-                    placeholder="Enter 6-digit code"
+                    placeholder="Enter 6-digit code from authenticator app"
                   />
                 </label>
               </div>
             ) : (
               <div className="sa-totp-box">
                 <p className="sa-muted-sm">
-                  Click <strong>Save &amp; activate security</strong> to register a device passkey for this Super Admin account.
+                  Click <strong>Save &amp; activate security</strong> to bind a passkey for this Super Admin account.
                 </p>
               </div>
             )}
 
             <div className="sa-recovery-box">
-              <span className="sa-field-label">One-time recovery codes (store offline)</span>
+              <span className="sa-field-label">One-time recovery codes (store offline — shown once)</span>
               <div className="sa-recovery-grid">
-                {RECOVERY_CODES.map((code) => <code key={code}>{code}</code>)}
+                {recoveryCodes.map((code) => <code key={code}>{code}</code>)}
               </div>
               <label className="sa-check-row">
                 <input
@@ -251,11 +335,11 @@ export default function SuperAdminFirstSignInPage() {
             </div>
 
             <div className="sa-form-actions">
-              <button type="button" className="sa-outline-btn" onClick={() => navigate('/super-admin/dashboard')}>
+              <button type="button" className="sa-outline-btn" onClick={() => navigate('/super-admin/dashboard')} disabled={submitting}>
                 Cancel
               </button>
-              <button type="submit" className="sa-primary-btn">
-                Save &amp; activate security
+              <button type="submit" className="sa-primary-btn" disabled={submitting}>
+                {submitting ? 'Saving…' : 'Save & activate security'}
               </button>
             </div>
           </section>

@@ -1,66 +1,24 @@
-// PL25 — Site content:
-// Pages table (Title, Kind, Language, State [draft, waiting, published], Starts, Ends, Changed by)
-// + Page editor (Kind: Banner / City page / Offer / Help article / Legal page, Title & unique Address,
-// Text & pictures with required alt text, SEO Title max 60 / Description max 155, Publish from/until,
-// buttons: Save draft, Preview, Send for approval, Publish [Legal pages enforce second-person approval]).
-import { useState } from 'react';
-import { CheckCircle2, Eye, FileText, Image as ImageIcon, Send, ShieldCheck, X } from 'lucide-react';
+// PL25 — Site content (100% live from /api/v1/super-admin/config/site-content):
+// Pages table + Page editor (Banner / City page / Offer / Help article / Legal page)
+// Legal pages enforce second-person approval (cannot publish directly).
+import { useCallback, useEffect, useState } from 'react';
+import { CheckCircle2, Eye, FileText, Image as ImageIcon, Send, ShieldCheck, Trash2, X } from 'lucide-react';
 import SuperAdminShell, { useSaToast } from './SuperAdminShell.jsx';
-import { useSuperAdminAuth } from '../../lib/context/SuperAdminAuthContext.jsx';
+import {
+  deleteSiteContent,
+  listSiteContent,
+  upsertSiteContent,
+} from '../../lib/api/superAdminConfig.js';
+import {
+  SaErrorBlock,
+  SaLoadingBlock,
+  errorText,
+  isAbort,
+  useDebounced,
+} from './superAdminCommon.jsx';
 
 const KINDS = ['Banner', 'City page', 'Offer', 'Help article', 'Legal page'];
 const LANGUAGES = ['English (en)', 'Hindi (hi)', 'Marathi (mr)', 'Tamil (ta)'];
-
-const INITIAL_PAGES = [
-  {
-    id: 'pg-1',
-    title: 'Goa Winter Escapes — Handpicked Stays',
-    kind: 'City page',
-    address: '/destinations/goa-winter-escapes',
-    language: 'English (en)',
-    state: 'PUBLISHED',
-    starts: '2026-11-15',
-    ends: '2027-02-28',
-    changedBy: 'Priya Menon',
-    body: 'Discover curated beachside villas, boutique heritage homes, and serene resorts across North and South Goa.',
-    imageUrl: 'https://images.unsplash.com/photo-1512343879784-a960bf40e7f2?w=800',
-    imageAlt: 'Palm-lined Goa beach at golden hour',
-    seoTitle: 'Goa Winter Stays & Boutique Resorts | TriponX',
-    seoDesc: 'Book handpicked Goa resorts, beach villas, and heritage homestays with instant confirmation on TriponX.',
-  },
-  {
-    id: 'pg-2',
-    title: 'Traveller Cancellation & Refund Terms',
-    kind: 'Legal page',
-    address: '/legal/cancellation-refund-terms',
-    language: 'English (en)',
-    state: 'WAITING',
-    starts: '2027-01-01',
-    ends: '',
-    changedBy: 'Neha Shah',
-    body: 'Refunds are processed back to the original payment method within 5–7 working days after cancellation.',
-    imageUrl: '',
-    imageAlt: '',
-    seoTitle: 'Cancellation & Refund Terms | TriponX',
-    seoDesc: 'Official TriponX policy on hotel cancellations, regional waivers, and refund timelines.',
-  },
-  {
-    id: 'pg-3',
-    title: 'New Year Flat 15% Off Banner',
-    kind: 'Banner',
-    address: '/offers/new-year-2027',
-    language: 'English (en)',
-    state: 'DRAFT',
-    starts: '',
-    ends: '',
-    changedBy: 'Super Admin',
-    body: 'Celebrate 2027 with flat 15% off on luxury retreats across India.',
-    imageUrl: 'https://images.unsplash.com/photo-1566073771259-6a8506099945?w=800',
-    imageAlt: 'Resort swimming pool illuminated at dusk',
-    seoTitle: 'New Year 2027 Hotel Deals | TriponX',
-    seoDesc: 'Save flat 15% on curated boutique stays and resorts for New Year 2027.',
-  },
-];
 
 const EMPTY_FORM = {
   id: null,
@@ -78,16 +36,35 @@ const EMPTY_FORM = {
 };
 
 export default function SuperAdminSiteContentPage() {
-  const { admin } = useSuperAdminAuth();
   const [toast, setToast] = useSaToast();
   const [search, setSearch] = useState('');
-  const [pages, setPages] = useState(INITIAL_PAGES);
+  const q = useDebounced(search.trim(), 250);
+  const [state, setState] = useState({ items: [], loading: true, error: null });
+  const [reloadKey, setReloadKey] = useState(0);
   const [form, setForm] = useState(EMPTY_FORM);
   const [error, setError] = useState('');
+  const [saving, setSaving] = useState(false);
   const [previewOpen, setPreviewOpen] = useState(false);
 
-  const adminName = admin?.fullName || admin?.name || 'Super Admin';
   const isLegal = form.kind === 'Legal page';
+
+  useEffect(() => {
+    const controller = new AbortController();
+    setState((s) => ({ ...s, loading: true, error: null }));
+    listSiteContent({ q }, { signal: controller.signal })
+      .then((data) => {
+        if (!controller.signal.aborted) {
+          setState({ items: data?.items ?? [], loading: false, error: null });
+        }
+      })
+      .catch((err) => {
+        if (controller.signal.aborted || isAbort(err)) return;
+        setState((s) => ({ ...s, loading: false, error: err }));
+      });
+    return () => controller.abort();
+  }, [q, reloadKey]);
+
+  const reload = useCallback(() => setReloadKey((k) => k + 1), []);
 
   const loadForEdit = (pg) => {
     setForm({
@@ -96,7 +73,7 @@ export default function SuperAdminSiteContentPage() {
       title: pg.title,
       address: pg.address,
       language: pg.language,
-      body: pg.body,
+      body: pg.body || '',
       imageUrl: pg.imageUrl || '',
       imageAlt: pg.imageAlt || '',
       seoTitle: pg.seoTitle || '',
@@ -110,8 +87,6 @@ export default function SuperAdminSiteContentPage() {
   const validate = () => {
     if (form.title.trim().length < 3) return 'Enter a title (at least 3 characters).';
     if (!form.address.trim().startsWith('/')) return 'Address must be a unique URL path starting with "/" (e.g. /destinations/coorg).';
-    const duplicate = pages.some((p) => p.address.toLowerCase() === form.address.trim().toLowerCase() && p.id !== form.id);
-    if (duplicate) return 'Address is already used by another page. Choose a unique URL path.';
     if (form.imageUrl.trim() && form.imageAlt.trim().length < 4) return 'Picture alt description is required whenever a picture is included.';
     if (form.seoTitle.length > 60) return 'SEO Title must be 60 characters or fewer.';
     if (form.seoDesc.length > 155) return 'SEO Description must be 155 characters or fewer.';
@@ -119,43 +94,58 @@ export default function SuperAdminSiteContentPage() {
     return '';
   };
 
-  const persist = (targetState) => {
+  const persist = async (targetState) => {
+    if (saving) return;
     const err = validate();
     if (err) { setError(err); return; }
-    setError('');
-
     if (targetState === 'PUBLISHED' && isLegal) {
       setError('Legal pages require second-person approval. Click "Send for approval" instead.');
       return;
     }
-
-    const entry = {
-      id: form.id || `pg-${Date.now()}`,
-      kind: form.kind,
-      title: form.title.trim(),
-      address: form.address.trim(),
-      language: form.language,
-      state: targetState,
-      starts: form.starts,
-      ends: form.ends,
-      changedBy: adminName,
-      body: form.body.trim(),
-      imageUrl: form.imageUrl.trim(),
-      imageAlt: form.imageAlt.trim(),
-      seoTitle: form.seoTitle.trim(),
-      seoDesc: form.seoDesc.trim(),
-    };
-
-    setPages((prev) => (form.id ? prev.map((p) => (p.id === form.id ? entry : p)) : [entry, ...prev]));
-    setForm(EMPTY_FORM);
-    if (targetState === 'DRAFT') setToast(`Saved "${entry.title}" as draft.`);
-    if (targetState === 'WAITING') setToast(`Sent "${entry.title}" for second-person approval (PL08).`);
-    if (targetState === 'PUBLISHED') setToast(`Published "${entry.title}" live.`);
+    setError('');
+    setSaving(true);
+    try {
+      await upsertSiteContent({
+        ...(form.id ? { id: form.id } : {}),
+        kind: form.kind,
+        title: form.title.trim(),
+        address: form.address.trim(),
+        language: form.language,
+        state: targetState,
+        body: form.body.trim(),
+        imageUrl: form.imageUrl.trim() || undefined,
+        imageAlt: form.imageAlt.trim() || undefined,
+        seoTitle: form.seoTitle.trim() || undefined,
+        seoDesc: form.seoDesc.trim() || undefined,
+        starts: form.starts || undefined,
+        ends: form.ends || undefined,
+      });
+      const title = form.title.trim();
+      setForm(EMPTY_FORM);
+      if (targetState === 'DRAFT') setToast(`Saved "${title}" as draft.`);
+      if (targetState === 'WAITING') setToast(`Sent "${title}" for second-person approval (PL08).`);
+      if (targetState === 'PUBLISHED') setToast(`Published "${title}" live.`);
+      reload();
+    } catch (apiErr) {
+      setError(errorText(apiErr, 'Could not save site content page.'));
+    } finally {
+      setSaving(false);
+    }
   };
 
-  const filtered = pages.filter((p) =>
-    `${p.title} ${p.kind} ${p.address} ${p.language} ${p.state}`.toLowerCase().includes(search.trim().toLowerCase()),
-  );
+  const handleDelete = async (pg, e) => {
+    e.stopPropagation();
+    try {
+      await deleteSiteContent(pg.id);
+      if (form.id === pg.id) setForm(EMPTY_FORM);
+      setToast(`Deleted "${pg.title}".`);
+      reload();
+    } catch (apiErr) {
+      setToast(errorText(apiErr, 'Could not delete page.'), 'error');
+    }
+  };
+
+  const pages = state.items;
 
   return (
     <SuperAdminShell
@@ -164,7 +154,8 @@ export default function SuperAdminSiteContentPage() {
       search={search}
       onSearch={setSearch}
       searchPlaceholder="Search title, kind, or URL path…"
-      helpText="Manage banners, city pages, offers, help articles, and legal pages. Legal pages always require second-person approval."
+      onRefresh={reload}
+      helpText="Manage banners, city pages, offers, help articles, and legal pages in PostgreSQL. Legal pages always require second-person approval."
       toast={toast}
       onToast={setToast}
     >
@@ -181,49 +172,68 @@ export default function SuperAdminSiteContentPage() {
       <div className="sa-split-layout">
         <section className="sa-card sa-table-card">
           <div className="sa-card-head">
-            <h2>Pages ({filtered.length})</h2>
+            <h2>Pages ({pages.length})</h2>
             <p>Click any row to edit, preview, or update its publish window.</p>
           </div>
-          <div className="sa-table-wrap">
-            <table className="sa-table">
-              <thead>
-                <tr>
-                  <th>Title</th>
-                  <th>Kind</th>
-                  <th>Language</th>
-                  <th>State</th>
-                  <th>Starts / Ends</th>
-                  <th>Changed by</th>
-                </tr>
-              </thead>
-              <tbody>
-                {filtered.map((p) => (
-                  <tr
-                    key={p.id}
-                    className={form.id === p.id ? 'is-selected' : ''}
-                    style={{ cursor: 'pointer' }}
-                    onClick={() => loadForEdit(p)}
-                  >
-                    <td>
-                      <strong>{p.title}</strong>
-                      <div className="sa-mono sa-muted-text">{p.address}</div>
-                    </td>
-                    <td>{p.kind}</td>
-                    <td>{p.language}</td>
-                    <td>
-                      <span className={`sa-pill ${p.state === 'PUBLISHED' ? 'sa-pill-green' : p.state === 'WAITING' ? 'sa-pill-warm' : 'sa-pill-muted'}`}>
-                        {p.state}
-                      </span>
-                    </td>
-                    <td className="sa-mono">
-                      {p.starts || 'Immediate'} → {p.ends || 'No end'}
-                    </td>
-                    <td>{p.changedBy}</td>
+          {state.error && pages.length === 0 ? (
+            <SaErrorBlock message={errorText(state.error, 'Could not load site content.')} onRetry={reload} />
+          ) : state.loading && pages.length === 0 ? (
+            <SaLoadingBlock label="Loading site content pages…" />
+          ) : (
+            <div className="sa-table-wrap">
+              <table className="sa-table">
+                <thead>
+                  <tr>
+                    <th>Title</th>
+                    <th>Kind</th>
+                    <th>Language</th>
+                    <th>State</th>
+                    <th>Starts / Ends</th>
+                    <th>Changed by</th>
+                    <th></th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                </thead>
+                <tbody>
+                  {pages.length === 0 ? (
+                    <tr><td colSpan={7} className="sa-empty-cell">No site content pages yet. Create one on the right.</td></tr>
+                  ) : pages.map((p) => (
+                    <tr
+                      key={p.id}
+                      className={form.id === p.id ? 'is-selected' : ''}
+                      style={{ cursor: 'pointer' }}
+                      onClick={() => loadForEdit(p)}
+                    >
+                      <td>
+                        <strong>{p.title}</strong>
+                        <div className="sa-mono sa-muted-text">{p.address}</div>
+                      </td>
+                      <td>{p.kind}</td>
+                      <td>{p.language}</td>
+                      <td>
+                        <span className={`sa-pill ${p.state === 'PUBLISHED' ? 'sa-pill-green' : p.state === 'WAITING' ? 'sa-pill-warm' : 'sa-pill-muted'}`}>
+                          {p.state}
+                        </span>
+                      </td>
+                      <td className="sa-mono">
+                        {p.starts || 'Immediate'} → {p.ends || 'No end'}
+                      </td>
+                      <td>{p.changedBy}</td>
+                      <td>
+                        <button
+                          type="button"
+                          className="sa-danger-btn"
+                          aria-label={`Delete ${p.title}`}
+                          onClick={(e) => handleDelete(p, e)}
+                        >
+                          <Trash2 size={12} />
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
         </section>
 
         <section className="sa-card sa-form-card">
@@ -293,11 +303,11 @@ export default function SuperAdminSiteContentPage() {
             )}
 
             <div className="sa-form-actions sa-field-full" style={{ flexWrap: 'wrap' }}>
-              <button type="button" className="sa-secondary-btn" onClick={() => persist('DRAFT')}>Save draft</button>
+              <button type="button" className="sa-secondary-btn" disabled={saving} onClick={() => persist('DRAFT')}>Save draft</button>
               <button type="button" className="sa-secondary-btn" onClick={() => setPreviewOpen(true)}><Eye size={13} aria-hidden="true" /> Preview</button>
-              <button type="button" className="sa-secondary-btn" onClick={() => persist('WAITING')}><Send size={13} aria-hidden="true" /> Send for approval</button>
-              <button type="button" className="sa-primary-btn" disabled={isLegal} onClick={() => persist('PUBLISHED')}>
-                <CheckCircle2 size={14} aria-hidden="true" /> Publish
+              <button type="button" className="sa-secondary-btn" disabled={saving} onClick={() => persist('WAITING')}><Send size={13} aria-hidden="true" /> Send for approval</button>
+              <button type="button" className="sa-primary-btn" disabled={isLegal || saving} onClick={() => persist('PUBLISHED')}>
+                <CheckCircle2 size={14} aria-hidden="true" /> {saving ? 'Saving…' : 'Publish'}
               </button>
             </div>
           </div>
@@ -305,24 +315,19 @@ export default function SuperAdminSiteContentPage() {
       </div>
 
       {previewOpen && (
-        <div className="sa-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="sa-content-preview-title">
-          <div className="sa-modal">
+        <div className="sa-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="sa-content-preview-title" onMouseDown={() => setPreviewOpen(false)}>
+          <div className="sa-modal" onMouseDown={(e) => e.stopPropagation()}>
             <div className="sa-modal-head">
               <h2 id="sa-content-preview-title">Preview · {form.kind}</h2>
-              <button type="button" className="sa-icon-btn" aria-label="Close" onClick={() => setPreviewOpen(false)}><X size={16} /></button>
+              <button type="button" className="sa-modal-close" aria-label="Close" onClick={() => setPreviewOpen(false)}><X size={16} /></button>
             </div>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <div className="sa-modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
               <span className="sa-mono sa-muted-text">{form.address || '/untitled'} · {form.language}</span>
               <h3 style={{ margin: 0 }}>{form.title || 'Untitled page'}</h3>
               {form.imageUrl && (
                 <img src={form.imageUrl} alt={form.imageAlt || 'Preview'} style={{ width: '100%', maxHeight: 200, objectFit: 'cover', borderRadius: 10 }} />
               )}
               <p style={{ margin: 0, lineHeight: 1.5 }}>{form.body || 'No body copy yet.'}</p>
-              <div className="sa-review-detail-box">
-                <strong>SEO Snippet Preview</strong>
-                <div style={{ color: 'var(--accent)', fontWeight: 600 }}>{form.seoTitle || form.title || 'Page Title'}</div>
-                <div className="sa-muted-text">{form.seoDesc || 'No meta description set.'}</div>
-              </div>
             </div>
           </div>
         </div>

@@ -24,7 +24,7 @@ import {
   updateRm,
 } from '../../lib/api/superAdminManagement.js';
 import SuperAdminShell, { useSaToast } from './SuperAdminShell.jsx';
-import { CitiesOverview, RmCitiesDialog } from './RmCities.jsx';
+import { RmCitiesDialog } from './RmCities.jsx';
 import {
   SaErrorBlock,
   SaLoadingBlock,
@@ -256,8 +256,6 @@ export default function RelationshipManagersPage() {
           <small>Ready to assign in Partners</small>
         </div>
       </section>
-
-      <CitiesOverview reloadKey={reloadKey} onToast={setToast} onChanged={reload} />
 
       {/* Filters */}
       <section className="sa-card sa-filter-bar" aria-label="Filter RMs">
