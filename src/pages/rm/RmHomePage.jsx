@@ -4,7 +4,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
-  AlertTriangle, ArrowRight, BedDouble, CalendarClock, CheckCircle2, IndianRupee, LifeBuoy, PhoneCall, Star, Users, Wallet,
+  AlertTriangle, ArrowRight, BedDouble, Building2, CalendarClock, CheckCircle2, IndianRupee, LifeBuoy, PhoneCall, Star, Wallet,
 } from 'lucide-react';
 import { useRmAuth } from '../../lib/context/RmAuthContext.jsx';
 import { change, day, getPortfolio, inr, num } from '../../lib/api/rmConsole.js';
@@ -36,7 +36,9 @@ export default function RmHomePage() {
   const prev = period === 'd30' ? 'prev30' : 'prev7';
   const fig = data?.figures?.[period];
   const before = data?.figures?.[prev];
-  const free = data ? Math.max(0, data.partners.max - data.partners.count) : 0;
+  // The RM's limit is Max Properties (properties of their city routed to them), not partners.
+  const cap = data?.capacity ?? { properties: 0, max: 0 };
+  const free = Math.max(0, cap.max - cap.properties);
 
   return (
     <RmShell title="Portfolio">
@@ -57,10 +59,10 @@ export default function RmHomePage() {
         <>
           <section className="rm-stats">
             <Stat
-              icon={Users}
-              label="Partners"
-              value={<>{data.partners.count}<small> of {data.partners.max}</small></>}
-              hint={free ? `${free} free place${free === 1 ? '' : 's'}` : 'No free places'}
+              icon={Building2}
+              label="Properties"
+              value={<>{cap.properties}<small> of {cap.max}</small></>}
+              hint={`${free ? `${free} free place${free === 1 ? '' : 's'}` : 'Full'} · ${data.partners.count} partner${data.partners.count === 1 ? '' : 's'}`}
             />
             <Stat icon={CalendarClock} label={`Bookings · ${period === 'd30' ? '30' : '7'} days`} value={num(fig.bookings)} hint={<Trend now={fig.bookings} before={before.bookings} />} />
             <Stat icon={IndianRupee} label={`Revenue · ${period === 'd30' ? '30' : '7'} days`} value={inr(fig.revenue)} hint={<Trend now={fig.revenue} before={before.revenue} />} />
