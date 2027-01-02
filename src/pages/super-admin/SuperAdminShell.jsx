@@ -1,88 +1,151 @@
-// Super Admin layout: sidebar (with live nav badges), top bar, toast. Used by Partner Approvals and Change Requests.
-import { useCallback, useEffect, useRef, useState } from 'react';
+// PL03 — Console Frame: role-filtered left menu, top bar (search, refresh, help, live bell, own account), toast.
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Navigate, useLocation, useNavigate } from 'react-router-dom';
-import { Bell, Clock, KeyRound, LogOut, Menu, RotateCw, ShieldCheck, UserRound, X } from 'lucide-react';
+import {
+  Bell,
+  Clock,
+  HelpCircle,
+  KeyRound,
+  LogOut,
+  Menu,
+  RotateCw,
+  Search,
+  Settings2,
+  ShieldCheck,
+  UserRound,
+  X,
+} from 'lucide-react';
 import { useSuperAdminAuth } from '../../lib/context/SuperAdminAuthContext.jsx';
 import { RouteLoading } from '../../components/AppStatus.jsx';
 import { listChangeRequests, listPropertyApprovals } from '../../lib/api/superAdminApprovals.js';
 import { listApprovals } from '../../lib/api/superAdminSecondApprovals.js';
+import {
+  getConsoleNotifications,
+  markConsoleNotificationsRead,
+  searchConsoleGlobal,
+} from '../../lib/api/superAdminConsole.js';
 import { SA_ROLE_LABELS, initials, isAbort } from './superAdminCommon.jsx';
 import './superAdmin.css';
+
+const ALL_ROLES = ['SUPER_ADMIN', 'RELATIONSHIP_MANAGER', 'SECURITY_ANALYST', 'AUDITOR'];
 
 const NAV_GROUPS = [
   {
     id: 'workspace',
     label: 'WORKSPACE',
     items: [
-      { id: 'dashboard', label: 'Dashboard', path: '/super-admin/dashboard' },
-      { id: 'partner-approvals', label: 'Partner Approvals', path: '/super-admin/property-approvals', badgeTone: 'warm' },
-      { id: 'second-approvals', label: 'Second-person Approvals', path: '/super-admin/second-approvals', badgeTone: 'warm' },
-      { id: 'change-requests', label: 'Change Requests', path: '/super-admin/change-requests', badgeTone: 'dark' },
-      { id: 'rms', label: 'Relationship Managers', path: '/super-admin/rms' },
-      { id: 'partners', label: 'Partners', path: '/super-admin/partners' },
-      { id: 'properties', label: 'Properties', path: '/super-admin/properties' },
+      { id: 'dashboard', label: 'Dashboard', path: '/super-admin/dashboard', roles: ALL_ROLES },
+      {
+        id: 'partner-approvals',
+        label: 'Partner Approvals',
+        path: '/super-admin/property-approvals',
+        badgeTone: 'warm',
+        roles: ['SUPER_ADMIN', 'RELATIONSHIP_MANAGER'],
+      },
+      {
+        id: 'second-approvals',
+        label: 'Second-person Approvals',
+        path: '/super-admin/second-approvals',
+        badgeTone: 'warm',
+        roles: ['SUPER_ADMIN'],
+      },
+      {
+        id: 'change-requests',
+        label: 'Change Requests',
+        path: '/super-admin/change-requests',
+        badgeTone: 'dark',
+        roles: ['SUPER_ADMIN', 'RELATIONSHIP_MANAGER'],
+      },
+      { id: 'rms', label: 'Relationship Managers', path: '/super-admin/rms', roles: ['SUPER_ADMIN'] },
+      {
+        id: 'partners',
+        label: 'Partners',
+        path: '/super-admin/partners',
+        roles: ['SUPER_ADMIN', 'RELATIONSHIP_MANAGER', 'AUDITOR'],
+      },
+      {
+        id: 'properties',
+        label: 'Properties',
+        path: '/super-admin/properties',
+        roles: ['SUPER_ADMIN', 'RELATIONSHIP_MANAGER', 'AUDITOR'],
+      },
     ],
   },
   {
     id: 'operations',
     label: 'OPERATIONS',
     items: [
-      { id: 'bookings', label: 'Bookings', path: '/super-admin/bookings' },
-      { id: 'commission', label: 'Commission', path: '/super-admin/commission' },
-      { id: 'promotions', label: 'Coupons & Campaigns', path: '/super-admin/promotions' },
-      { id: 'loyalty', label: 'Points & Gift Cards', path: '/super-admin/loyalty' },
-      { id: 'events', label: 'Regional Free Cancellation', path: '/super-admin/events' },
-      { id: 'reviews-moderation', label: 'Reviews Moderation', path: '/super-admin/reviews' },
+      {
+        id: 'bookings',
+        label: 'Bookings',
+        path: '/super-admin/bookings',
+        roles: ['SUPER_ADMIN', 'SECURITY_ANALYST', 'AUDITOR'],
+      },
+      { id: 'commission', label: 'Commission', path: '/super-admin/commission', roles: ['SUPER_ADMIN', 'AUDITOR'] },
+      { id: 'promotions', label: 'Coupons & Campaigns', path: '/super-admin/promotions', roles: ['SUPER_ADMIN'] },
+      { id: 'loyalty', label: 'Points & Gift Cards', path: '/super-admin/loyalty', roles: ['SUPER_ADMIN'] },
+      { id: 'events', label: 'Regional Free Cancellation', path: '/super-admin/events', roles: ['SUPER_ADMIN'] },
+      {
+        id: 'reviews-moderation',
+        label: 'Reviews Moderation',
+        path: '/super-admin/reviews',
+        roles: ['SUPER_ADMIN', 'AUDITOR'],
+      },
     ],
   },
   {
     id: 'platform',
     label: 'PLATFORM & CONTENT',
     items: [
-      { id: 'masters', label: 'Masters', path: '/super-admin/masters' },
-      { id: 'content', label: 'Site Content', path: '/super-admin/content' },
-      { id: 'settings', label: 'Settings, Fees & Tax', path: '/super-admin/settings' },
+      { id: 'masters', label: 'Masters', path: '/super-admin/masters', roles: ['SUPER_ADMIN'] },
+      { id: 'content', label: 'Site Content', path: '/super-admin/content', roles: ['SUPER_ADMIN'] },
+      { id: 'settings', label: 'Settings, Fees & Tax', path: '/super-admin/settings', roles: ['SUPER_ADMIN'] },
     ],
   },
 ];
 
-const INITIAL_NOTIFICATIONS = [
-  {
-    id: 'n-1',
-    title: 'Second-person approval waiting',
-    detail: 'Reject listing (Fake documents) · Budget Rooms Andheri requires a 2nd Super Admin.',
-    time: '12m ago',
-    path: '/super-admin/second-approvals',
-    unread: true,
-  },
-  {
-    id: 'n-2',
-    title: 'High-risk bank change request',
-    detail: 'Hotel Lotus Inn submitted a new payout bank account for review.',
-    time: '45m ago',
-    path: '/super-admin/change-requests',
-    unread: true,
-  },
-  {
-    id: 'n-3',
-    title: 'New partner property submitted',
-    detail: 'A new listing is waiting in Partner Approvals.',
-    time: '2h ago',
-    path: '/super-admin/property-approvals',
-    unread: false,
-  },
-];
+const DEFAULT_PAGE_HELP = {
+  dashboard: 'Overview of platform activity, approval queues, partner submissions, and recent decisions.',
+  'partner-approvals': 'Review newly submitted and resubmitted partner properties section by section before publishing them live.',
+  'second-approvals': 'Dual-control approvals: a second Super Admin must verify and approve sensitive platform changes.',
+  'change-requests': 'Compare proposed live edits from partners against current published values and approve or reject them.',
+  rms: 'Manage Relationship Managers, configure partner capacity limits, and control approval permissions.',
+  partners: 'View active property partners, assign Relationship Managers, inspect properties, and manage partner status.',
+  properties: 'Search and inspect all properties across the platform, adjust commission, or suspend listings.',
+  bookings: 'Search platform bookings, inspect payment ledgers, log guest contact reveals, and manage refund requests.',
+  commission: 'Propose and manage platform and property-level commission rates (requires second-person approval).',
+  promotions: 'Configure platform coupons and promotional campaigns.',
+  loyalty: 'Manage TriponX reward points rules and gift cards.',
+  events: 'Configure regional free-cancellation policies for emergency or weather events.',
+  'reviews-moderation': 'Moderate guest reviews and partner replies.',
+  masters: 'Manage global master lists for property types, room types, amenities, and inclusions.',
+  content: 'Edit public site content pages such as Terms, Privacy Policy, and Help pages.',
+  settings: 'Manage platform feature switches, service fees, GST slabs, and second-person approval limits.',
+  'own-account': 'View your read-only platform profile, manage signed-in devices, and set Bell / E-mail / None message switches.',
+};
+
+function relativeTime(iso) {
+  if (!iso) return '';
+  const diffSec = Math.max(0, Math.floor((Date.now() - Date.parse(iso)) / 1000));
+  if (diffSec < 60) return 'Just now';
+  const mins = Math.floor(diffSec / 60);
+  if (mins < 60) return `${mins}m ago`;
+  const hrs = Math.floor(mins / 60);
+  if (hrs < 24) return `${hrs}h ago`;
+  const days = Math.floor(hrs / 24);
+  return `${days}d ago`;
+}
 
 /**
- * Nav badge counts: Partner Approvals = counts.allPending (route 1), Change Requests = counts.pending (route 8).
- * A page that already has one of the numbers passes it in (`approvalsPending` / `changesPending`), so only the
- * missing one is fetched. `countsVersion` changes after a decision to fetch again.
+ * Nav badge counts: Partner Approvals, Change Requests, Second-person Approvals.
  */
-function useNavCounts({ enabled, approvalsPending, changesPending, secondPending, countsVersion }) {
+function useNavCounts({ enabled, role, approvalsPending, changesPending, secondPending, countsVersion }) {
   const [fetched, setFetched] = useState({ approvals: null, changes: null, second: null });
-  const needApprovals = approvalsPending == null;
-  const needChanges = changesPending == null;
-  const needSecond = secondPending == null;
+  const canApprovals = !role || role === 'SUPER_ADMIN' || role === 'RELATIONSHIP_MANAGER';
+  const canSecond = !role || role === 'SUPER_ADMIN';
+  const needApprovals = canApprovals && approvalsPending == null;
+  const needChanges = canApprovals && changesPending == null;
+  const needSecond = canSecond && secondPending == null;
 
   useEffect(() => {
     if (!enabled) return undefined;
@@ -133,31 +196,104 @@ export default function SuperAdminShell({
   const location = useLocation();
   const { admin, isAuthenticated, authReady, logout } = useSuperAdminAuth();
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [bellOpen, setBellOpen] = useState(false);
-  const [accountOpen, setAccountOpen] = useState(false);
-  const [notifications, setNotifications] = useState(INITIAL_NOTIFICATIONS);
+  const [openPopover, setOpenPopover] = useState(null); // 'bell' | 'account' | 'help' | 'search' | null
+  const [localRefreshTick, setLocalRefreshTick] = useState(0);
+  const [refreshing, setRefreshing] = useState(false);
+
+  // Live bell state (PL03)
+  const [notifData, setNotifData] = useState({ unreadCount: 0, items: [] });
+  const [notifLoading, setNotifLoading] = useState(false);
+
+  // Global quick search state (when page doesn't supply onSearch)
+  const [globalQuery, setGlobalQuery] = useState('');
+  const [globalResults, setGlobalResults] = useState(null);
+  const [globalLoading, setGlobalLoading] = useState(false);
+
   const popoverRef = useRef(null);
+  const adminRole = admin?.role || 'SUPER_ADMIN';
+
+  // Filter left menu strictly to pages allowed for the signed-in role (PL03)
+  const visibleGroups = useMemo(() => {
+    return NAV_GROUPS
+      .map((group) => ({
+        ...group,
+        items: group.items.filter((item) => !item.roles || item.roles.includes(adminRole)),
+      }))
+      .filter((group) => group.items.length > 0);
+  }, [adminRole]);
+
+  const flatVisiblePages = useMemo(
+    () => visibleGroups.flatMap((g) => g.items),
+    [visibleGroups],
+  );
+
   const badges = useNavCounts({
     enabled: authReady && isAuthenticated,
+    role: adminRole,
     approvalsPending,
     changesPending,
     secondPending: secondApprovalsPending,
-    countsVersion,
+    countsVersion: countsVersion + localRefreshTick,
   });
 
+  // Load live bell notifications
+  const loadNotifications = useCallback(async (signal) => {
+    setNotifLoading(true);
+    try {
+      const res = await getConsoleNotifications(signal ? { signal } : undefined);
+      setNotifData({
+        unreadCount: res?.unreadCount ?? 0,
+        items: Array.isArray(res?.items) ? res.items : [],
+      });
+    } catch (err) {
+      if (!isAbort(err)) {
+        // Keep previous notifications on transient failure
+      }
+    } finally {
+      setNotifLoading(false);
+    }
+  }, []);
+
   useEffect(() => {
-    if (!bellOpen && !accountOpen) return undefined;
+    if (!authReady || !isAuthenticated) return undefined;
+    const controller = new AbortController();
+    loadNotifications(controller.signal);
+    return () => controller.abort();
+  }, [authReady, isAuthenticated, countsVersion, localRefreshTick, loadNotifications]);
+
+  // Debounced global quick search (only when page has no local onSearch handler)
+  useEffect(() => {
+    if (onSearch || !authReady || !isAuthenticated) return undefined;
+    const trimmed = globalQuery.trim();
+    if (!trimmed) {
+      setGlobalResults(null);
+      setGlobalLoading(false);
+      return undefined;
+    }
+    const controller = new AbortController();
+    const timer = setTimeout(() => {
+      setGlobalLoading(true);
+      searchConsoleGlobal(trimmed, { signal: controller.signal })
+        .then((res) => setGlobalResults(res))
+        .catch((err) => { if (!isAbort(err)) setGlobalResults(null); })
+        .finally(() => setGlobalLoading(false));
+    }, 240);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [globalQuery, onSearch, authReady, isAuthenticated]);
+
+  // Close popovers on outside click or Escape
+  useEffect(() => {
+    if (!openPopover) return undefined;
     const onDown = (e) => {
       if (popoverRef.current && !popoverRef.current.contains(e.target)) {
-        setBellOpen(false);
-        setAccountOpen(false);
+        setOpenPopover(null);
       }
     };
     const onKey = (e) => {
-      if (e.key === 'Escape') {
-        setBellOpen(false);
-        setAccountOpen(false);
-      }
+      if (e.key === 'Escape') setOpenPopover(null);
     };
     document.addEventListener('mousedown', onDown);
     document.addEventListener('keydown', onKey);
@@ -165,19 +301,67 @@ export default function SuperAdminShell({
       document.removeEventListener('mousedown', onDown);
       document.removeEventListener('keydown', onKey);
     };
-  }, [bellOpen, accountOpen]);
-
-  const unreadCount = notifications.filter((n) => n.unread).length;
+  }, [openPopover]);
 
   if (!authReady) return <RouteLoading />;
   if (!isAuthenticated) return <Navigate to="/super-admin/login" state={{ from: location }} replace />;
 
   const handleSignOut = async () => {
+    setOpenPopover(null);
     await logout();
     navigate('/super-admin/login', { replace: true });
   };
 
+  const handleRefresh = () => {
+    setRefreshing(true);
+    setLocalRefreshTick((t) => t + 1);
+    if (onRefresh) {
+      onRefresh();
+    }
+    setTimeout(() => setRefreshing(false), 500);
+  };
+
+  const handleMarkAllRead = async () => {
+    try {
+      await markConsoleNotificationsRead();
+      setNotifData((prev) => ({
+        unreadCount: 0,
+        items: prev.items.map((n) => ({ ...n, unread: false })),
+      }));
+    } catch (err) {
+      onToast?.(err?.message || 'Could not mark notifications as read.', 'error');
+    }
+  };
+
+  const handleNotificationClick = async (item) => {
+    setOpenPopover(null);
+    if (item.unread) {
+      markConsoleNotificationsRead().catch(() => {});
+      setNotifData((prev) => ({
+        unreadCount: Math.max(0, prev.unreadCount - 1),
+        items: prev.items.map((n) => (n.id === item.id ? { ...n, unread: false } : n)),
+      }));
+    }
+    if (item.path) navigate(item.path);
+  };
+
   const adminName = admin?.fullName || admin?.name || admin?.email || 'Admin';
+  const unreadCount = notifData.unreadCount;
+  const resolvedHelp = helpText || DEFAULT_PAGE_HELP[active] || 'Use the left navigation to switch sections, search from the top bar, or manage your devices under Own Account.';
+  const currentTitle = crumbs?.[crumbs.length - 1]?.label || 'Super Admin Console';
+
+  const matchingPages = useMemo(() => {
+    const q = globalQuery.trim().toLowerCase();
+    if (!q || onSearch) return [];
+    return flatVisiblePages.filter((p) => p.label.toLowerCase().includes(q)).slice(0, 5);
+  }, [globalQuery, onSearch, flatVisiblePages]);
+
+  const hasGlobalHits = Boolean(
+    matchingPages.length ||
+    globalResults?.properties?.length ||
+    globalResults?.partners?.length ||
+    globalResults?.bookings?.length,
+  );
 
   return (
     <div className="sa-shell">
@@ -207,7 +391,7 @@ export default function SuperAdminShell({
         </div>
 
         <nav className="sa-nav">
-          {NAV_GROUPS.map((group) => (
+          {visibleGroups.map((group) => (
             <div key={group.id}>
               <span className="sa-nav-group-label">{group.label}</span>
               <div className="sa-nav-list">
@@ -243,12 +427,12 @@ export default function SuperAdminShell({
 
         <button
           type="button"
-          className="sa-sidebar-admin sa-sidebar-admin-btn"
+          className={`sa-sidebar-admin sa-sidebar-admin-btn ${active === 'own-account' ? 'is-active' : ''}`}
           onClick={() => {
             setSidebarOpen(false);
-            navigate('/super-admin/first-signin');
+            navigate('/super-admin/account');
           }}
-          title="Own account & security setup"
+          title="Own account, devices & messages"
         >
           <span className="sa-reviewer-avatar" aria-hidden="true">{initials(adminName)}</span>
           <div>
@@ -286,93 +470,244 @@ export default function SuperAdminShell({
           </div>
 
           <div className="sa-topbar-right" ref={popoverRef}>
-            {onSearch && (
-              <input
-                type="search"
-                className="sa-search"
-                placeholder={searchPlaceholder}
-                aria-label={searchPlaceholder}
-                maxLength={100}
-                value={search}
-                onChange={(e) => onSearch(e.target.value)}
-              />
-            )}
-            {helpText && (
-              <button
-                type="button"
-                className="sa-top-icon-btn"
-                aria-label="Help"
-                onClick={() => onToast?.(helpText)}
-              >
-                ?
-              </button>
-            )}
-            {onRefresh && (
-              <button type="button" className="sa-top-icon-btn" aria-label="Refresh" title="Refresh" onClick={onRefresh}>
-                <RotateCw size={15} aria-hidden="true" />
-              </button>
-            )}
+            {/* Search (max 100 chars): list-filter if page provides onSearch, else global console quick-search */}
+            <div className="sa-popover-anchor sa-search-wrap">
+              <Search size={14} className="sa-search-icon" aria-hidden="true" />
+              {onSearch ? (
+                <input
+                  type="search"
+                  className="sa-search sa-search--with-icon"
+                  placeholder={searchPlaceholder || 'Search this list…'}
+                  aria-label={searchPlaceholder || 'Search this list'}
+                  maxLength={100}
+                  value={search ?? ''}
+                  onChange={(e) => onSearch(e.target.value)}
+                />
+              ) : (
+                <>
+                  <input
+                    type="search"
+                    className="sa-search sa-search--with-icon"
+                    placeholder="Search properties, partners, bookings…"
+                    aria-label="Search console"
+                    maxLength={100}
+                    value={globalQuery}
+                    onFocus={() => { if (globalQuery.trim()) setOpenPopover('search'); }}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setGlobalQuery(val);
+                      setOpenPopover(val.trim() ? 'search' : null);
+                    }}
+                  />
+                  {openPopover === 'search' && globalQuery.trim() && (
+                    <div className="sa-popover sa-search-pop" role="dialog" aria-label="Search results">
+                      <div className="sa-popover-head">
+                        <strong>Quick search</strong>
+                        <span className="sa-muted-xs">{globalLoading ? 'Searching…' : `${globalQuery.trim().length}/100`}</span>
+                      </div>
+                      <div className="sa-popover-list">
+                        {!globalLoading && !hasGlobalHits && (
+                          <div className="sa-popover-empty">No matches for “{globalQuery.trim()}”.</div>
+                        )}
+                        {matchingPages.length > 0 && (
+                          <div className="sa-search-group">
+                            <span className="sa-search-group-label">Pages</span>
+                            {matchingPages.map((p) => (
+                              <button
+                                key={p.id}
+                                type="button"
+                                className="sa-notif-item"
+                                onClick={() => { setOpenPopover(null); setGlobalQuery(''); navigate(p.path); }}
+                              >
+                                <strong>{p.label}</strong>
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                        {globalResults?.properties?.length > 0 && (
+                          <div className="sa-search-group">
+                            <span className="sa-search-group-label">Properties</span>
+                            {globalResults.properties.map((item) => (
+                              <button
+                                key={item.id}
+                                type="button"
+                                className="sa-notif-item"
+                                onClick={() => { setOpenPopover(null); setGlobalQuery(''); navigate(item.path); }}
+                              >
+                                <strong>{item.title}</strong>
+                                <p>{item.subtitle}</p>
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                        {globalResults?.partners?.length > 0 && (
+                          <div className="sa-search-group">
+                            <span className="sa-search-group-label">Partners</span>
+                            {globalResults.partners.map((item) => (
+                              <button
+                                key={item.id}
+                                type="button"
+                                className="sa-notif-item"
+                                onClick={() => { setOpenPopover(null); setGlobalQuery(''); navigate(item.path); }}
+                              >
+                                <strong>{item.title}</strong>
+                                <p>{item.subtitle}</p>
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                        {globalResults?.bookings?.length > 0 && (
+                          <div className="sa-search-group">
+                            <span className="sa-search-group-label">Bookings</span>
+                            {globalResults.bookings.map((item) => (
+                              <button
+                                key={item.id}
+                                type="button"
+                                className="sa-notif-item"
+                                onClick={() => { setOpenPopover(null); setGlobalQuery(''); navigate(item.path); }}
+                              >
+                                <strong>{item.title}</strong>
+                                <p>{item.subtitle}</p>
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  )}
+                </>
+              )}
+            </div>
+
+            {/* Refresh */}
+            <button
+              type="button"
+              className={`sa-top-icon-btn ${refreshing ? 'is-spinning' : ''}`}
+              aria-label="Refresh"
+              title="Refresh page & notifications"
+              onClick={handleRefresh}
+            >
+              <RotateCw size={15} aria-hidden="true" />
+            </button>
+
+            {/* Help */}
             <div className="sa-popover-anchor">
               <button
                 type="button"
                 className="sa-top-icon-btn"
-                aria-label="Notifications"
-                aria-expanded={bellOpen}
+                aria-label="Help"
+                aria-expanded={openPopover === 'help'}
+                title="Page help"
+                onClick={() => setOpenPopover((p) => (p === 'help' ? null : 'help'))}
+              >
+                <HelpCircle size={15} aria-hidden="true" />
+              </button>
+              {openPopover === 'help' && (
+                <div className="sa-popover sa-help-pop" role="dialog" aria-label="Page help">
+                  <div className="sa-popover-head">
+                    <strong>Help · {currentTitle}</strong>
+                    <button
+                      type="button"
+                      className="sa-link-btn"
+                      onClick={() => setOpenPopover(null)}
+                    >
+                      Close
+                    </button>
+                  </div>
+                  <div className="sa-help-body">
+                    <p>{resolvedHelp}</p>
+                    <div className="sa-help-meta">
+                      <span>Role: <strong>{SA_ROLE_LABELS[adminRole] ?? adminRole}</strong></span>
+                      <span>Session limit: <strong>15m idle · 12h max</strong></span>
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Live Bell */}
+            <div className="sa-popover-anchor">
+              <button
+                type="button"
+                className="sa-top-icon-btn sa-bell-btn"
+                aria-label={unreadCount > 0 ? `Notifications (${unreadCount} unread)` : 'Notifications'}
+                aria-expanded={openPopover === 'bell'}
                 title="Notifications"
-                onClick={() => { setBellOpen((o) => !o); setAccountOpen(false); }}
+                onClick={() => {
+                  const next = openPopover === 'bell' ? null : 'bell';
+                  setOpenPopover(next);
+                  if (next === 'bell') loadNotifications();
+                }}
               >
                 <Bell size={15} aria-hidden="true" />
-                {unreadCount > 0 && <span className="sa-ping-dot" aria-hidden="true" />}
+                {unreadCount > 0 && (
+                  <span className="sa-bell-count" aria-hidden="true">
+                    {unreadCount > 99 ? '99+' : unreadCount}
+                  </span>
+                )}
               </button>
-              {bellOpen && (
+              {openPopover === 'bell' && (
                 <div className="sa-popover" role="dialog" aria-label="Notifications">
                   <div className="sa-popover-head">
-                    <strong>Notifications</strong>
+                    <strong>Notifications {unreadCount > 0 ? `(${unreadCount})` : ''}</strong>
                     {unreadCount > 0 && (
                       <button
                         type="button"
                         className="sa-link-btn"
-                        onClick={() => setNotifications((list) => list.map((n) => ({ ...n, unread: false })))}
+                        onClick={handleMarkAllRead}
                       >
                         Mark all read
                       </button>
                     )}
                   </div>
                   <div className="sa-popover-list">
-                    {notifications.map((item) => (
-                      <button
-                        key={item.id}
-                        type="button"
-                        className={`sa-notif-item ${item.unread ? 'is-unread' : ''}`}
-                        onClick={() => {
-                          setNotifications((list) => list.map((n) => (n.id === item.id ? { ...n, unread: false } : n)));
-                          setBellOpen(false);
-                          if (item.path) navigate(item.path);
-                        }}
-                      >
-                        <div className="sa-notif-top">
-                          <strong>{item.title}</strong>
-                          <span>{item.time}</span>
-                        </div>
-                        <p>{item.detail}</p>
-                      </button>
-                    ))}
+                    {notifLoading && notifData.items.length === 0 ? (
+                      <div className="sa-popover-empty">Loading notifications…</div>
+                    ) : notifData.items.length === 0 ? (
+                      <div className="sa-popover-empty">You’re all caught up. No pending alerts.</div>
+                    ) : (
+                      notifData.items.map((item) => (
+                        <button
+                          key={item.id}
+                          type="button"
+                          className={`sa-notif-item ${item.unread ? 'is-unread' : ''}`}
+                          onClick={() => handleNotificationClick(item)}
+                        >
+                          <div className="sa-notif-top">
+                            <strong>{item.title}</strong>
+                            <span>{relativeTime(item.createdAt)}</span>
+                          </div>
+                          <p>{item.detail}</p>
+                        </button>
+                      ))
+                    )}
+                  </div>
+                  <div className="sa-popover-foot">
+                    <button
+                      type="button"
+                      className="sa-link-btn"
+                      onClick={() => { setOpenPopover(null); navigate('/super-admin/account'); }}
+                    >
+                      Notification preferences (Bell / E-mail / None)
+                    </button>
                   </div>
                 </div>
               )}
             </div>
+
+            {/* Own Account */}
             <div className="sa-popover-anchor">
               <button
                 type="button"
                 className="sa-top-icon-btn"
                 aria-label="Own account"
-                aria-expanded={accountOpen}
+                aria-expanded={openPopover === 'account'}
                 title="Own account"
-                onClick={() => { setAccountOpen((o) => !o); setBellOpen(false); }}
+                onClick={() => setOpenPopover((p) => (p === 'account' ? null : 'account'))}
               >
                 <UserRound size={15} aria-hidden="true" />
               </button>
-              {accountOpen && (
+              {openPopover === 'account' && (
                 <div className="sa-popover sa-account-pop" role="dialog" aria-label="Own account">
                   <div className="sa-account-head">
                     <span className="sa-reviewer-avatar" aria-hidden="true">{initials(adminName)}</span>
@@ -390,7 +725,14 @@ export default function SuperAdminShell({
                     <button
                       type="button"
                       className="sa-outline-btn"
-                      onClick={() => { setAccountOpen(false); navigate('/super-admin/first-signin'); }}
+                      onClick={() => { setOpenPopover(null); navigate('/super-admin/account'); }}
+                    >
+                      <Settings2 size={14} aria-hidden="true" /> Account, devices &amp; messages
+                    </button>
+                    <button
+                      type="button"
+                      className="sa-outline-btn"
+                      onClick={() => { setOpenPopover(null); navigate('/super-admin/first-signin'); }}
                     >
                       <KeyRound size={14} aria-hidden="true" /> Password &amp; second factor
                     </button>
