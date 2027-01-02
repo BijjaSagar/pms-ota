@@ -414,7 +414,7 @@ function QueueView({ list, filters, setFilters, onOpen, onRetry, onReset }) {
           <p className="sa-queue-sub">
             {isRm
               ? 'Hotels of your cities that partners submitted or resubmitted. Check every field before they go live.'
-              : 'Review submitted and resubmitted partner properties before publishing them live on TriponX. Hotels go to the Relationship Manager of their city; those without one stay here.'}
+              : 'Submitted and resubmitted partner properties. The Relationship Manager of each city reviews, flags and approves them; here you can view them and move a property to another RM. Properties of a city without an RM wait until you add one.'}
           </p>
         </div>
       </section>
@@ -576,7 +576,7 @@ function QueueRow({ prop, onOpen, isRm, onDeleted }) {
         }
       }}
       tabIndex={0}
-      aria-label={`Review ${prop.name}`}
+      aria-label={`${isRm ? 'Review' : 'View'} ${prop.name}`}
     >
       <td>
         <div className="sa-approvals-prop-cell">
@@ -660,7 +660,7 @@ function QueueRow({ prop, onOpen, isRm, onDeleted }) {
               open();
             }}
           >
-            Review
+            {isRm ? 'Review' : 'View'}
             <ArrowRight size={14} aria-hidden="true" />
           </button>
           <TestDeleteButton api={api.testDelete} path={`properties/${prop.propertyId}`} property={prop.propertyId} what="this hotel" onDeleted={onDeleted} />
@@ -690,7 +690,7 @@ function sectionStats(section, marks, prevFlags = {}) {
   return { ok, flagged, total, status, meta };
 }
 
-function ReviewDetail({ propertyId, canEdit, onBack, onToast, onChanged, onName, queueTotal, refreshKey }) {
+function ReviewDetail({ propertyId, canEdit, canManage = false, onBack, onToast, onChanged, onName, queueTotal, refreshKey }) {
   const api = useApprovalsApi();
   const isRm = api.console === 'rm';
   const [state, setState] = useState({ data: null, loading: true, error: null });
@@ -1045,7 +1045,9 @@ function ReviewDetail({ propertyId, canEdit, onBack, onToast, onChanged, onName,
       {!canEdit && (
         <div className="sa-readonly-banner" role="note">
           <Info size={14} aria-hidden="true" />
-          Read-only view. Only a Super Admin can mark fields, assign, reveal or decide.
+          {canManage
+            ? `View only. ${property?.rm?.name ? `${property.rm.name}, the Relationship Manager of this property,` : "The Relationship Manager of the property's city"} reviews, flags and approves it. You can move it to another RM.`
+            : 'Read-only view. Only a Super Admin can mark fields, assign, reveal or decide.'}
         </div>
       )}
 
@@ -1240,7 +1242,7 @@ function ReviewDetail({ propertyId, canEdit, onBack, onToast, onChanged, onName,
                         mark={marks[field.key]}
                         prevFlag={prevFlags[field.key]}
                         editable={editable}
-                        canReveal={canEdit}
+                        canReveal={canEdit || canManage}
                         saving={Boolean(saving[field.key])}
                         error={fieldErrors[field.key]}
                         draft={flagDrafts[field.key]}
@@ -1340,7 +1342,7 @@ function ReviewDetail({ propertyId, canEdit, onBack, onToast, onChanged, onName,
                   </p>
                 </>
               ) : (
-                <DecisionSummary review={review} property={property} canEdit={canEdit} />
+                <DecisionSummary review={review} property={property} canEdit={canEdit} rmDecides={canManage} />
               )}
             </section>
 
@@ -1376,12 +1378,14 @@ function ReviewDetail({ propertyId, canEdit, onBack, onToast, onChanged, onName,
               property={property}
               isRm={isRm}
               canEdit={canEdit}
+              canManage={canManage}
               propertyId={propertyId}
               onToast={onToast}
               onDone={() => { onChanged(); doReload(); }}
             />
 
-            {!isRm && (
+            {/* Super Admin reviewer: only while Super Admins decide (now the RM does) */}
+            {!isRm && canEdit && (
             <section className="sa-card sa-side-card">
               <h2 className="sa-side-title">Reviewer</h2>
               <div className="sa-reviewer-row">
@@ -1520,7 +1524,9 @@ function ReviewDetail({ propertyId, canEdit, onBack, onToast, onChanged, onName,
 }
 
 /** Relationship Manager of the hotel (Super Admin can move it) and "Report as suspicious". */
-function RmCard({ property, isRm, canEdit, propertyId, onToast, onDone }) {
+function RmCard({ property, isRm, canEdit, canManage = false, propertyId, onToast, onDone }) {
+  // canManage: the Super Admin (view only for decisions) may still move the hotel / clear the watch list.
+  const canMove = !isRm && (canEdit || canManage);
   const api = useApprovalsApi();
   const [rms, setRms] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -1529,13 +1535,13 @@ function RmCard({ property, isRm, canEdit, propertyId, onToast, onDone }) {
   const [error, setError] = useState('');
 
   useEffect(() => {
-    if (isRm || !canEdit) return undefined;
+    if (!canMove) return undefined;
     const controller = new AbortController();
     listRms({ status: 'ACTIVE' }, { signal: controller.signal })
       .then((res) => setRms(Array.isArray(res?.items) ? res.items : []))
       .catch(() => setRms([]));
     return () => controller.abort();
-  }, [isRm, canEdit]);
+  }, [canMove]);
 
   const move = async (rmId) => {
     setBusy(true);
@@ -1592,7 +1598,7 @@ function RmCard({ property, isRm, canEdit, propertyId, onToast, onDone }) {
           </div>
         </div>
       </div>
-      {!isRm && canEdit && (
+      {canMove && (
         <label className="sa-assign-row">
           <span className="sa-msg-label">Move to</span>
           <select className="sa-filter-select" value={rm?.id ?? ''} disabled={busy || rms === null} onChange={(e) => move(e.target.value)}>
@@ -1604,7 +1610,7 @@ function RmCard({ property, isRm, canEdit, propertyId, onToast, onDone }) {
           </select>
         </label>
       )}
-      {(isRm || canEdit) && (
+      {(isRm || canEdit || (canManage && property?.suspicious)) && (
         property?.suspicious ? (
           !isRm && (
             <button type="button" className="sa-outline-btn sa-full-btn" onClick={clear} disabled={busy}>
@@ -1641,7 +1647,7 @@ function RmCard({ property, isRm, canEdit, propertyId, onToast, onDone }) {
   );
 }
 
-function DecisionSummary({ review, property, canEdit }) {
+function DecisionSummary({ review, property, canEdit, rmDecides = false }) {
   if (review && review.status === 'DECIDED') {
     return (
       <div className="sa-decided">
@@ -1664,7 +1670,15 @@ function DecisionSummary({ review, property, canEdit }) {
     );
   }
   if (review && review.status === 'OPEN' && property?.status === 'UNDER_REVIEW' && !canEdit) {
-    return <p className="sa-muted-txt">Waiting for a Super Admin decision.</p>;
+    return (
+      <p className="sa-muted-txt">
+        {rmDecides
+          ? property?.rm?.name
+            ? `Waiting for ${property.rm.name} (Relationship Manager) to decide.`
+            : "Waiting for a Relationship Manager: this city has none yet. Add one in Relationship Managers."
+          : 'Waiting for a Super Admin decision.'}
+      </p>
+    );
   }
   return (
     <p className="sa-muted-txt">
@@ -1829,7 +1843,10 @@ export default function PropertyApprovalsPage() {
   return (
     <ApprovalsWorkspace
       ready={isAuthenticated}
-      canEdit={canDecide(admin)}
+      // Relationship Managers review, flag and approve (RM console); the Super Admin only views,
+      // but can still move a property to another RM.
+      canEdit={false}
+      canManage={canDecide(admin)}
       renderShell={(shell, children) => (
         <SuperAdminShell active="partner-approvals" {...shell}>
           {children}
@@ -1844,7 +1861,7 @@ export default function PropertyApprovalsPage() {
  * The Super Admin Portal uses SuperAdminShell; the RM console (RmApprovalsPage) its own shell, with the RM
  * approvals API from ApprovalsApiContext, so both run the very same screens.
  */
-export function ApprovalsWorkspace({ ready, canEdit, renderShell }) {
+export function ApprovalsWorkspace({ ready, canEdit, canManage = false, renderShell }) {
   const api = useApprovalsApi();
   const [searchParams, setSearchParams] = useSearchParams();
   const selectedId = searchParams.get('property');
@@ -1935,6 +1952,7 @@ export function ApprovalsWorkspace({ ready, canEdit, renderShell }) {
         key={selectedId}
         propertyId={selectedId}
         canEdit={canEdit}
+        canManage={canManage}
         onBack={backToQueue}
         onToast={setToast}
         onChanged={onChanged}

@@ -17,7 +17,6 @@ import {
   Shield,
   Target,
   Trash2,
-  UserCheck,
   Users,
   X,
 } from 'lucide-react';
@@ -30,7 +29,8 @@ import {
   updateRm,
 } from '../../lib/api/superAdminManagement.js';
 import SuperAdminShell, { useSaToast } from './SuperAdminShell.jsx';
-import { RmCitiesDialog } from './RmCities.jsx';
+import { StateCityPicker, useKnownCities } from './RmCities.jsx';
+import { INDIA_STATES, stateOfCity } from '../../lib/data/indiaCities.js';
 import { RmTargetsDialog } from './RmTargets.jsx';
 import { RmQuarterTargetsDialog } from './RmQuarterTargetsDialog.jsx';
 import {
@@ -41,21 +41,6 @@ import {
   isAbort,
   useDebounced,
 } from './superAdminCommon.jsx';
-
-const REGION_CHOICES = [
-  'North',
-  'South',
-  'East',
-  'West',
-  'Central',
-  'North-East',
-  'Maharashtra',
-  'Goa',
-  'Karnataka',
-  'Rajasthan',
-  'Kerala',
-  'Delhi NCR',
-];
 
 function fmtContactDate(iso) {
   if (!iso) return 'No contact yet';
@@ -70,13 +55,20 @@ function fmtContactDate(iso) {
   }
 }
 
+/** "9876543210" -> "+91 98765 43210" (as the phone placeholder shows it); other values unchanged. */
+const formatMobile = (phone) => {
+  const digits = String(phone ?? '').replace(/[\s-]/g, '').replace(/^\+?91(?=\d{10}$)/, '');
+  return /^\d{10}$/.test(digits) ? `+91 ${digits.slice(0, 5)} ${digits.slice(5)}` : String(phone ?? '');
+};
+
 const EMPTY_FORM = {
   fullName: '',
   email: '',
   password: '',
   phone: '',
-  region: '',
-  maxPartners: '10',
+  state: '',
+  city: '',
+  maxHotels: '',
   status: 'ACTIVE',
   canApproveProperties: true,
   canRejectProperties: true,
@@ -88,6 +80,9 @@ export default function RelationshipManagersPage() {
   const [search, setSearch] = useState('');
   const q = useDebounced(search.trim(), 300);
   const [statusFilter, setStatusFilter] = useState('');
+  // State / City filter (only states and cities that have RMs are offered).
+  const [stateFilter, setStateFilter] = useState('');
+  const [cityFilter, setCityFilter] = useState('');
   const [state, setState] = useState({ data: null, loading: true, error: null });
   const [reloadKey, setReloadKey] = useState(0);
   const [expandedId, setExpandedId] = useState(null);
@@ -96,6 +91,14 @@ export default function RelationshipManagersPage() {
   const [modal, setModal] = useState(null); // null | { mode: 'create' | 'edit', rm? }
   const [form, setForm] = useState(EMPTY_FORM);
   const [formError, setFormError] = useState('');
+  // The error sits at the top of the popup body: show it and scroll it into view (also when the
+  // same message comes again).
+  const showFormError = useCallback((message) => {
+    setFormError(message);
+    requestAnimationFrame(() => {
+      document.querySelector('.sa-modal .sa-mgmt-form')?.scrollTo({ top: 0, behavior: 'smooth' });
+    });
+  }, []);
   const [saving, setSaving] = useState(false);
 
   // Delete confirmation
@@ -103,7 +106,6 @@ export default function RelationshipManagersPage() {
   // Shown inside the confirmation popup (a toast would sit behind its dark backdrop).
   const [deleteError, setDeleteError] = useState('');
   const [busyId, setBusyId] = useState('');
-  const [citiesFor, setCitiesFor] = useState(null);
   const [targetsFor, setTargetsFor] = useState(null);
   const [quarterTargetsFor, setQuarterTargetsFor] = useState(null);
   const [movePortfolioFor, setMovePortfolioFor] = useState(null);
@@ -113,7 +115,7 @@ export default function RelationshipManagersPage() {
   useEffect(() => {
     const controller = new AbortController();
     setState((s) => ({ ...s, loading: true, error: null }));
-    listRms({ q, status: statusFilter }, { signal: controller.signal })
+    listRms({ q, status: statusFilter, state: stateFilter, city: cityFilter }, { signal: controller.signal })
       .then((data) => {
         if (!controller.signal.aborted) setState({ data, loading: false, error: null });
       })
@@ -122,25 +124,37 @@ export default function RelationshipManagersPage() {
         setState((s) => ({ ...s, loading: false, error }));
       });
     return () => controller.abort();
-  }, [q, statusFilter, reloadKey]);
+  }, [q, statusFilter, stateFilter, cityFilter, reloadKey]);
 
   const reload = useCallback(() => setReloadKey((k) => k + 1), []);
+  // Top card: hotels routed to RMs over the Max Hotels of all active RMs.
+  const hotelTotals = (state.data?.items ?? []).reduce(
+    (t, rm) => ({
+      hotels: t.hotels + (rm.hotels?.total ?? 0),
+      cap: t.cap + (rm.status === 'ACTIVE' ? rm.maxHotels ?? 0 : 0),
+    }),
+    { hotels: 0, cap: 0 },
+  );
+  // Cities hotels use (hotel counts, RMs of each) for the State / City picker of the popup.
+  const knownCities = useKnownCities(Boolean(modal));
 
   const openCreate = () => {
-    const defaultCap = state.data?.summary?.defaultMaxPartnersPerRm ?? 10;
-    setForm({ ...EMPTY_FORM, maxPartners: String(defaultCap) });
+    setForm({ ...EMPTY_FORM });
     setFormError('');
     setModal({ mode: 'create' });
   };
 
   const openEdit = (rm) => {
+    const city = rm.cities?.[0]?.label || '';
+    const state = INDIA_STATES.includes(rm.region) ? rm.region : stateOfCity(city);
     setForm({
       fullName: rm.fullName || '',
       email: rm.email || '',
       password: '',
-      phone: rm.phone || '',
-      region: rm.region || '',
-      maxPartners: String(rm.maxPartners ?? 10),
+      phone: rm.phone ? formatMobile(rm.phone) : '',
+      state,
+      city,
+      maxHotels: rm.maxHotels ? String(rm.maxHotels) : '',
       status: rm.status || 'ACTIVE',
       canApproveProperties: Boolean(rm.canApproveProperties),
       canRejectProperties: Boolean(rm.canRejectProperties),
@@ -155,62 +169,93 @@ export default function RelationshipManagersPage() {
     setFormError('');
     const fullName = form.fullName.trim();
     const email = form.email.trim().toLowerCase();
-    const maxPartners = Number(form.maxPartners);
+    const maxHotels = Number(form.maxHotels);
+    const city = form.city.trim().replace(/\s+/g, ' ');
 
     if (fullName.length < 2) {
-      setFormError('Enter the Relationship Manager full name (at least 2 characters).');
+      showFormError('Enter the Relationship Manager full name (at least 2 characters).');
       return;
     }
-    if (modal.mode === 'create' && !email.includes('@')) {
-      setFormError('Enter a valid email address.');
+    if (modal.mode === 'create' && !email) {
+      showFormError('Enter the Relationship Manager email address.');
+      return;
+    }
+    // name@domain.tld: no spaces, one @, a dot in the domain and a 2+ letter ending.
+    if (modal.mode === 'create' && !/^[^\s@]+@[^\s@.]+(\.[^\s@.]+)*\.[a-z]{2,}$/i.test(email)) {
+      showFormError('Enter a valid email address, like name@company.com.');
       return;
     }
     if (modal.mode === 'create' && form.password.length < 8) {
-      setFormError('Password must be at least 8 characters.');
+      showFormError('Password must be at least 8 characters.');
       return;
     }
     if (modal.mode === 'edit' && form.password && form.password.length < 8) {
-      setFormError('New password must be at least 8 characters.');
+      showFormError('New password must be at least 8 characters.');
       return;
     }
-    if (!Number.isInteger(maxPartners) || maxPartners < 1 || maxPartners > 100) {
-      setFormError('Max partners limit must be a whole number between 1 and 100.');
+    // Same order as the fields: phone, state, city, max hotels.
+    if (!form.phone.trim()) {
+      showFormError('Enter the Relationship Manager phone number.');
+      return;
+    }
+    if (!/^[6-9]\d{9}$/.test(form.phone.replace(/[\s-]/g, '').replace(/^\+?91(?=\d{10}$)/, ''))) {
+      showFormError('Enter a 10-digit Indian mobile number, like 98765 43210.');
+      return;
+    }
+    if (!form.state) {
+      showFormError('Choose the state of this Relationship Manager.');
+      return;
+    }
+    if (city.length < 2) {
+      showFormError('Choose the city this Relationship Manager covers.');
+      return;
+    }
+    if (!form.maxHotels.trim()) {
+      showFormError('Enter Max Properties: how many properties this RM can handle.');
+      return;
+    }
+    if (!Number.isInteger(maxHotels) || maxHotels < 1 || maxHotels > 5000) {
+      showFormError('Max properties must be a whole number between 1 and 5000.');
       return;
     }
 
     setSaving(true);
     try {
       if (modal.mode === 'create') {
-        await createRm({
+        const res = await createRm({
           fullName,
           email,
           password: form.password,
-          phone: form.phone.trim() || undefined,
-          region: form.region.trim() || undefined,
-          maxPartners,
+          phone: form.phone.trim(),
+          state: form.state,
+          city,
+          maxHotels,
           canApproveProperties: form.canApproveProperties,
           canRejectProperties: form.canRejectProperties,
           canManagePartners: form.canManagePartners,
         });
-        setToast(`Relationship Manager ${fullName} created.`);
+        const moved = res?.movedHotels ?? 0;
+        setToast(`Relationship Manager ${fullName} created for ${city}${moved ? `; ${moved} propert${moved === 1 ? 'y' : 'ies'} of the city came to them` : ''}.`);
       } else {
-        await updateRm(modal.rm.id, {
+        const res = await updateRm(modal.rm.id, {
           fullName,
           phone: form.phone.trim(),
-          region: form.region.trim(),
-          maxPartners,
+          state: form.state,
+          city,
+          maxHotels,
           status: form.status,
           canApproveProperties: form.canApproveProperties,
           canRejectProperties: form.canRejectProperties,
           canManagePartners: form.canManagePartners,
           ...(form.password ? { password: form.password } : {}),
         });
-        setToast(`${fullName} updated.`);
+        const moved = res?.movedHotels ?? 0;
+        setToast(`${fullName} updated${moved ? `; ${moved} propert${moved === 1 ? 'y' : 'ies'} moved` : ''}.`);
       }
       setModal(null);
       reload();
     } catch (error) {
-      setFormError(errorText(error, 'Could not save Relationship Manager.'));
+      showFormError(errorText(error, 'Could not save Relationship Manager.'));
     } finally {
       setSaving(false);
     }
@@ -291,6 +336,11 @@ export default function RelationshipManagersPage() {
 
   const items = state.data?.items ?? [];
   const summary = state.data?.summary ?? {};
+  // Keep the last filter options while a new list loads (no flicker of the dropdowns).
+  const filterOptions = state.data?.filters ?? { states: [], cities: [] };
+  const filterStates = filterOptions.states ?? [];
+  const filterCities = (filterOptions.cities ?? []).filter((c) => !stateFilter || c.state === stateFilter);
+  const filtering = Boolean(stateFilter || cityFilter || statusFilter || q);
 
   return (
     <SuperAdminShell
@@ -298,7 +348,7 @@ export default function RelationshipManagersPage() {
       crumbs={[{ label: 'Super Admin' }, { label: 'Relationship Managers' }]}
       search={search}
       onSearch={setSearch}
-      searchPlaceholder="Search RM by name, email, phone or region…"
+      searchPlaceholder="Search RM by name, email, phone or state…"
       onRefresh={reload}
       helpText="Create and manage Relationship Managers, set how many property partners each RM can handle, and control their approval rights."
       toast={toast}
@@ -308,7 +358,7 @@ export default function RelationshipManagersPage() {
         <div>
           <h1 className="sa-hero-title">Relationship Managers (RMs)</h1>
           <p className="sa-queue-sub">
-            Manage RMs under Super Admin, configure partner capacity limits per RM, and control property approval rights.
+            Manage RMs under Super Admin, set the city and property limit of each RM, and control property approval rights.
           </p>
         </div>
         <button type="button" className="sa-primary-cta sa-inline-cta" onClick={openCreate}>
@@ -324,11 +374,11 @@ export default function RelationshipManagersPage() {
           <small>{summary.activeRms ?? 0} active</small>
         </div>
         <div className="sa-card sa-mgmt-kpi">
-          <span>PARTNER CAPACITY</span>
+          <span>PROPERTY CAPACITY</span>
           <strong>
-            {summary.assignedPartners ?? 0} / {summary.totalCapacity ?? 0}
+            {hotelTotals.hotels} / {hotelTotals.cap}
           </strong>
-          <small>Default {summary.defaultMaxPartnersPerRm ?? 10} per RM</small>
+          <small>Properties with an RM / Max Properties of all active RMs</small>
         </div>
         <div className="sa-card sa-mgmt-kpi">
           <span>UNASSIGNED PARTNERS</span>
@@ -357,13 +407,67 @@ export default function RelationshipManagersPage() {
             </button>
           ))}
         </div>
+        <div className="sa-rm-geo-filters" aria-label="Filter RMs by state and city">
+          <label className="sa-mgmt-field sa-geo-filter">
+            <span className="sa-sr-only">State</span>
+            <select
+              value={stateFilter}
+              disabled={filterStates.length === 0}
+              onChange={(e) => { setStateFilter(e.target.value); setCityFilter(''); }}
+              aria-label="Filter by state"
+            >
+              <option value="">All states</option>
+              {filterStates.map((f) => (
+                <option key={f.state} value={f.state}>{f.state} ({f.count})</option>
+              ))}
+            </select>
+          </label>
+          <label className="sa-mgmt-field sa-geo-filter">
+            <span className="sa-sr-only">City</span>
+            <select
+              value={cityFilter}
+              disabled={filterCities.length === 0}
+              onChange={(e) => setCityFilter(e.target.value)}
+              aria-label="Filter by city"
+            >
+              <option value="">{stateFilter ? `All cities of ${stateFilter}` : 'All cities'}</option>
+              {filterCities.map((f) => (
+                <option key={`${f.state}|${f.city}`} value={f.city}>
+                  {f.label}{stateFilter || !f.state ? '' : `, ${f.state}`} ({f.count})
+                </option>
+              ))}
+            </select>
+          </label>
+          {(stateFilter || cityFilter) && (
+            <button type="button" className="sa-link-btn" onClick={() => { setStateFilter(''); setCityFilter(''); }}>
+              <X size={13} aria-hidden="true" /> Clear
+            </button>
+          )}
+        </div>
       </section>
 
-      {/* RM List */}
+      {/* RM List (empty because of the filters, or no RM at all) */}
       {state.error && !state.data ? (
         <SaErrorBlock message={errorText(state.error, 'Could not load Relationship Managers.')} onRetry={reload} />
       ) : state.loading && !state.data ? (
         <SaLoadingBlock label="Loading Relationship Managers…" />
+      ) : items.length === 0 && filtering ? (
+        <div className="sa-card sa-queue-empty">
+          <h3>No Relationship Manager matches</h3>
+          <p>
+            No RM{cityFilter ? ` in ${filterOptions.cities?.find((c) => c.city === cityFilter)?.label ?? cityFilter}` : ''}
+            {stateFilter ? `${cityFilter ? ',' : ' in'} ${stateFilter}` : ''}
+            {statusFilter ? ` (${statusFilter === 'ACTIVE' ? 'active' : 'suspended'})` : ''}
+            {q ? ` for "${q}"` : ''}.
+          </p>
+          <button
+            type="button"
+            className="sa-outline-btn"
+            onClick={() => { setStateFilter(''); setCityFilter(''); setStatusFilter(''); setSearch(''); }}
+          >
+            Clear filters
+          </button>
+        </div>
       ) : items.length === 0 ? (
         <div className="sa-card sa-queue-empty">
           <h3>No Relationship Managers yet</h3>
@@ -375,8 +479,10 @@ export default function RelationshipManagersPage() {
       ) : (
         <div className="sa-mgmt-list">
           {items.map((rm) => {
-            const pct = rm.maxPartners > 0 ? Math.min(100, Math.round((rm.assignedPartnerCount / rm.maxPartners) * 100)) : 0;
-            const isFull = rm.assignedPartnerCount >= rm.maxPartners;
+            const hotelCap = rm.maxHotels ?? 0;
+            const hotelCount = rm.hotels?.total ?? 0;
+            const hotelsFull = hotelCount >= hotelCap;
+            const hotelPct = hotelCap > 0 ? Math.min(100, Math.round((hotelCount / hotelCap) * 100)) : 0;
             const expanded = expandedId === rm.id;
             return (
               <article key={rm.id} className="sa-card sa-mgmt-card">
@@ -392,16 +498,16 @@ export default function RelationshipManagersPage() {
                       </div>
                       <div className="sa-hero-meta">
                         <span className="sa-inline-meta"><Mail size={12} aria-hidden="true" /> {rm.email}</span>
-                        {rm.phone && <span className="sa-inline-meta"><Phone size={12} aria-hidden="true" /> {rm.phone}</span>}
-                        {rm.region && <span className="sa-inline-meta"><MapPin size={12} aria-hidden="true" /> {rm.region}</span>}
+                        {rm.phone && <span className="sa-inline-meta"><Phone size={12} aria-hidden="true" /> {formatMobile(rm.phone)}</span>}
+                        <span className="sa-inline-meta">
+                          <MapPin size={12} aria-hidden="true" />{' '}
+                          {[rm.cities?.[0]?.label, rm.region].filter(Boolean).join(', ') || 'No city yet'}
+                        </span>
                       </div>
                     </div>
                   </div>
 
                   <div className="sa-mgmt-actions">
-                    <button type="button" className="sa-outline-btn" onClick={() => setCitiesFor(rm)}>
-                      <MapPin size={13} aria-hidden="true" /> Cities
-                    </button>
                     <button type="button" className="sa-outline-btn" onClick={() => setQuarterTargetsFor(rm)}>
                       <Target size={13} aria-hidden="true" /> Quarterly targets
                     </button>
@@ -426,42 +532,27 @@ export default function RelationshipManagersPage() {
                   </div>
                 </div>
 
-                <div className="sa-rm-cities-row">
-                  <MapPin size={13} aria-hidden="true" />
-                  {rm.cities?.length ? (
-                    rm.cities.map((c) => <span key={c.city} className="sa-city-chip is-static">{c.label}</span>)
-                  ) : (
-                    <span className="sa-muted-txt">No city yet. Hotels reach this RM only when you add cities.</span>
-                  )}
-                  {rm.hotels && (
-                    <span className="sa-mgmt-stat-chip">
-                      <Building2 size={12} aria-hidden="true" />
-                      <strong>{rm.hotels.total}</strong> hotels by city ({rm.hotels.live} live, {rm.hotels.toReview} to review)
-                    </span>
-                  )}
-                </div>
+                {!rm.cities?.length && (
+                  <p className="sa-rm-no-city">No city yet. Properties reach this RM only after you choose a city in Edit &amp; Cap.</p>
+                )}
 
-                <div className="sa-mgmt-metrics-row">
+                <div className="sa-mgmt-metrics-row sa-rm-metrics">
                   <div className="sa-mgmt-capacity">
                     <div className="sa-mgmt-cap-head">
-                      <span><Users size={13} aria-hidden="true" /> Partner Capacity</span>
-                      <strong className={isFull ? 'is-full' : ''}>
-                        {rm.assignedPartnerCount} / {rm.maxPartners} partners {isFull ? '(Full)' : ''}
+                      <span><Building2 size={13} aria-hidden="true" /> Property Capacity</span>
+                      <strong className={hotelsFull ? 'is-full' : ''}>
+                        {hotelCount} / {hotelCap} properties {hotelsFull ? '(Full)' : ''}
                       </strong>
                     </div>
                     <div className="sa-progress-track">
-                      <div
-                        className={`sa-progress-fill ${isFull ? 'is-warn' : ''}`}
-                        style={{ width: `${pct}%` }}
-                      />
+                      <div className={`sa-progress-fill ${hotelsFull ? 'is-warn' : ''}`} style={{ width: `${hotelPct}%` }} />
                     </div>
+                    <small className="sa-rm-cap-sub">
+                      {rm.hotels?.live ?? 0} live · {rm.hotels?.toReview ?? 0} to review
+                    </small>
                   </div>
 
                   <div className="sa-mgmt-stat-pills">
-                    <span className="sa-mgmt-stat-chip">
-                      <Building2 size={12} aria-hidden="true" />
-                      <strong>{rm.liveProperties}</strong> live ({rm.totalProperties} total)
-                    </span>
                     <span className="sa-mgmt-stat-chip">
                       <CalendarRange size={12} aria-hidden="true" />
                       <strong>{rm.bookings30d ?? 0}</strong> bookings (30d)
@@ -473,10 +564,6 @@ export default function RelationshipManagersPage() {
                     <span className="sa-mgmt-stat-chip">
                       <Clock size={12} aria-hidden="true" />
                       Answer time: <strong>{rm.answerTimeHours != null ? `${rm.answerTimeHours} h` : '—'}</strong>
-                    </span>
-                    <span className="sa-mgmt-stat-chip">
-                      <UserCheck size={12} aria-hidden="true" />
-                      <strong>{rm.pendingReviews}</strong> to review
                     </span>
                   </div>
 
@@ -493,6 +580,8 @@ export default function RelationshipManagersPage() {
                   </div>
                 </div>
 
+                {/* Hand-assigned partners: only shown when there are some (to view / unassign them) */}
+                {rm.assignedPartnerCount > 0 && (
                 <div className="sa-mgmt-card-foot">
                   <button
                     type="button"
@@ -500,13 +589,13 @@ export default function RelationshipManagersPage() {
                     onClick={() => setExpandedId(expanded ? null : rm.id)}
                   >
                     {expanded ? <ChevronUp size={14} aria-hidden="true" /> : <ChevronDown size={14} aria-hidden="true" />}
-                    {rm.assignedPartnerCount > 0
-                      ? `${expanded ? 'Hide' : 'View'} ${rm.assignedPartnerCount} assigned partner${rm.assignedPartnerCount === 1 ? '' : 's'}`
-                      : 'No partners assigned yet'}
+                    <Users size={13} aria-hidden="true" />
+                    {`${expanded ? 'Hide' : 'View'} ${rm.assignedPartnerCount} assigned partner${rm.assignedPartnerCount === 1 ? '' : 's'}`}
                   </button>
                 </div>
+                )}
 
-                {expanded && (
+                {expanded && rm.assignedPartnerCount > 0 && (
                   <div className="sa-mgmt-sublist">
                     {rm.assignedPartners.length === 0 ? (
                       <p className="sa-muted-txt">Go to Partners to assign property partners to {rm.fullName}.</p>
@@ -550,7 +639,7 @@ export default function RelationshipManagersPage() {
             <div className="sa-modal-head">
               <div>
                 <h2>{modal.mode === 'create' ? 'Add Relationship Manager' : `Edit ${modal.rm.fullName}`}</h2>
-                <p>Configure RM account, partner capacity cap, and approval permissions.</p>
+                <p>Set the RM's account, the city they cover, how many properties they can handle, and approval permissions.</p>
               </div>
               <button type="button" className="sa-modal-close" aria-label="Close" disabled={saving} onClick={() => setModal(null)}>
                 <X size={16} aria-hidden="true" />
@@ -598,52 +687,34 @@ export default function RelationshipManagersPage() {
                     />
                   </label>
                   <label className="sa-mgmt-field">
-                    <span>Max Partners Limit (1–100) <span className="req-mark" aria-hidden="true">*</span></span>
-                    <input
-                      type="number"
-                      min={1}
-                      max={100}
-                      value={form.maxPartners}
-                      onChange={(e) => setForm((f) => ({ ...f, maxPartners: e.target.value }))}
-                    />
-                  </label>
-                  <label className="sa-mgmt-field">
-                    <span>Phone</span>
+                    <span>Phone <span className="req-mark" aria-hidden="true">*</span></span>
                     <input
                       type="tel"
                       value={form.phone}
                       onChange={(e) => setForm((f) => ({ ...f, phone: e.target.value }))}
-                      placeholder="+91 9876543210"
+                      placeholder="+91 98765 43210"
                       maxLength={20}
                     />
                   </label>
-                  <label className="sa-mgmt-field sa-mgmt-field--full">
-                    <span>Regions (multi-select for partner suggestions)</span>
-                    <div className="sa-region-chips">
-                      {REGION_CHOICES.map((reg) => {
-                        const selected = (form.region || '')
-                          .split(',')
-                          .map((s) => s.trim().toLowerCase())
-                          .includes(reg.toLowerCase());
-                        return (
-                          <button
-                            key={reg}
-                            type="button"
-                            className={`sa-region-chip ${selected ? 'is-selected' : ''}`}
-                            onClick={() => toggleRegionChip(reg)}
-                          >
-                            {reg}
-                          </button>
-                        );
-                      })}
-                    </div>
+                  <StateCityPicker
+                    state={form.state}
+                    city={form.city}
+                    known={knownCities}
+                    rmId={modal.mode === 'edit' ? modal.rm.id : null}
+                    disabled={saving}
+                    onChange={({ state, city }) => setForm((f) => ({ ...f, state, city }))}
+                  />
+                  <label className={`sa-mgmt-field ${modal.mode === 'create' ? 'is-wide' : ''}`}>
+                    <span>Max Properties <span className="req-mark" aria-hidden="true">*</span></span>
                     <input
-                      type="text"
-                      value={form.region}
-                      onChange={(e) => setForm((f) => ({ ...f, region: e.target.value }))}
-                      placeholder="Selected regions (comma-separated)"
-                      maxLength={120}
+                      type="number"
+                      min={1}
+                      max={5000}
+                      value={form.maxHotels}
+                      placeholder="e.g. 50"
+                      onChange={(e) => setForm((f) => ({ ...f, maxHotels: e.target.value }))}
                     />
+                    <small>When full, new properties of the city go to its other RMs.</small>
                   </label>
                   {modal.mode === 'edit' && (
                     <label className="sa-mgmt-field">
@@ -771,21 +842,6 @@ export default function RelationshipManagersPage() {
         </div>,
         document.body,
       )}
-
-      {citiesFor && (
-        <RmCitiesDialog
-          rm={citiesFor}
-          onClose={() => setCitiesFor(null)}
-          onSaved={(res) => {
-            setCitiesFor(null);
-            setToast(
-              `Cities of ${citiesFor.fullName} saved${res?.moved ? `; ${res.moved} hotel${res.moved === 1 ? '' : 's'} moved` : ''}.`,
-            );
-            reload();
-          }}
-        />
-      )}
-
       {/* Delete RM Confirmation Modal (on document.body, like the one above) */}
       {confirmDelete && createPortal(
         <div className="sa-modal-backdrop" role="presentation" onMouseDown={() => !busyId && setConfirmDelete(null)}>
@@ -793,7 +849,7 @@ export default function RelationshipManagersPage() {
             <div className="sa-modal-head">
               <div>
                 <h2>Remove {confirmDelete.fullName}?</h2>
-                <p>This permanently deletes the RM account. Assigned partners become unassigned and their hotels go to another RM of the same city (or back to you).</p>
+                <p>This permanently deletes the RM account. Assigned partners become unassigned and their properties go to another RM of the same city (or back to you).</p>
               </div>
               <button type="button" className="sa-modal-close" aria-label="Close" disabled={Boolean(busyId)} onClick={() => setConfirmDelete(null)}>
                 <X size={16} aria-hidden="true" />
@@ -804,7 +860,7 @@ export default function RelationshipManagersPage() {
               <button type="button" className="sa-outline-btn" disabled={Boolean(busyId)} onClick={() => setConfirmDelete(null)}>
                 Cancel
               </button>
-              <button type="button" className="sa-warm-cta" disabled={Boolean(busyId)} onClick={handleDelete}>
+              <button type="button" className="sa-warm-cta is-danger" disabled={Boolean(busyId)} onClick={handleDelete}>
                 {busyId ? 'Removing…' : 'Remove RM'}
               </button>
             </div>

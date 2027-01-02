@@ -28,14 +28,12 @@ export default function SuperAdminSettingsPage() {
   const [state, setState] = useState({ data: null, loading: true, error: null });
   const [reloadKey, setReloadKey] = useState(0);
   const [form, setForm] = useState({
-    defaultMaxPartnersPerRm: '10',
     autoAssignPartnersToRm: false,
     allowRmApproveProperties: true,
     allowRmRejectProperties: true,
     defaultCommissionPercent: '20',
     reviewSlaHours: '48',
     requireSecondAdminOnFakeDocs: true,
-    applyMaxPartnersToAllRms: false,
   });
   const [saving, setSaving] = useState(false);
 
@@ -88,14 +86,12 @@ export default function SuperAdminSettingsPage() {
         const s = data?.settings;
         if (s) {
           setForm({
-            defaultMaxPartnersPerRm: String(s.defaultMaxPartnersPerRm ?? 10),
             autoAssignPartnersToRm: Boolean(s.autoAssignPartnersToRm),
             allowRmApproveProperties: Boolean(s.allowRmApproveProperties),
             allowRmRejectProperties: Boolean(s.allowRmRejectProperties),
             defaultCommissionPercent: String(Number(((s.defaultCommissionRate ?? 0.2) * 100).toFixed(2))),
             reviewSlaHours: String(s.reviewSlaHours ?? 48),
             requireSecondAdminOnFakeDocs: Boolean(s.requireSecondAdminOnFakeDocs),
-            applyMaxPartnersToAllRms: false,
           });
         }
         applyGovernance(gov);
@@ -111,14 +107,9 @@ export default function SuperAdminSettingsPage() {
 
   const handleSave = async (e) => {
     e.preventDefault();
-    const maxPartners = Number(form.defaultMaxPartnersPerRm);
     const pct = Number(form.defaultCommissionPercent);
     const sla = Number(form.reviewSlaHours);
 
-    if (!Number.isInteger(maxPartners) || maxPartners < 1 || maxPartners > 500) {
-      setToast('Default Max Partners per RM must be between 1 and 500.', 'error');
-      return;
-    }
     if (!Number.isFinite(pct) || pct < 0 || pct > 50) {
       setToast('Default commission rate must be between 0% and 50%.', 'error');
       return;
@@ -130,21 +121,15 @@ export default function SuperAdminSettingsPage() {
 
     setSaving(true);
     try {
-      const res = await updatePlatformSettings({
-        defaultMaxPartnersPerRm: maxPartners,
+      await updatePlatformSettings({
         autoAssignPartnersToRm: form.autoAssignPartnersToRm,
         allowRmApproveProperties: form.allowRmApproveProperties,
         allowRmRejectProperties: form.allowRmRejectProperties,
         defaultCommissionRate: Number((pct / 100).toFixed(4)),
         reviewSlaHours: sla,
         requireSecondAdminOnFakeDocs: form.requireSecondAdminOnFakeDocs,
-        applyMaxPartnersToAllRms: form.applyMaxPartnersToAllRms,
       });
-      const extra = res?.appliedToRms
-        ? ` Applied to ${res.appliedToRms.updated} RM(s)${res.appliedToRms.skipped ? ` (${res.appliedToRms.skipped} skipped because they already have more partners assigned)` : ''}.`
-        : '';
-      setToast(`Platform settings saved.${extra}`);
-      setForm((f) => ({ ...f, applyMaxPartnersToAllRms: false }));
+      setToast('Platform settings saved.');
       reload();
     } catch (error) {
       setToast(errorText(error, 'Could not save platform settings.'), 'error');
@@ -332,33 +317,12 @@ export default function SuperAdminSettingsPage() {
                   <div className="sa-mgmt-section-head">
                     <Users size={18} aria-hidden="true" />
                     <div>
-                      <h2>RM Capacity &amp; Rights</h2>
-                      <p>Control how many property partners each RM can handle and what actions RMs are allowed to take.</p>
+                      <h2>RM Rights</h2>
+                      <p>Control what actions RMs are allowed to take. How many properties each RM handles is set per RM (Max Properties) on the Relationship Managers page.</p>
                     </div>
                   </div>
 
                   <div className="sa-mgmt-form">
-                    <label className="sa-mgmt-field">
-                      <span>Default Max Partners per RM <span className="req-mark" aria-hidden="true">*</span></span>
-                      <input
-                        type="number"
-                        min={1}
-                        max={500}
-                        value={form.defaultMaxPartnersPerRm}
-                        onChange={(e) => setForm((f) => ({ ...f, defaultMaxPartnersPerRm: e.target.value }))}
-                      />
-                      <small>New RMs start with this limit. You can still override individual RM caps on the Relationship Managers page.</small>
-                    </label>
-
-                    <label className="sa-mgmt-check">
-                      <input
-                        type="checkbox"
-                        checked={form.applyMaxPartnersToAllRms}
-                        onChange={(e) => setForm((f) => ({ ...f, applyMaxPartnersToAllRms: e.target.checked }))}
-                      />
-                      <span>Also update max partner limit for all existing RMs (where current load fits)</span>
-                    </label>
-
                     <label className="sa-mgmt-check">
                       <input
                         type="checkbox"

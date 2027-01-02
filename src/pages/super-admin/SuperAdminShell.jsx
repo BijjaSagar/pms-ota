@@ -303,6 +303,7 @@ export default function SuperAdminShell({
     };
   }, [openPopover]);
 
+  // Hooks stay above the early returns (same hook order on every render).
   const matchingPages = useMemo(() => {
     const q = globalQuery.trim().toLowerCase();
     if (!q || onSearch) return [];

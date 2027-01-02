@@ -307,13 +307,12 @@ export default function SuperAdminPartnerDetailsPage() {
                 >
                   <option value="">Unassigned</option>
                   {rmOptions.map((rm) => {
-                    const isCurrent = rm.id === partner.assignedRm?.id;
-                    const isFull = !isCurrent && rm.assignedPartnerCount >= rm.maxPartners;
+                    // No partner limit per RM (their limit is Max Properties).
                     const isSuspended = rm.status !== 'ACTIVE';
                     return (
-                      <option key={rm.id} value={rm.id} disabled={isFull || isSuspended}>
-                        {rm.fullName} ({rm.assignedPartnerCount}/{rm.maxPartners} partners)
-                        {isFull ? ' — Full' : isSuspended ? ' — Suspended' : ''}
+                      <option key={rm.id} value={rm.id} disabled={isSuspended}>
+                        {rm.fullName} ({rm.assignedPartnerCount} partner{rm.assignedPartnerCount === 1 ? '' : 's'})
+                        {isSuspended ? ' — Suspended' : ''}
                       </option>
                     );
                   })}
